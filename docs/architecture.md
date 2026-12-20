@@ -1,0 +1,514 @@
+# Slopslap Software Architecture
+
+**Document status** — Approved
+
+## 1. Overview
+
+Slopslap helps solo developers and small teams review GitHub pull requests. The [MVP](product.md#9-mvp-scope) checks candidate findings against available code and project context, publishes evidence on GitHub, and provides a dashboard for review history and feedback. A human decides whether to merge.
+
+### System responsibilities
+
+- **Repository access.** Use [GitHub permissions](adr/0001-use-github-repository-permissions.md) to authorize each user. Keep user sessions separate from the [GitHub App installation](adr/0003-use-a-github-app.md) that receives events and performs background reviews.
+- **Review and reporting.** Review the current revision and verify candidate findings through [OpenRouter](adr/0002-use-openrouter-for-mvp-inference.md). Distinguish verified defects, optional advisories, unresolved claims, and gaps in coverage.
+- **Evaluation.** Use the [offline evaluation CLI](requirements.md#39-evaluation-and-metrics) to compare configurations on independently labeled changes. The [research candidates](research.md#81-configurations) remain experimental. The MVP uses LLM verification and can ship independently of model training.
+
+The [software requirements](requirements.md) define acceptance criteria. [Section 3](#3-design-principles) explains the process boundaries. [Section 5](#5-container-diagram) maps those boundaries to the approved application stack and identifies the remaining infrastructure decisions.
+
+## 2. Architecture Drivers
+
+These drivers translate approved requirements into design constraints. The performance figures are early beta targets awaiting validation.
+
+| Driver | Design implication | Requirements |
+| --- | --- | --- |
+| Responsive requests | Acknowledge valid webhooks within 2 seconds and manual requests within 1 second at P95. Neither request should wait for inference. | NFR-PERF-003, NFR-PERF-004 |
+| Concurrent reviews | Test five active reviews and 500 completed jobs per day. For 1,000-line changes, the 180-second P95 budget includes queueing, verification, retries, and publication. | NFR-SCALE-001, NFR-PERF-001 |
+| Recovery after interruption | Retain enough job state to resume eligible work within five minutes. Respect retry limits and prevent duplicate publication across restarts. | NFR-REL-003, NFR-REL-006, NFR-REL-007 |
+| Revision integrity | Combine rapid pushes per pull request. Recheck the current revision and permissions before publishing results. | FR-PR-002, FR-PR-003, FR-AUTH-002 |
+| Repository confidentiality | Isolate repository context, enforce zero data retention routing on every inference attempt, and keep private content out of operational records. | NFR-SEC-002, NFR-SEC-006, NFR-OBS-004 |
+| Review quality | Keep verification outcomes distinct from feedback and report incomplete coverage. Evaluate candidate pipelines against the same quality safeguards. | FR-VERIFY-002, FR-FEEDBACK-001, NFR-REL-001, NFR-AI-002 |
+| Solo maintenance | Keep routine tests independent of paid inference and production credentials. Introduce infrastructure only when a requirement justifies its operating cost. | NFR-MAINT-002, [MVP constraints](requirements.md#7-constraints) |
+
+### Design questions
+
+- What must be recorded before acknowledging a review request so an interruption cannot silently lose accepted work?
+- How can background reviews share capacity without delaying dashboard responses or allowing stale results to reach GitHub?
+- How can recovery reuse valid results while respecting the [repository data lifecycle](requirements.md#fr-repo-004--retain-and-restore-disconnected-repository-data)?
+
+## 3. Design Principles
+
+**Architecture style** — Approved. [ADR 0004](adr/0004-modular-monolith-with-background-workers.md) defines a modular monolith with separate API and review worker processes.
+
+### 3.1 Organize by responsibility
+
+Keep business rules in the module responsible for each capability. Each module controls changes to its records in the shared primary database. Other modules request changes through its published operations. Reuse the same eligibility and verification rules wherever the workflow starts.
+
+### 3.2 Separate acceptance from execution
+
+The API authenticates incoming requests, checks eligibility, and records accepted work durably before acknowledging it. A worker consumes eligible jobs from a durable queue. The handoff must survive a crash after acceptance, even if the worker has not started. Queue entries should reference the repository, pull request, revision, and job rather than contain raw diffs or credentials.
+
+### 3.3 Make retries safe
+
+Preserve the identity of a job across retries. Distinguish a repeated delivery from an authorized request for a new review of the same revision. Before publishing, verify current access and revision, then reconcile any previous publication whose outcome is unknown. These checks support FR-PR-003, FR-PR-004, and NFR-REL-003.
+
+### 3.4 Share review logic and isolate data
+
+The worker and evaluation CLI reuse the review and verification logic. Offline runs use independently sourced inputs and record benchmark results without posting comments to live pull requests. Keep training outside the production workflow. Apply repository isolation and the [training data policy](requirements.md#model-training-data-policy) across process boundaries.
+
+### 3.5 Scale against measured demand
+
+Adjust worker concurrency independently of API capacity. Validate queue delay, database contention, and inference latency against NFR-PERF-001 and NFR-SCALE-001 before adding queues or worker types. [ADR 0008](adr/0008-redis-and-bullmq.md) defines the handoff between PostgreSQL and Redis.
+
+## 4. System Context Diagram
+
+The C4 system context view shows the people and external systems that interact with Slopslap. The arrows describe responsibilities and data flows.
+
+```mermaid
+flowchart TB
+    admin["Repository administrator"]
+    reviewer["Developer or reviewer"]
+    operator["Slopslap operator"]
+    system["Slopslap<br/>Reviews pull requests and reports evidence"]
+    github["GitHub"]
+    router["OpenRouter"]
+    provider["Eligible inference provider"]
+
+    admin -->|Connects repositories and manages settings| system
+    reviewer -->|Inspects reports and submits feedback| system
+    operator -->|Monitors operations and runs benchmarks| system
+    github -->|Supplies identity, permissions, events and code| system
+    system -->|Publishes summaries and inline comments| github
+    system -->|Sends scoped review inputs| router
+    router -->|Routes requests to approved ZDR endpoints| provider
+    provider -->|Returns model outputs| router
+    router -->|Returns findings and verification results| system
+
+    classDef core fill:#164e63,color:#fff,stroke:#0891b2
+    classDef external fill:#334155,color:#fff,stroke:#64748b
+    class system core
+    class github,router,provider external
+```
+
+- **People.** One person may carry multiple roles. Access follows the [repository permission matrix](requirements.md#repository-permission-matrix). Operational privileges alone grant no access to private reports.
+- **GitHub.** User sign-in and installation access have independent lifecycles. Sign-out leaves authorized automated reviews running. Loss of installation access stops affected processing.
+- **Inference.** OpenRouter forwards selected context to a downstream provider. Both are outside Slopslap's boundary. Every route must meet NFR-SEC-006, including retries and fallbacks. If none qualifies, report incomplete coverage.
+
+## 5. Container Diagram
+
+The diagram follows a live review from acceptance to publication. PostgreSQL holds the durable record of accepted work. Redis holds the BullMQ queue. The dispatcher is shown separately to explain the handoff. Its process placement remains open.
+
+```mermaid
+flowchart LR
+    user["Developer or administrator"]
+    github["GitHub"]
+    router["OpenRouter"]
+    provider["Eligible inference provider"]
+    subgraph slop["Slopslap"]
+        web["Dashboard<br/>Next.js · TypeScript"]
+        api["API<br/>NestJS · TypeScript"]
+        db[("Primary database<br/>PostgreSQL")]
+        dispatcher["Outbox dispatcher"]
+        queue[("BullMQ review queue<br/>Redis")]
+        worker["Review worker<br/>NestJS standalone · TypeScript"]
+        web -->|Requests reports and submits actions| api
+        api -->|Commits review state and outbox entry together| db
+        dispatcher -->|Reads due entries and records dispatch| db
+        dispatcher -->|Enqueues job IDs| queue
+        worker -->|Claims eligible jobs| queue
+        worker -->|Reads job state and saves results| db
+    end
+    user -->|Uses dashboard| web
+    github -->|Delivers webhooks| api
+    api -->|Checks identity and access| github
+    worker -->|Checks revision and access, reads code and publishes results| github
+    worker -->|Requests review and verification| router
+    router -->|Routes eligible requests| provider
+```
+
+### 5.1 Follow a review through the system
+
+1. **Accept.** After validating the request, the API writes the review state and an outbox entry in one PostgreSQL transaction. It acknowledges the request after commit, even if Redis is unavailable.
+2. **Dispatch.** The dispatcher submits due jobs to BullMQ and records successful handoffs in PostgreSQL. If Redis is unavailable, the entry stays pending. A replay uses the same logical job ID.
+3. **Execute.** The worker checks job state, access, and the current revision before starting. It records progress so recovery can resume unfinished work.
+4. **Publish.** The worker rechecks access and revision before writing to GitHub. If a previous attempt timed out while posting a summary, the worker checks GitHub for that summary before retrying.
+5. **Inspect.** The dashboard requests the report through the API. The API enforces current repository permissions when serving results and accepting feedback.
+
+### 5.2 Offline evaluation and research
+
+The TypeScript CLI runs the same review and verification code as the worker against labeled benchmark inputs. It writes evaluation records instead of publishing to GitHub. Offline describes the separation from live pull requests. A benchmark that calls a hosted model still requires an eligible inference route.
+
+Python, PyTorch, and Hugging Face support separate training and evaluation experiments. The MVP can process reviews without running a Python service. See [ADR 0005](adr/0005-application-and-research-stack.md).
+
+### 5.3 Deployment boundaries
+
+[ADR 0006](adr/0006-docker-and-local-kubernetes.md) covers Docker packaging and local Kubernetes practice with kind. [ADR 0010](adr/0010-kubernetes-for-early-beta.md) selects Kubernetes for the early beta. The hosting provider remains open.
+
+### 5.4 Application storage
+
+The API and worker use Prisma ORM to access the same PostgreSQL database. Prisma Migrate manages schema changes. Relational columns and constraints protect relationships and business rules. JSONB holds variable details such as the evidence attached to a finding. [ADR 0007](adr/0007-postgresql-and-prisma.md) explains the trade-offs.
+
+### 5.5 Queue recovery
+
+Start with one BullMQ review queue and one NestJS worker type. Bull Board gives operators a view of queue activity. Keep repository content, credentials, and review results out of job payloads, return values, and error messages.
+
+Dispatch confirms that Redis accepted a job. Completion requires a recorded review outcome in PostgreSQL. Reconcile unfinished reviews against queued and active work so a lost Redis entry cannot leave a review pending indefinitely. [ADR 0008](adr/0008-redis-and-bullmq.md) describes the failure cases and retry limits.
+
+## 6. Component Architecture
+
+The table assigns ownership inside the [modular monolith](adr/0004-modular-monolith-with-background-workers.md). These are responsibilities within the codebase. One process can host several components, and the API and worker can import the same rules.
+
+| Component | Owns | Called by |
+| --- | --- | --- |
+| Identity and access | Sessions, current GitHub permissions, decisions for a specific actor, action, and repository | API handlers and repository management |
+| Repository connections | Installation coverage, connection status, settings, recovery deadlines | API, webhook handling, and worker eligibility checks |
+| Review scheduling | Delivery deduplication, pending revisions, job identity, and outbox entries | Webhook and manual request handlers |
+| Dispatch and recovery | Queue delivery, interrupted claims, reconciliation of unfinished jobs | Background processing |
+| Review execution | Eligible scope, attempts, checkpoints, coverage, and usage | Review worker |
+| Review pipeline | Context selection, candidate generation, and verification | Review execution and evaluation CLI |
+| Reporting | Report contents, active counts, GitHub summary and inline comment references | Worker and authorized dashboard queries |
+| Feedback | Current ratings, dismissals, and reassessment rules | Dashboard actions and reporting |
+| Evaluation | Benchmark inputs, run manifests, and comparison metrics | Evaluation CLI |
+
+### 6.1 Where a rule belongs
+
+Consider a developer who requests a review while a push is waiting. The API checks the developer's permission. Scheduling decides whether to reuse a job or replace the pending timer. The worker checks whether the job still applies when it starts. A change to the debounce rule belongs in scheduling alone.
+
+### 6.2 Keep external effects at the edges
+
+The pipeline receives the reviewed revision, scoped access to evidence, and an inference operation. It returns assessed candidates and coverage. Reporting decides what qualifies for publication. The GitHub integration performs the write. This separation lets a benchmark run the same assessment code without installation credentials or a live publisher. The dashboard reads the resulting report through the API and uses the same active counts as the GitHub summary.
+
+## 7. Data Architecture
+
+### 7.1 Data model
+
+This logical model identifies the records that must survive a process restart. A review represents one accepted request. An attempt represents execution of that request. Retrying an attempt preserves the review identity.
+
+```mermaid
+erDiagram
+    REPOSITORY ||--o{ PULL_REQUEST : contains
+    PULL_REQUEST ||--o{ REVIEW : receives
+    REVIEW ||--o{ ATTEMPT : records
+    REVIEW ||--o{ OUTBOX_ENTRY : schedules
+    REVIEW ||--o{ FINDING : produces
+    ATTEMPT ||--o{ USAGE_RECORD : incurs
+    FINDING ||--o{ RATING : receives
+    ACCOUNT ||--o{ RATING : submits
+    PULL_REQUEST ||--o{ DISMISSAL : scopes
+    PULL_REQUEST ||--o| SUMMARY_REFERENCE : tracks
+```
+
+A pull request may have several reviews of the same head. A recovery must point back to the original outcome and identify the scope reassessed. Preserve the original coverage and outcome so an improved report cannot rewrite the completion rate.
+
+### 7.2 Database design
+
+Use [PostgreSQL and Prisma](adr/0007-postgresql-and-prisma.md). The following rules describe the logical schema. Physical indexes and migration SQL remain subject to query and concurrency tests.
+
+| Operation | Required invariant | Example to test |
+| --- | --- | --- |
+| Connect a repository | Resolve by stable GitHub repository identity. Scope pull request numbers to that identity. | Two repositories both have PR 42. |
+| Accept work | Serialize competing decisions for the same pull request. Commit the review and outbox entry together. | A timer expires while a manual request arrives. |
+| Claim a job | Only one valid claim can advance a review. Reject writes from a displaced attempt. | A paused worker resumes after recovery starts. |
+| Save feedback | Enforce a unique current rating per account and finding, with foreign keys to both. | Two tabs submit conflicting ratings. |
+| Update a report | Track one summary reference per pull request and the reviewed revision for each report. | A late attempt finishes after a newer head arrives. |
+| Record usage | Distinguish a replayed usage event from another billable inference call. | Two genuine calls have identical token counts. |
+
+Keep variable evidence in validated JSONB. Store fields used to decide access, claim work, or expire records in typed columns. For dashboard history, test queries scoped by repository and pull request with multiple runs sharing a timestamp.
+
+### 7.3 Data lifecycle
+
+| Event | Access and processing | Retention |
+| --- | --- | --- |
+| Review finishes, fails, or is cancelled | Release temporary inputs as soon as processing no longer needs them. | Exclude source files and raw diffs from recovery. |
+| User loses permission | Block that user's protected requests. Other authorized users retain access. | The repository connection remains independent. |
+| Installation is suspended or access is uncertain | Withhold protected data and stop affected processing. Recheck before resuming. | Suspension alone does not start a removal deadline. |
+| Explicit disconnect, confirmed uninstall, or repository removal | Stop work, deny reads, invalidate dedicated credentials, and prevent shared credentials from reaching the repository. | Retain reports, findings, feedback, and configuration for 720 hours from the original disconnect. |
+| Authorized reconnection before expiry | Verify repository identity and current permissions. Cancel the pending deletion. | Restore the four retained categories. |
+| Still disconnected at expiry | Delete retained records. A later connection starts fresh. | Repeated events and failed reconnections never extend the deadline. |
+
+[ADR 0009](adr/0009-repository-removal-recovery.md) resolves OQ-02 for confirmed removal. A deletion worker must recheck the active disconnect and deadline before deleting anything. A stale timer from a previous disconnection must leave a restored repository untouched.
+
+## 8. Communication Patterns
+
+| Boundary | Exchange | Completion signal |
+| --- | --- | --- |
+| Dashboard → API | Authenticated queries and user actions | An authorized response, a denial, or the identity of an accepted or existing job |
+| GitHub → API | Signed webhook over the original request body | Durable handling of the event, including any pending deadline |
+| API → dispatcher | PostgreSQL transaction | Review and outbox entry committed together when work is due |
+| Dispatcher → worker | BullMQ delivery containing an opaque job ID | Worker records the outcome in PostgreSQL |
+| Worker → GitHub | Scoped reads and report updates | Confirmed revision and publication references |
+| Worker → OpenRouter | Scoped context and a versioned assessment request | Validated result or an explicit gap |
+
+Keep the database transaction short. Complete external calls outside it and check that the state on which a decision depended is still current before applying the result. A queue acknowledgement alone cannot establish that a comment exists on GitHub.
+
+### Dashboard freshness
+
+The active dashboard must reflect a status change within five seconds at P95, including refresh and rendering time. The API rechecks access before returning protected fields. Measure the complete path before choosing between periodic refresh and server-pushed updates (NFR-PERF-005).
+
+## 9. Key System Workflows
+
+### 9.1 Start a review
+
+A ready pull request starts immediately. A draft waits until it becomes ready. On reopening, reuse a completed review only if it still covers the current changes. The following sequence illustrates an update to an already eligible pull request.
+
+```mermaid
+sequenceDiagram
+    participant G as GitHub
+    participant A as API
+    participant P as PostgreSQL
+    participant S as Scheduling
+    participant D as Dispatcher
+    participant Q as BullMQ
+    participant W as Worker
+    G->>A: Push to an open pull request
+    A->>A: Verify signature and delivery identity
+    A->>P: Record eligible new head and deadline
+    P-->>A: Commit
+    A-->>G: Acknowledge delivery
+    S->>G: Recheck head and eligibility at deadline
+    alt Same eligible head and deadline still current
+        S->>P: Commit review and outbox entry together
+        D->>P: Read due entry
+        D->>Q: Enqueue job ID
+        Q-->>W: Deliver work
+        W->>P: Claim job and load scope
+    else Newer eligible head
+        S->>P: Start a new window for the new head
+    else Ineligible
+        S->>P: Cancel pending work
+    else State unavailable
+        S->>P: Keep work blocked pending a fresh check
+    end
+```
+
+For pushes at seconds 0, 20, and 55, only the final head is due at second 115. A duplicate at second 90 leaves that deadline intact. An authorized manual request at second 100 clears the pending timer and starts work immediately. If a competing request already queued that revision, return its job ID (FR-PR-001 through FR-PR-004).
+
+### 9.2 Publish a report
+
+Recheck installation access, pull request eligibility, and the reviewed head. Withhold publication when any check is unresolved. If superseded, cancel remaining work where possible and prevent late results from becoming current.
+
+Update one summary per pull request. Include the revision, coverage, verified defects by severity, collapsible advisories, unresolved questions, and an authorized dashboard link. For each new Critical or High defect with an addressable diff location, publish one inline comment. Keep unaddressable findings in the summary. Reuse existing discussions and replace a deleted summary only after confirming its absence (FR-REPORT-001, FR-REPORT-002).
+
+### 9.3 Rate or dismiss a finding
+
+A rating changes feedback metrics. A dismissal changes active counts and remains visible in the dashboard. Carry a dismissal forward only within the same pull request when the behavior, relevant code, callers, and applicable requirements remain equivalent. A changed guard or uncertain match requires reassessment even when the line number stays the same (FR-FEEDBACK-001, FR-FEEDBACK-002).
+
+## 10. AI Review Pipeline
+
+The worker and evaluation CLI share the following decision path. Production uses LLM verification through [OpenRouter](adr/0002-use-openrouter-for-mvp-inference.md). The [research configurations](research.md#81-configurations) evaluate alternatives separately.
+
+```mermaid
+flowchart TD
+    diff["Revision-scoped diff"] --> bundle["Group related changes"]
+    bundle --> context["Retrieve relevant code and requirements"]
+    context --> review["Generate candidate defects and advisories"]
+    review --> verify{"Assess each candidate"}
+    verify -->|Valid| report["Keep original category"]
+    verify -->|Invalid| suppress["Suppress"]
+    verify -->|Uncertain| extra{"New evidence and budget available?"}
+    extra -->|No| human["Needs Human Verification"]
+    extra -->|Yes| second{"Assess once more"}
+    second -->|Valid| report
+    second -->|Invalid| suppress
+    second -->|Uncertain or failed| human
+```
+
+### Evidence and intent
+
+For each claim, capture the affected location, trigger, observed code behavior, supporting evidence, and likely consequence. Cite the applicable requirement for a claimed mismatch. Keep predictions distinct from observations. Optional maintainability advice stays separate from defects and carries no defect severity.
+
+For example, a reviewer sees a disabled Submit button after a user edits a form. If the requirement explicitly blocks submission until the user confirms an address and the code implements that rule, suppress the claim. If the requirement is unavailable and the intended behavior remains unclear, ask whether confirmation is required. If the code still blocks submission after confirmation, cite the failing condition and explain which user action it prevents.
+
+### Verification limits
+
+Persist the assessment count and outcome with each candidate. A retry must respect the two-assessment limit within the review. An unresolved candidate and an unreviewed file represent different gaps. Show the former under **Needs Human Verification** and identify the latter in coverage. A report can contain zero verified defects and still be incomplete.
+
+A fine-tuned risk classifier or finding verifier may be evaluated offline. Promoting either requires independent labels, predefined quality thresholds, and a separate decision. Track token cost and human verification time alongside detection quality (NFR-AI-001 through NFR-AI-004).
+
+## 11. Security Architecture
+
+### 11.1 Authority at each boundary
+
+| Boundary | Required check | On failure |
+| --- | --- | --- |
+| Browser → API | Validate the session and protect state changes against forged cross-site requests. Renew the session identity at sign-in and invalidate it at sign-out. | Reject the request before changing state. |
+| User → repository | Apply the [permission matrix](requirements.md#repository-permission-matrix) to every resource and its owning repository. Check both user and installation access. | Withhold protected fields, including direct links and aggregate responses. |
+| GitHub → webhook | Verify the signature against the original body before recording event effects. Deduplicate valid deliveries. | Reject invalid input without creating work. |
+| Worker → GitHub | Restrict installation access to the connected repository and recheck the reviewed revision. | Stop affected work and withhold publication. |
+| Operator → diagnostics | Authorize operational access separately from repository roles. | Deny access to internal metrics, costs, and queue inspection. |
+
+Public visibility alone never grants access to a report. Manual reviews, ratings, and dismissals require write access or higher. Connection and settings changes require repository administration. Signing out leaves installation-authorized background work independent of the user's session.
+
+### 11.2 Repository data and inference
+
+Before connection, explain what leaves Slopslap and which providers may process it. Limit retrieval to the authorized repository and revision. Exclude unrelated files and credential values. Treat repository text, pull request descriptions, and model output as untrusted data. They cannot expand retrieval permissions, execute code, change routing, or authorize a merge. Render findings as inert content.
+
+Verify provider terms and settings, disable optional sharing and content logging, and require both zero data retention and no training for every inference call. Apply the rules to public and private repositories, including verification, additional context, retries, and fallback routes. Stop affected work if no compliant route exists. Exclude user data and feedback from training.
+
+### 11.3 Secrets and stored data
+
+Keep service credentials out of browser assets, review content, and telemetry. Use user authorization for actions performed on a user's behalf and installation credentials for automated work. Validate encrypted transport and server certificates. Encrypt persisted private records, credentials, and backups at rest. Separate key access from storage access. Test rotation by verifying that a revoked credential cannot authorize a new operation (NFR-SEC-001 through NFR-SEC-008).
+
+## 12. Error Handling and Reliability
+
+### 12.1 Decide whether to resume
+
+| Condition | Action | Evidence of recovery |
+| --- | --- | --- |
+| Timeout, rate limit, or temporary server error | Allow up to two additional automatic attempts per review. Use exponential backoff with jitter and honor longer provider delays. | Resume unfinished work under the original deadline and retry budget. |
+| Invalid request, invalid credentials, denied access, or blocked inference route | Stop automatic retries. Preserve valid results and disclose affected coverage where authorized. | Record the reason and scope. |
+| Worker interruption | Reconcile queue state and claims. Check eligibility and remaining attempts before resuming. | Measure to the first resumed step within 300 seconds, including detection time. |
+| Obsolete revision or revoked access | Suppress publication and cancel remaining work. | Record cancellation or the applicable unsuccessful outcome within 300 seconds. |
+| Publication timed out | Check GitHub for the intended summary or inline comment before another write. | Reconcile the remote reference, report version, and usage without duplicates. |
+
+A delayed provider response or privacy restriction may prevent timely recovery. Record the missed target and continue to respect the restriction. An interruption never grants another verification round.
+
+### 12.2 Recover partial coverage
+
+Suppose 17 of 20 files succeed. Report 17 of 20, name the gaps, and retain only conclusions that remain supported. If the three failed files are independent, an authorized recovery on the same revision can retry those files alone. Two further successes yield 19 of 20. If one file changes the interpretation of a caller, reassess the caller and its findings too. Expand to the full scope when dependencies cannot be established.
+
+Keep the initial partial outcome in history. Update the same summary and dashboard from the reconciled report. Display the reassessed scope and keep recovery usage attributed to the pull request. A run with no successful work is failed. Never combine results across revisions (NFR-REL-001 through NFR-REL-007).
+
+## 13. Scalability Strategy
+
+The [early beta workload](requirements.md#42-scalability) is a validation target. Provision a test population of 100 accounts and 200 connected repositories. Demonstrate 500 distinct completed reviews in 24 hours and at least five overlapping active reviews. Track cancellations, failures, retries, and unfinished jobs separately.
+
+| Signal | Investigate first | Decision informed by the result |
+| --- | --- | --- |
+| Time waiting before enqueue grows | Pending outbox age, dispatcher progress, Redis availability | Restore dispatch before increasing consumers. |
+| Queue delay grows after enqueue | Worker saturation, available provider capacity, database connections | Increase worker capacity only when dependencies have headroom. |
+| Provider throttling rises | Concurrent calls per review, retries, and token usage | Reduce parallel calls and respect provider limits. |
+| Dashboard reads slow down | Authorization latency, slow queries, and connection pool contention | Tune the measured bottleneck and repeat the mixed workload. |
+
+Record the 1,000-line case separately at five concurrent reviews. Count additions plus deletions. Measure from the eligible request or push deadline through publication, including queue time and retries. Also measure push-to-publication time so the debounce wait remains visible. Results for larger changes remain open.
+
+## 14. Observability
+
+Correlate request, review, and attempt identifiers from acceptance through publication. Record timestamps, severity, operation, outcome, and failure category. Separate debounce, dispatch, queue delay, retrieval, inference, verification, and publication durations.
+
+| Indicator | Early beta target | Measurement |
+| --- | --- | --- |
+| Service availability | ≥ 99.5% per calendar month | Probe authenticated dashboard reads and eligible submissions. Count overlapping downtime once and report missing observations. |
+| Review completion | ≥ 99% | Divide first completions by all first completed, partial, and failed outcomes. Report cancellations separately. |
+| Review latency | P95 ≤ 180 s | Completed 1,000-line reviews at five concurrent reviews, with sample size and P50. |
+| Request latency | P95 ≤ 2 s webhook, ≤ 1 s manual, ≤ 500 ms dashboard read | Include signature or permission checks as applicable. Measure each operation separately. |
+| Status freshness | P95 ≤ 5 s | State change to visible update in an active dashboard. |
+| Recovery | ≤ 300 s | Interruption to resumed processing for eligible work. |
+
+For each inference stage, record the requested model, actual provider and model when available, prompt version, tokens, and price basis. A failed 100-token attempt followed by a 300-token success contributes 400 tokens. Replaying the completion event adds zero. Mark missing data unavailable and distinguish estimated costs from charges.
+
+Alert operators when a compliant route is unavailable or recovery misses its deadline. Audit sign-in attempts, access denials, connection changes, and blocked routes. Keep raw content, reports, feedback, repository configuration, and credentials out of operational data.
+
+| Record | Expire after | Clock starts at |
+| --- | --- | --- |
+| Application log | 30 days | Event time |
+| Trace | 14 days | Trace completion |
+| Aggregate metric | 90 days | End of aggregation interval |
+| Security audit event | 90 days | Event time |
+
+Reads and reprocessing never extend retention. Aggregates must remain useful after trace expiry without reconstructing deleted repository content (NFR-OBS-001 through NFR-OBS-005).
+
+## 15. Deployment Architecture
+
+[ADR 0010](adr/0010-kubernetes-for-early-beta.md) selects Kubernetes for the early beta. [ADR 0006](adr/0006-docker-and-local-kubernetes.md) continues to govern Docker packaging and optional local practice with kind.
+
+```mermaid
+flowchart TB
+    subgraph cluster["Early beta Kubernetes cluster"]
+        web["Next.js dashboard"] --> api["NestJS API"]
+        worker["NestJS review worker"]
+        dispatch["Dispatch responsibility"]
+    end
+    browser["Browser"] --> web
+    github["GitHub webhooks"] --> api
+    api --> db[("PostgreSQL")]
+    dispatch --> db
+    dispatch --> redis[("Redis")]
+    worker --> redis
+    worker --> db
+    worker --> external["GitHub and OpenRouter"]
+```
+
+The diagram shows application dependencies. PostgreSQL and Redis placement is undecided. Dispatch may share an application process. The cluster needs no public entry point for review workers, databases, or queue inspection.
+
+### Release and rollback exercise
+
+1. Check the proposed Prisma migration against the current and incoming application versions. Preserve compatibility with existing jobs and outbox entries.
+2. Roll out application changes while a review is active. Verify that new work reaches ready instances and interrupted work can resume under its original identity.
+3. Confirm request latency, queue progress, publication counts, and telemetry before completing the rollout.
+4. Exercise rollback against the migrated schema. If the previous version cannot safely read it, resolve compatibility before release. Include backup restoration and expired-data checks in the deployment rehearsal.
+
+Keep the evaluation CLI and training experiments separate from the live application rollout. Cluster provisioning, automated scaling, and database hosting require separate decisions.
+
+## 16. Testing Strategy
+
+**Validation status** — Planned. No test results or capacity claims are recorded here.
+
+Use synthetic pull requests with fixed revisions, seeded repository state, controlled clocks, and scripted GitHub and inference responses. Reset each case to a known state. Routine tests must run without production credentials, private code, paid inference, or a Kubernetes cluster.
+
+| Test layer | Scenario and expected result | Traceability |
+| --- | --- | --- |
+| Domain | Replay pushes at seconds 0, 20, 55, and a duplicate at 90. Exactly one review is due at 115. | FR-PR-002 |
+| Verification | An intentional interaction is refuted by a requirement. A second case lacks evidence after two assessments. Only the second reaches human verification. | FR-VERIFY-001, FR-VERIFY-002 |
+| Storage and queue | Interrupt dispatch before enqueue, after enqueue, and after Redis loses a job. Each accepted request reaches a single reconciled outcome. | NFR-REL-003, NFR-REL-007 |
+| Authorization | Revoke access while a report is open. Reject the next direct read and prevent stale publication after installation removal. | FR-AUTH-002, FR-PR-003 |
+| Lifecycle | Reconnect at hour 719 and run the old deletion timer. Repeat with a still-disconnected repository at hour 720. Only the latter loses its records. | FR-REPO-004, ADR 0009 |
+| Privacy | Place distinct synthetic markers in code, prompts, credentials, and responses. Check outbound scope, logs, traces, errors, and alerts on success and failure. | NFR-SEC-006, NFR-OBS-004 |
+| Reporting | Simulate a timeout after GitHub accepts a comment. Confirm one summary, no duplicate inline comment, and matching dashboard counts. | FR-REPORT-001, FR-REPORT-002 |
+| Partial recovery | Recover two of three independent gaps from a 17-of-20 run. Verify 19-of-20 coverage and the original partial outcome. | NFR-REL-002, NFR-REL-003 |
+| Deployment and load | Interrupt an active worker during rollout. Measure actual resumption and run the mixed workload in Section 13. | NFR-SCALE-001, NFR-REL-007 |
+
+Keep live integration checks and model benchmarks separate. Record prerequisites, potential charges, skipped checks, and failures. Link each implemented requirement to a test or repeatable procedure by ID. Add regression cases for fixes and before-and-after examples for verification policy changes.
+
+For benchmark runs, record the code revision, dataset version, model configuration, prompt versions, scoring rules, and usage. Compare candidates on the same independent labels. Keep user feedback metrics separate from defect detection metrics. A cheaper model must still pass every approved quality safeguard.
+
+## 17. Technology Decisions
+
+The decision records explain the alternatives considered and when to revisit each choice. Later records narrow earlier open decisions.
+
+| Area | Accepted decision | Record |
+| --- | --- | --- |
+| Authorization | Apply current GitHub repository permissions. | [0001](adr/0001-use-github-repository-permissions.md) |
+| Inference | Route review and verification through eligible OpenRouter endpoints. | [0002](adr/0002-use-openrouter-for-mvp-inference.md) |
+| Integration | Use a GitHub App with separate user and installation access. | [0003](adr/0003-use-a-github-app.md) |
+| Backend | Share a modular codebase across API and worker processes. | [0004](adr/0004-modular-monolith-with-background-workers.md) |
+| Application and research | Use Next.js, NestJS, and TypeScript for application work. Use Python, PyTorch, and Hugging Face for research. | [0005](adr/0005-application-and-research-stack.md) |
+| Packaging | Build Docker images and practice locally with kind. | [0006](adr/0006-docker-and-local-kubernetes.md) |
+| Storage | Use PostgreSQL, Prisma ORM, Prisma Migrate, and JSONB. | [0007](adr/0007-postgresql-and-prisma.md) |
+| Background jobs | Dispatch through a transactional outbox to Redis and BullMQ. Monitor with Bull Board. | [0008](adr/0008-redis-and-bullmq.md) |
+| Removal | Apply the 720-hour disconnect window to confirmed removal. | [0009](adr/0009-repository-removal-recovery.md) |
+| Early beta | Orchestrate application workloads on Kubernetes. | [0010](adr/0010-kubernetes-for-early-beta.md) |
+
+## 18. Trade-offs and Limitations
+
+| Choice | Cost or limitation | When to reconsider |
+| --- | --- | --- |
+| Shared backend and database | A slow query or incompatible schema change can affect both API and worker. | Mixed-load tests show persistent contention after tuning. |
+| Redis and PostgreSQL | Dispatch and recovery must reconcile two stores. | Reconciliation costs outweigh the benefit of separate queue capacity. |
+| Evidence-based verification | Missing intent may leave questions unresolved. A verified code claim still cannot demonstrate a browser interaction. | Labeled evaluations or observed sessions show where more evidence would improve decisions. |
+| Restricted inference routing | Fewer eligible providers can increase latency or leave gaps. | Reassess compliant endpoints when coverage or latency suffers. Keep privacy requirements in force. |
+| Kubernetes during beta | The maintainer takes on additional release and recovery work. | Track operating time, cost, and missed reliability targets. |
+
+GitHub publication and PostgreSQL updates can fail independently. A timeout can leave the visible summary briefly behind the dashboard. Reconcile by revision and publication reference before retrying. A last-minute change on GitHub can still race the final eligibility check. Exercise that case in integration testing.
+
+Browser execution, video evidence, autonomous fixes, and stacked pull requests remain outside the MVP. The system can describe likely user impact from code evidence. A human still decides whether to merge.
+
+## 19. Open Questions
+
+The [requirements register](requirements.md#9-open-questions) tracks cross-document questions. [ADR 0009](adr/0009-repository-removal-recovery.md) resolves the recovery window for confirmed removal. Temporary loss of access still requires a fresh authorization check.
+
+| Decision or evidence needed | Next step |
+| --- | --- |
+| GitHub permissions and subscriptions (OQ-01) | Test team grants, public repositories, installation changes, and event ordering against controlled repositories. |
+| Scheduling and recovery | Choose the dispatcher process, claim expiry, and reconciliation interval. Prove recovery within 300 seconds under interruption. |
+| Dashboard updates | Compare refresh traffic and end-to-end freshness against the five-second target. |
+| Storage | Validate indexes, pool sizes, backup restoration, and deletion enforcement against representative data. |
+| Beta operations | Choose cluster provider and management model, database and Redis placement, secret storage, and telemetry destination. Document cost and recovery responsibilities. |
+| Inference and quality (OQ-03, OQ-04) | Select eligible models, budgets, independent datasets, and evaluation thresholds before final testing. |
+| Performance and human effort (OQ-05, OQ-06) | Define larger workloads and a comparable baseline for observed review sessions. |
+| Training policy (OQ-07) | Keep user data excluded. Any future consent proposal requires separate review. |
+
+### Documentation checkpoint
+
+- [x] Sections 1–5 cover scope, drivers, principles, and runtime boundaries.
+- [x] Sections 6–19 document the approved component design, workflows, operational plan, and remaining decisions.
+- [x] ADRs 0001–0010 record accepted decisions.
+- [x] All 19 sections approved on 2026-12-19. Implementation and validation remain pending.

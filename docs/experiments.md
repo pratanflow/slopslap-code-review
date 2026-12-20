@@ -1,0 +1,308 @@
+# Slopslap Evaluation Protocol and Experiment Registry
+
+**Document status** — Approved
+
+## 1. Evaluation Protocol
+
+**Decision** — Hybrid matching approved on 2026-12-20. The judge configuration, audit parameters, acceptance thresholds, and experimental results remain pending validation.
+
+The evaluation asks two separate questions. Did the verifier make a defensible decision from the evidence it received? Did the full pipeline detect the defects in the reviewed change? A correct decision to abstain can still leave a real defect undetected.
+
+### 1.1 Prepare a comparison
+
+1. Pin the dataset revision, [partition](dataset.md#11-dataset-splitting), case IDs, and scoring rules. Verify that the required Gold labels and input checksums are available before inference. Exclude evaluator-only evidence from the reviewer's inputs.
+2. For the MVP, compare unfiltered review (B1) with LLM verification (B2). Use B2 as the primary reference for later verification methods. Apply the [comparison controls](research.md#83-comparison-controls) to keep candidates and starting evidence fixed unless the experiment explicitly varies them.
+3. Use development data to validate matching and set quality criteria. Freeze the model and judge configurations, prompts, matching rules, audit procedure, and thresholds before final testing. Create a new evaluation record when the criteria change.
+
+### 1.2 Match reported defects to reference defects
+
+Match confirmed defect reports within the same case and reviewed revision. Preserve the original report ID and all candidate reference IDs. Score advisories and unresolved findings separately.
+
+| Stage | Procedure | Output |
+| --- | --- | --- |
+| Rule-based search | Use file paths, changed regions, symbols, and caller relationships to find plausible references. A different line number alone cannot rule out a match. | Candidate pairs and the reasons for selecting them. |
+| Semantic judgment | Give the judge the claim, candidate reference, and relevant evidence. Compare the four dimensions below. Require a decision and a rationale tied to the evidence. | Match, distinct defects, or undecided. |
+| Human adjudication | Inspect ambiguous or competing matches, conflicting evidence, and reports with no plausible reference. Record the final decision and rationale. | A resolved mapping, a refuted claim, or a documented reference gap. |
+
+| Dimension | Question for the evaluator |
+| --- | --- |
+| Location | Do both descriptions identify the affected code or a demonstrably related point in the same execution path? |
+| Root cause | Does the same underlying mistake explain both reports? |
+| Trigger condition | Can the reported failure occur under the conditions described by the reference? |
+| Impact | Do both descriptions establish the same observable failure or consequence? |
+
+For example, a reference says that a user can delete another user's order. A report points to a missing ownership check in `deleteOrder`. Match them when the evidence connects that missing check to the same unauthorized deletion. A report that the handler returns the wrong status for a missing order describes a separate defect, even if it points to the same line.
+
+An unmatched report may expose an omission in the reference set. Send it for review before counting it as a false positive. If the omission affects scoring, flag the comparison as incomplete. Preserve the frozen reference version and record corrections in a new version for all affected configurations.
+
+### 1.3 Validate the judge
+
+On development cases, randomly sample automatic matches and automatic non-matches. Have a human record an independent decision before seeing the judge's verdict. Compare both decisions on the same pairs. Track false matches, missed matches, unresolved cases, and sample sizes separately. Keep deliberately selected ambiguous cases out of the random audit estimate.
+
+Also inspect reports with no candidate pair. A correct judge cannot recover a reference that the search stage discarded. Record search omissions separately from judge errors.
+
+Before automatic scoring is accepted, document the judge model and version, prompt, routing criteria, audit sampling procedure, and acceptable error limits. Until those criteria are satisfied, require human confirmation of mappings used for final scores. Keep judge decisions separate from [Gold and Silver annotation](dataset.md#6-annotation-guidelines).
+
+### 1.4 Calculate and interpret scores
+
+Use the [research metric definitions](research.md#121-candidate-classification-and-defect-detection). Report raw counts and denominators for each configuration and language.
+
+| Measure | Counting rule |
+| --- | --- |
+| Candidate classification | Compare the verifier's decisions with the Gold verdict for the exact context variant. Report the confusion matrix and per-class precision, recall, F1, and macro-F1 where defined. |
+| End-to-end precision | Divide valid confirmed defect reports by all confirmed defect reports. |
+| End-to-end recall | Divide distinct reference defects detected by all reference defects, including those missed during generation. An uncertain report alone earns no detection credit. |
+| Critical recall | Apply the recall calculation to reference defects labeled Critical, regardless of the severity assigned by the reviewer. |
+| End-to-end F1 | Use the harmonic mean of end-to-end precision and recall. Report an unavailable result when the calculation is undefined. |
+| Duplicate rate | Divide repeated confirmed reports of an already reported defect by all confirmed defect reports. Each reference defect earns recall credit at most once. |
+| Unresolved rate | Divide candidates awaiting human verification by all candidates entering the pipeline. Report failed assessments separately. |
+| Report quality | Score supporting evidence, location accuracy, and severity agreement separately on findings with the relevant independent labels. Disclose missing labels. |
+| Cost and latency | Include retrieval, retries, and escalation. Report tokens and cost per PR, cost per confirmed valid finding, and median and P95 latency. Account for evaluation judge costs separately. |
+
+**Scoring fixture.** With three distinct true positives, one false positive, and two missed defects, precision is 75%, recall is 60%, and F1 is approximately 66.7%. This example checks the arithmetic. It is not an experiment result.
+
+### 1.5 Decide whether a comparison passes
+
+Follow the [AI quality requirements](requirements.md#47-ai-quality). Each candidate must meet the absolute minimums and avoid regression against the designated baseline for precision, recall, and critical recall. Lower cost, faster execution, or higher F1 cannot compensate for a failed safeguard.
+
+Report a zero-denominator metric as unavailable. Mark the quality decision inconclusive when criteria are unset, evidence is insufficient, or runs are incomplete or incompatible. Preserve failed cases in the run summary. The [evaluation CLI](requirements.md#39-evaluation-and-metrics) must reject invalid inputs before inference and return a nonzero exit status for invalid inputs or incomplete execution.
+
+## 2. Benchmark Dataset
+
+**Design** — Approved on 2026-12-20. No benchmark release has been admitted or run. Choose the benchmark according to the decision the result will support.
+
+| Benchmark | When to run | Eligible inputs | What the result establishes |
+| --- | --- | --- | --- |
+| Smoke | On code changes and in CI | Versioned synthetic fixtures, scripted provider responses, and expected outputs | The pipeline handles known inputs, failures, and scoring rules correctly without paid inference. |
+| Development | When changing a prompt, model, retrieval policy, or threshold | Eligible ReviewBench and independently reconstructed PRs from development groups. Score against Gold labels. | Which configurations merit further study and where they fail. |
+| Final | Once the comparison plan and configurations are frozen | Held-out repository groups with human-verified Gold references assigned before exposure to model answers | Whether the frozen configurations meet the [quality criteria](#15-decide-whether-a-comparison-passes). |
+
+These levels describe how the benchmark is used. The [dataset partitions](dataset.md#11-dataset-splitting) govern which records may enter each stage. Training examples may fit model parameters. Validation selects configurations. Calibration sets thresholds. Keep any group used for development out of final testing.
+
+### 2.1 Build the benchmark
+
+1. **Exercise the scoring path.** Use the [three Submit scenarios](dataset.md#23-synthetic-cases) to test how visible evidence changes the expected verdict. Include a duplicate report, a missed defect, and a failed case. Verify the [scoring fixture](#14-calculate-and-interpret-scores) and confirm that an incomplete run stays visible.
+2. **Screen real cases.** Start with the [pilot inventory](dataset.md#24-pilot-scope-and-admission-checks). Nine ReviewBench PRs and two historical fixes are collection targets. A fix can support end-to-end scoring only when the original change and its independent reference defects can be reconstructed. Record narrower uses and exclusions.
+3. **Check eligibility.** Require the [release checks](dataset.md#13-data-quality-validation) for the intended use. Retain cases where the generator found nothing. Keep reference defects, panel votes, and later fixes outside the review input. Report synthetic and real cases separately.
+4. **Freeze the comparison.** Pin the dataset version, split manifest, group and case IDs, context checksums, reference version, and scoring rules. Use the same eligible cases for paired runs. Disclose missing context and failed cases before interpreting a difference.
+
+### 2.2 Record coverage and reuse
+
+For each benchmark version, report distinct groups, PRs, claims, context variants, and reference defects by language and severity where applicable. Record how many examples were excluded and why. Decide minimum evidence requirements from development data before opening the final test set. A pilot with no critical defects cannot establish critical recall.
+
+Save the full Hub revision for hosted artifacts and the source and processing revisions specified in the [reproduction procedure](dataset.md#17-reproducibility). Rebuild from those identifiers when repeating a run. If final results prompt a design change, return to development and reserve independent cases for the next final evaluation.
+
+## 3. Experiment Registry
+
+**Status** — All ten [research groups](research.md#131-experiment-groups) are planned. No runs have started. The plans below describe the comparisons and the evidence needed to interpret them.
+
+### 3.1 Run record
+
+An experiment ID identifies a question or comparison. Assign a unique run ID to each execution, including repeated trials with identical settings. Link paired runs by ID. Preserve earlier records when a configuration, dataset, or scoring rule changes.
+
+Each group below inherits this record. Resolve the planned fields before execution. Fill the outcome fields from observed evidence and mark unavailable values explicitly.
+
+| Field | What to record |
+| --- | --- |
+| Experiment ID | Group ID, unique run ID, related run IDs, benchmark level, and execution status. |
+| Objective | The decision the comparison informs and its research question. |
+| Hypothesis | Approved prediction or exploratory question, including the evidence needed to resolve it. |
+| Baseline | Control configuration, matching run ID, and factors held constant. |
+| Dataset version | Release revision, partition, case and group IDs, reference version, and checksums. |
+| Model configuration | Pipeline and code revisions, requested and actual models and providers, checkpoints, prompts, tokenizers, context policy, and judge configuration. |
+| Hyperparameters | Applicable decoding, training, and threshold settings, available seeds, and search budget. Mark irrelevant settings inapplicable. |
+| Environment | Hardware, software versions, runtime, and sources of nondeterminism. Record unavailable provider details. |
+| Procedure | Ordered steps, controls, scoring version, exclusions, and any deviations from the plan. |
+| Results | Per-case predictions and matching decisions, counts, coverage, metrics, and failed or unprocessed case IDs. |
+| Error analysis | Representative misses, false positives, disagreements, and evidence that supports each diagnosis. |
+| Resource consumption | Tokens, calls, retries, elapsed time, memory, human effort where relevant, and the price basis. Separate training, inference, and judging costs. |
+| Discussion | Explain trade-offs, confounders, differences from the baseline, and limits on interpretation. |
+| Conclusion | State what the evidence supports, the quality decision when applicable, and what remains inconclusive. |
+| Next steps | Identify the follow-up comparison, missing evidence, or reason to stop. |
+
+Under [FR-EVAL-005](requirements.md#fr-eval-005--preserve-reproducible-evaluation-records), an operator must be able to retrieve a run and recompute quality metrics from saved decisions without another model call. Preserve completed case records when an execution fails.
+
+### 3.2 Shared settings for planned runs
+
+- **Data.** Use the [development benchmark](#2-benchmark-dataset) to design comparisons. Run frozen comparisons on the final benchmark. Actual release IDs, sample sizes, and trial counts await the pilot.
+- **Compute.** Start offline model trials on the local NVIDIA GeForce RTX 4060 under the [training resource policy](research.md#101-training-resources). Measure peak memory and throughput before committing to a full run. Document any move to cloud hardware. Use approved inference routes for hosted review and verification.
+- **Controls.** Apply the [configuration definitions](research.md#81-configurations) and [matched evidence rules](dataset.md#82-match-evidence-across-models). Record exact hyperparameters for each run after feasibility testing. Keep failed trials in the registry.
+- **Interpretation.** Use the [approved hypotheses](research.md#7-hypotheses) where specified. Exploratory comparisons have no assumed winner. Results, measured resource use, error analysis, discussion, and conclusions remain pending for every group.
+
+### 3.3 Planned experiments
+
+#### EXP-001 — Unfiltered LLM review
+
+**Objective and baseline.** Establish B1 for RQ1. This control supplies the original candidates for testing H1 in EXP-002.
+
+**Procedure.** Generate candidates once per pinned case using the recorded review model, prompt, decoding settings, and context. Save the pre-verification candidates with stable IDs, including empty results. Score the unfiltered reports against independent reference defects.
+
+**Inspect and follow up.** Separate missed defects during generation from unsupported or duplicate claims. Record generation cost and latency. Pass the exact candidate set to EXP-002.
+
+#### EXP-002 — LLM verification
+
+**Objective and hypothesis.** Test H1 against B1. Does B2 improve precision while preserving recall and critical recall?
+
+**Procedure.** Apply the MVP verification policy to the saved candidates. Permit one additional assessment for uncertainty when new evidence and budget allow. Keep the initial evidence fixed. Record added context, model calls, retries, and verdict changes.
+
+**Inspect and follow up.** Count false reports removed, real defects suppressed, and unresolved claims. Include generation and verification costs in the total. Preserve B2 as the reference for later comparisons.
+
+#### EXP-003 — CodeBERT classification
+
+**Objective and baseline.** Explore the effect of updating the encoder for RQ2. Use a frozen CodeBERT-base encoder with a trained classification head as the supervised control.
+
+**Procedure.** Compare the control with full fine-tuning on matched examples. Record the input limit, learning rate, batch size, epochs, trainable parameters, and seed. Check which evidence survives the 512-token budget.
+
+**Inspect and follow up.** Compare per-class errors, truncation, peak memory, and throughput. Report both supervised runs separately from the zero-shot B3 baseline.
+
+#### EXP-004 — Zero-shot lightweight verification
+
+**Objective and baseline.** Measure how closely each unadapted Qwen model approaches B2 on RQ2. Establish a B3 control for each checkpoint.
+
+**Procedure.** Run Qwen3-0.6B and Qwen2.5-Coder-1.5B-Instruct without labeled prompt examples. Record checkpoint revisions, prompt format, inference precision, input budget, and decoding settings.
+
+**Inspect and follow up.** Track invalid outputs, abstentions, classification errors, latency, and memory. Preserve each checkpoint and input set for its paired EXP-005 run.
+
+#### EXP-005 — Fine-tuned lightweight verification
+
+**Objective and hypothesis.** Test H2. Compare P1 with the corresponding B3 to isolate the effect of training, then with B2 to test whether inference cost and verification latency fall while quality requirements hold.
+
+**Procedure.** Evaluate LoRA for Qwen3-0.6B and QLoRA for Qwen2.5-Coder-1.5B-Instruct. Record adapter rank, scaling, quantization, learning rate, batch size, epochs, and sequence length. For the binary task, compare Gold-only, Silver-only, and mixed training on the same held-out Gold cases. Hold Silver runs until the [audit criteria](dataset.md#64-audit-and-release-silver-batches) are satisfied.
+
+**Inspect and follow up.** Compare class balance, training volume, audit errors, and case difficulty across training pools. Separate adaptation costs from per-review savings. Carry eligible checkpoints into EXP-006 and EXP-007.
+
+#### EXP-006 — Binary abstention versus three-class prediction
+
+**Objective and baseline.** Explore whether a direct Uncertain class improves decisions at comparable coverage for RQ2 and RQ3. Use binary validity prediction with abstention as the control.
+
+**Procedure.** Use the same held-out Gold cases and model family. Calibrate abstention thresholds on the permitted calibration data. Map binary abstentions to Uncertain for the three-way comparison. Leave the study pending if independent Uncertain labels are insufficient.
+
+**Inspect and follow up.** Report the confusion matrix, macro-F1, selective risk, and coverage. Separate model uncertainty from missing evidence. Record the policy carried forward to the cascade.
+
+#### EXP-007 — Cascaded verification
+
+**Objective and hypotheses.** Test H3a against B2 for total inference cost under the quality safeguards. Test H3b against P1 for improved recall while preserving precision. Decide each hypothesis separately.
+
+**Procedure.** Use the exact P1 checkpoint in P2. Escalate only uncertain cases to one further LLM assessment. Freeze the escalation threshold and log the outcome of each stage.
+
+**Inspect and follow up.** Count recovered defects, new errors, escalations, and unresolved cases. Include both stages, retrieval, and retries in cost and latency. Report when one hypothesis passes and the other remains unsupported.
+
+#### EXP-008 — Context ablation
+
+**Objective and hypothesis.** Test H4 against diff-only input. Does relevant context improve accuracy, and do successive additions yield smaller gains per extra token?
+
+**Procedure.** Hold claims and verifier settings fixed. Evaluate the diff, surrounding function, related functions, cross-file dependencies, and available requirements in documented increments. Use the Gold verdict for each exact context variant. Record missing or truncated evidence.
+
+**Inspect and follow up.** Compare each increment on matched claims. Report accuracy change, additional tokens, cost, and latency. If token counts do not increase, leave gain per additional token unavailable. Identify which evidence changed the expected answer.
+
+#### EXP-009 — Cross-language generalization
+
+**Objective and baseline.** Explore transfer for RQ2 and RQ4. Use within-language training as the control for each target language.
+
+**Procedure.** Compare TypeScript-to-Python, Python-to-TypeScript, and mixed-language training on matched target cases. For transfer, restrict fitting, validation, and calibration to the source language. Keep related repositories in one partition across languages.
+
+**Inspect and follow up.** Report per-language errors, context coverage, repository concentration, token use, and training budget. Identify differences that could arise from case mix or prior model exposure before drawing a transfer conclusion.
+
+#### EXP-010 — Human verification effort
+
+**Objective and hypothesis.** Test H5 against developers' existing review workflow. Does Slopslap reduce median active person-minutes per PR while preserving decision accuracy and avoiding additional missed defects?
+
+**Procedure.** Start only after a configuration passes the quality safeguards. Freeze the qualifying configuration and document participant experience, comparable task assignments, workflow order, timing rules, and permitted tools. Count time spent investigating unresolved claims.
+
+**Inspect and follow up.** Compare active review time, correct decisions per adjudicated decision, missed defects, and critical misses. Record interruptions and order effects. Report RQ5 as unanswered if no configuration qualifies. Keep human time separate from automated latency.
+
+### 3.4 Completed runs
+
+No completed runs are recorded. Add each completed run under its unique ID with the fields in [Section 3.1](#31-run-record). Keep failed or incomplete executions retrievable with their status and partial evidence. Never replace a planned hypothesis with an observed result.
+
+## 4. Model Comparison
+
+**Plan** — Approved on 2026-12-20. Compare configurations on the same eligible cases. Apply the [quality decision](#15-decide-whether-a-comparison-passes) before comparing operational trade-offs. Model selection remains open.
+
+### 4.1 Choose the control
+
+| Question | Candidate and control | What the comparison isolates |
+| --- | --- | --- |
+| Does verification improve review quality? | B2 versus unfiltered B1 | The effect of verifying the same generated candidates. |
+| How close is a lightweight verifier to the MVP? | Each zero-shot B3 and fine-tuned P1 versus B2 | Differences in quality, inference cost, and verification time relative to the verified MVP. |
+| Does adaptation help? | Each Qwen P1 versus its own B3 | The effect of task-specific training within a checkpoint family. |
+| Does updating the encoder help? | Fully tuned CodeBERT versus a frozen encoder with a trained head | The effect of training the encoder when both runs use labeled data. |
+| Does routing uncertain cases help? | P2 versus its matching P1, then P2 versus B2 | The effect of escalation on recall and the total cost relative to LLM verification. |
+
+Follow the [model-specific controls](research.md#102-model-candidates). Match visible evidence across tokenizers and record precision, prompt format, decoding settings, and hardware. If configurations differ in several ways, report the observed trade-off without attributing it to one factor.
+
+### 4.2 Report paired measurements
+
+For each pair, show both run IDs, the number of shared cases, exclusions, each measured value, and the candidate's change from the control. Break down quality by language. Report missing observations and failed cases alongside successful runs.
+
+| Dimension | Measures | Interpretation |
+| --- | --- | --- |
+| Quality | Precision, recall, F1, critical recall, and underlying counts | Inspect lost critical defects even when aggregate F1 improves. |
+| Efficiency | Tokens and inference cost per PR, cost per confirmed valid finding, and total calls | Include retrieval, retries, and escalation. Separate training and judge expenses. |
+| Performance | P50 and P95 verification and end-to-end latency, throughput, and peak GPU memory | State units, workload, concurrency, hardware, and measurement scope. |
+| Reliability | Calibration error, Brier score, selective risk, coverage, unresolved rate, and failure rate | Use [matched confidence definitions](research.md#122-confidence-and-abstention). Report failed cases over attempted cases and list unprocessed cases separately. |
+
+### 4.3 Select candidates for further evaluation
+
+Record the absolute thresholds, comparison method, minimum evidence, decision objectives, and tie-breaking rules before final testing. An incomplete or incompatible comparison remains inconclusive. A candidate that fails a required safeguard cannot advance on savings alone.
+
+Among passing configurations, retain the [Pareto frontier](research.md#125-model-selection-under-quality-constraints). A configuration leaves the frontier when another eligible configuration is at least as good on every selected objective and strictly better on one. For example, if one verifier costs less and another responds faster at equal quality, both may remain. Report the trade-off and any unmet operational target. If no configuration qualifies, record that outcome. Deployment requires a separate decision.
+
+## 5. Ablation Study
+
+**Plan** — Approved on 2026-12-20. [EXP-008](#exp-008--context-ablation) tests whether additional evidence improves verification accuracy and whether the gain per additional input token diminishes. Keep the claim, reviewed revision, verifier checkpoint, prompt instructions, and decision thresholds fixed.
+
+### 5.1 Add evidence in stages
+
+Begin with the diff and the claim's location. Each subsequent variant retains the previous evidence and adds only the material in its row. Use the same review cutoff throughout.
+
+| Stage | Evidence added | Example question it can resolve |
+| --- | --- | --- |
+| 0 | Diff and affected location | Which expression can fail? |
+| 1 | Surrounding function | Does an earlier guard prevent that failure? |
+| 2 | Related functions in the same file | Does a helper normalize the input first? |
+| 3 | Relevant cross-file dependencies | Can a caller actually pass the problematic value? |
+| 4 | Applicable requirements available at review time | Is the observed behavior intentional? |
+
+Save the exact evidence, checksum, and token count at each stage. If a source is missing or the added evidence forces earlier material out of the input, flag the affected transition. Report the coverage gap and keep it out of the matched increment estimate.
+
+### 5.2 Score each transition
+
+1. Pair adjacent stages by claim and revision. Score each prediction against the Gold verdict for the evidence visible at that stage. A change from Uncertain to Valid can be correct at both stages.
+2. For each matched pair of stages, report the number of claims, accuracy at both stages, percentage-point change, and mean additional input tokens per claim. Divide the percentage-point change by the mean token increase. Leave the ratio unavailable when the increase is zero or negative.
+3. Report improvements and regressions separately. Inspect cases where the expected verdict changed, the verifier changed its decision, or new evidence had no effect. Include cost, latency, and unresolved counts.
+4. To assess diminishing returns, compare increments on the same claims across stages. Report how many claims support the full sequence. If the shared sample is insufficient, leave that part of H4 unresolved.
+
+### 5.3 Relate context effects to other changes
+
+Use the paired controls in [Section 4](#41-choose-the-control) to examine verification, adaptation, and escalation separately. For example, compare P2 with the matching P1 checkpoint to measure the effect of escalation. Comparing a different model with more context changes both factors and cannot establish which one caused the difference.
+
+## 6. Final Findings
+
+**Status** — Pending Experimental Results. No completed runs are available. The protocol establishes how to assess the hypotheses. It provides no evidence yet for a quality improvement, cost reduction, time saving, or production model choice.
+
+### 6.1 Evidence required for each conclusion
+
+| Research question | Evidence to cite | Current status |
+| --- | --- | --- |
+| RQ1 · Verification effectiveness | EXP-001 and EXP-002 on identical candidates, including valid reports removed and critical defects missed (H1). | Pending |
+| RQ2 · Lightweight verification | EXP-003 through EXP-006 with matched baselines, end-to-end quality, cost, and latency (H2). Include language-specific limits from EXP-009. | Pending |
+| RQ3 · Cascaded verification | EXP-006 and EXP-007. Report cost against B2 (H3a) and recall against P1 (H3b) separately. | Pending |
+| RQ4 · Context sensitivity | EXP-008 stage-level gains, regressions, token costs, and missing evidence (H4). Use EXP-009 to assess whether the pattern holds across languages. | Pending |
+| RQ5 · Human verification effort | EXP-010 matched review sessions, active person-minutes, decision accuracy, and missed defects (H5). Include time spent resolving uncertain findings. | Pending |
+
+### 6.2 Report a finding
+
+For each conclusion, link the completed run IDs, baseline, frozen dataset revision, scoring rules, and evidence requirements. Report the size and direction of the observed change, uncertainty under the predefined comparison method, and limitations. Explain any failed safeguard or missing evidence.
+
+Distinguish a study awaiting execution from a completed comparison with inconclusive evidence. Preserve negative results and failed runs. If no configuration qualifies for the human study, record why EXP-010 could not proceed and leave RQ5 unanswered. Automated latency cannot establish developer time savings.
+
+### Documentation progress
+
+- [x] Section 1 — Hybrid evaluation protocol approved. Judge validation and thresholds remain pending.
+- [x] Section 2 — Smoke, development, and final benchmarks approved. Dataset admission and sample sizes remain pending.
+- [x] Section 3 — Registered ten planned experiment groups and the required run fields. Execution remains pending.
+- [x] Section 4 — Comparison controls, measurements, and selection rules approved.
+- [x] Section 5 — Context ablation procedure approved. Measurements remain pending.
+- [x] Section 6 — Evidence requirements documented. All findings await experimental results.
+- [x] All six sections approved on 2026-12-20. Experiment execution, measured results, and model selection remain pending.
