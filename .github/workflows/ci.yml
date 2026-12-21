@@ -2,6 +2,10 @@ name: CI
 
 on:
   push:
+    # Documentation cannot change build or test results.
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   workflow_dispatch:
 
 permissions:
