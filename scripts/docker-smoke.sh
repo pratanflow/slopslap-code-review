@@ -1,0 +1,41 @@
+#!/bin/sh
+# Smoke-test the three runtime images built from the root Dockerfile.
+# Usage: scripts/docker-smoke.sh <image tag>   (expects slopslap-{api,worker,web}:<tag>)
+set -eu
+
+tag="${1:-dev}"
+failed=0
+
+fail() {
+  echo "FAIL: $1"
+  failed=1
+}
+
+cleanup() {
+  docker rm -f smoke-api smoke-web smoke-worker >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+cleanup
+
+docker run -d --name smoke-api -p 13000:3000 "slopslap-api:$tag" >/dev/null
+docker run -d --name smoke-web -p 13001:3000 "slopslap-web:$tag" >/dev/null
+docker run -d --name smoke-worker "slopslap-worker:$tag" >/dev/null
+sleep 5
+
+body=$(curl -fsS http://localhost:13000/health || true)
+[ "$body" = '{"status":"ok"}' ] && echo "ok: api /health" || fail "api /health returned '$body'"
+
+curl -fsS http://localhost:13001/ | grep -q '<title>Slopslap</title>' \
+  && echo "ok: web home page" || fail "web home page"
+
+[ "$(docker exec smoke-api id -un)" = node ] && echo "ok: api runs as non-root" || fail "api runs as root"
+
+[ "$(docker inspect -f '{{.State.Running}}' smoke-worker)" = true ] \
+  && echo "ok: worker stays running" || fail "worker exited on its own"
+
+# SIGTERM must stop the worker cleanly. Exit code 137 means Docker had to send SIGKILL.
+docker stop -t 10 smoke-worker >/dev/null
+code=$(docker inspect -f '{{.State.ExitCode}}' smoke-worker)
+[ "$code" = 0 ] && echo "ok: worker shuts down on SIGTERM" || fail "worker exit code $code after SIGTERM"
+
+exit "$failed"

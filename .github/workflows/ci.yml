@@ -35,3 +35,19 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  images:
+    name: Build and smoke-test images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build images
+        run: |
+          for target in api worker web; do
+            docker build --target "$target" -t "slopslap-$target:ci" .
+          done
+
+      - name: Smoke-test images
+        run: sh scripts/docker-smoke.sh ci
