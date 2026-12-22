@@ -5,6 +5,7 @@
 **/node_modules
 **/dist
 **/.next
+apps/api/src/generated
 **/coverage
 **/*.tsbuildinfo
 **/.env

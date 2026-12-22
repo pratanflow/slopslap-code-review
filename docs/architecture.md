@@ -476,6 +476,7 @@ The decision records explain the alternatives considered and when to revisit eac
 | Background jobs | Dispatch through a transactional outbox to Redis and BullMQ. Monitor with Bull Board. | [0008](adr/0008-redis-and-bullmq.md) |
 | Removal | Apply the 720-hour disconnect window to confirmed removal. | [0009](adr/0009-repository-removal-recovery.md) |
 | Early beta | Orchestrate application workloads on Kubernetes. | [0010](adr/0010-kubernetes-for-early-beta.md) |
+| Sign-in and sessions | Use Better Auth with GitHub sign-in and PostgreSQL sessions. | [0014](adr/0014-use-better-auth-for-sign-in.md) |
 
 ## 18. Trade-offs and Limitations
 

@@ -6,6 +6,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   plugins: [swc.vite({ module: { type: 'es6' } })],
   test: {
+    globalSetup: ['test/setup-database.ts'],
     include: ['src/**/*.spec.ts', 'test/**/*.spec.ts'],
   },
 });

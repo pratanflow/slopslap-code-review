@@ -1,0 +1,20 @@
+# Local development services. The credentials are for local use only.
+services:
+  postgres:
+    image: postgres:18-bookworm@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0
+    environment:
+      POSTGRES_USER: slopslap
+      POSTGRES_PASSWORD: slopslap
+      POSTGRES_DB: slopslap
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U slopslap -d slopslap']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres-data:

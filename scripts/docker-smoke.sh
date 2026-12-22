@@ -17,7 +17,9 @@ cleanup() {
 trap cleanup EXIT
 cleanup
 
-docker run -d --name smoke-api -p 13000:3000 "slopslap-api:$tag" >/dev/null
+# The API must stay alive without a reachable database, so this URL points nowhere.
+docker run -d --name smoke-api -p 13000:3000 \
+  -e DATABASE_URL=postgresql://unused:unused@localhost:1/unused "slopslap-api:$tag" >/dev/null
 docker run -d --name smoke-web -p 13001:3000 "slopslap-web:$tag" >/dev/null
 docker run -d --name smoke-worker "slopslap-worker:$tag" >/dev/null
 sleep 5
