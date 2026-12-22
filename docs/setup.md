@@ -1,6 +1,6 @@
 # Slopslap Development Setup
 
-Run the dashboard, API, and worker from a clean checkout. No credentials, database, or Kubernetes cluster is needed yet.
+Run the dashboard, API, and worker from a clean checkout. No production credentials or Kubernetes cluster is needed.
 
 ## 1. Prerequisites
 
@@ -9,7 +9,7 @@ Run the dashboard, API, and worker from a clean checkout. No credentials, databa
 | Git | Any recent version | `git --version` |
 | Node.js | 26.x | `node --version` |
 | pnpm | 12.30.1 | `pnpm --version` |
-| Docker (optional) | Any recent version with BuildKit | `docker --version` |
+| Docker | Any recent version with Compose and BuildKit | `docker compose version` |
 
 Installation stops with `ERR_PNPM_UNSUPPORTED_ENGINE` if the Node.js or pnpm version does not match.
 
@@ -29,14 +29,24 @@ Node.js 26 does not include Corepack, so install pnpm with npm as shown.
 git clone https://github.com/pratanflow/slopslap-code-review.git
 cd slopslap-code-review
 pnpm install --frozen-lockfile
+docker compose up -d --wait
 pnpm typecheck
 pnpm test
 pnpm build
 ```
 
+`docker compose` starts PostgreSQL on port 5432. The API tests recreate a separate `slopslap_test` database on that server and never modify the development database. If Docker runs only inside WSL, run the `docker` commands there and keep that terminal open.
+
 CI runs the same four `pnpm` commands. The dashboard build downloads the Geist font, so it needs network access.
 
 ## 3. Start the three processes
+
+Create the API configuration and apply the database migrations:
+
+```sh
+cp apps/api/.env.example apps/api/.env
+pnpm --filter @slopslap/api db:deploy
+```
 
 Build first, then use one terminal per process, each opened at the repository root. Press Ctrl+C to stop a process.
 
@@ -52,11 +62,12 @@ The dashboard reloads when its source changes. The API and worker run compiled c
 
 ## 4. Configuration
 
-The defaults work without any configuration. To change them for the API, copy `apps/api/.env.example` to `apps/api/.env` and edit the copy.
+The API reads `apps/api/.env`, created in step 3. It stops at startup if a value is missing or invalid.
 
 | Variable | Process | Default | Purpose |
 | --- | --- | --- | --- |
 | `PORT` | API | `3000` | HTTP port |
+| `DATABASE_URL` | API | None, required | PostgreSQL connection URL |
 
 A variable set in the shell overrides the file. Git and Docker builds ignore `.env` files. Never put a real secret in `.env.example`.
 
@@ -105,6 +116,8 @@ These rules come from [NFR-MAINT-001](requirements.md#nfr-maint-001--keep-requir
 | --- | --- |
 | `ERR_PNPM_UNSUPPORTED_ENGINE` | Run `fnm use` at the repository root, then check `node --version` and `pnpm --version`. |
 | `fnm` or `pnpm` is not found after installation | Close every terminal and restart the editor so they pick up the new `PATH`. |
+| `PostgreSQL is not reachable` | Run `docker compose up -d --wait`. On WSL, keep a WSL terminal open, because WSL stops its containers when it goes idle. |
+| `DATABASE_URL is required` | Create `apps/api/.env` as shown in step 3. |
 | `EADDRINUSE` | Another process is using the port. Stop it, or change `PORT` for the API or `--port` for the dashboard. |
 | `Cannot find module` for `dist/main.js` | Run `pnpm build` first. |
 

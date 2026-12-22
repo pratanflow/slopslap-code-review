@@ -20,6 +20,20 @@ jobs:
     name: Typecheck, test, and build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    services:
+      # Keep this image in sync with compose.yaml.
+      postgres:
+        image: postgres:18-bookworm@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0
+        env:
+          POSTGRES_USER: slopslap
+          POSTGRES_PASSWORD: slopslap
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U slopslap"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

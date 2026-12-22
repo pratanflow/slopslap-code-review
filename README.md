@@ -79,14 +79,17 @@ To run the project, follow the [setup guide](docs/setup.md). For product context
 
 ## Configuration
 
-The defaults work without any configuration. The only setting so far is the API's `PORT`, shown in [apps/api/.env.example](apps/api/.env.example). GitHub and OpenRouter are not connected yet. The [integration requirements](docs/requirements.md#6-external-integrations) describe the planned boundaries for GitHub and OpenRouter credentials.
+The API needs a PostgreSQL connection. Copy [apps/api/.env.example](apps/api/.env.example) to `apps/api/.env`. The example values match the local database in [compose.yaml](compose.yaml). GitHub and OpenRouter are not connected yet. The [integration requirements](docs/requirements.md#6-external-integrations) describe the planned boundaries for GitHub and OpenRouter credentials.
 
 ## Running Locally
 
-With Node.js 26 and pnpm 12.30.1 installed:
+With Node.js 26, pnpm 12.30.1, and Docker installed:
 
 ```sh
 pnpm install --frozen-lockfile
+docker compose up -d --wait                   # PostgreSQL
+cp apps/api/.env.example apps/api/.env
+pnpm --filter @slopslap/api db:deploy         # apply migrations
 pnpm build
 ```
 
@@ -102,12 +105,14 @@ The [setup guide](docs/setup.md) covers prerequisites, Docker images, and troubl
 
 ## Testing
 
+Start PostgreSQL with `docker compose up -d --wait`, then run:
+
 ```sh
 pnpm typecheck
 pnpm test
 ```
 
-The current tests cover API health, worker startup and shutdown, and home page rendering. CI also builds the Docker images and smoke-tests them. See [how to add a test](docs/setup.md#6-add-a-test) for linking tests to requirements.
+The current tests cover API health and configuration, repository table constraints, worker startup and shutdown, and home page rendering. CI also builds the Docker images and smoke-tests them. See [how to add a test](docs/setup.md#6-add-a-test) for linking tests to requirements.
 
 The [testing strategy](docs/architecture.md#16-testing-strategy) calls for deterministic fixtures and scripted provider responses so routine checks can run without production credentials or paid inference.
 

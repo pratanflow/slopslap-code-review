@@ -1,0 +1,23 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  runtime             = "nodejs"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+// The connection URL is set in prisma.config.ts.
+datasource db {
+  provider = "postgresql"
+}
+
+// A GitHub repository that Slopslap knows about.
+model Repository {
+  id             String   @id @default(uuid())
+  githubId       String   @unique
+  installationId String
+  owner          String
+  name           String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
