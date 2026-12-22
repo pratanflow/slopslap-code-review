@@ -2,7 +2,7 @@
 
 AI-assisted GitHub pull request review for solo developers and small teams.
 
-**Project status** — Documentation and planning completed on 2026-12-20. Implementation has not started. There is no runnable release yet.
+**Project status** — In development. The dashboard, API, and worker start locally and in Docker, but no review features exist yet. There is no release.
 
 [MVP scope](docs/product.md#9-mvp-scope) · [Architecture](docs/architecture.md) · [Evaluation protocol](docs/experiments.md) · [Development roadmap](docs/roadmap.md)
 
@@ -75,24 +75,47 @@ No experiments have run. The [experiment registry](docs/experiments.md#3-experim
 
 ## Getting Started
 
-Start with the [user journey](docs/product.md#8-core-user-journey) and [MVP scope](docs/product.md#9-mvp-scope). For engineering work, [M01](docs/roadmap.md#m01--a-contributor-can-run-the-project-from-a-clean-checkout) defines the first deliverable and its acceptance checks.
+To run the project, follow the [setup guide](docs/setup.md). For product context, read the [user journey](docs/product.md#8-core-user-journey) and [MVP scope](docs/product.md#9-mvp-scope). The [roadmap](docs/roadmap.md#2-milestones) defines each milestone and its acceptance checks.
 
 ## Configuration
 
-The project has no application configuration or environment variable template yet. The [integration requirements](docs/requirements.md#6-external-integrations) describe the planned boundaries for GitHub and OpenRouter credentials.
+The defaults work without any configuration. The only setting so far is the API's `PORT`, shown in [apps/api/.env.example](apps/api/.env.example). GitHub and OpenRouter are not connected yet. The [integration requirements](docs/requirements.md#6-external-integrations) describe the planned boundaries for GitHub and OpenRouter credentials.
 
 ## Running Locally
 
-Local startup commands will be documented after the dashboard, API, and worker can start from a clean checkout.
+With Node.js 26 and pnpm 12.30.1 installed:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+Then start each process in its own terminal:
+
+```sh
+pnpm --filter @slopslap/api start             # http://localhost:3000/health
+pnpm --filter @slopslap/worker start
+pnpm --filter @slopslap/web dev --port 3001   # http://localhost:3001
+```
+
+The [setup guide](docs/setup.md) covers prerequisites, Docker images, and troubleshooting.
 
 ## Testing
 
-No executable test suite is available yet. The [testing strategy](docs/architecture.md#16-testing-strategy) calls for deterministic fixtures and scripted provider responses so routine checks can run without production credentials or paid inference.
+```sh
+pnpm typecheck
+pnpm test
+```
+
+The current tests cover API health, worker startup and shutdown, and home page rendering. CI also builds the Docker images and smoke-tests them. See [how to add a test](docs/setup.md#6-add-a-test) for linking tests to requirements.
+
+The [testing strategy](docs/architecture.md#16-testing-strategy) calls for deterministic fixtures and scripted provider responses so routine checks can run without production credentials or paid inference.
 
 ## Documentation
 
 | Document | What it covers |
 | --- | --- |
+| [Setup](docs/setup.md) | Local development, configuration, tests, and troubleshooting |
 | [Product](docs/product.md) | Users, workflows, MVP boundaries, and success measures |
 | [Requirements](docs/requirements.md) | Permissions, behavior, acceptance criteria, and open questions |
 | [Architecture](docs/architecture.md) | Components, data flow, recovery, deployment, and testing |
