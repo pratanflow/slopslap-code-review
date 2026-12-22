@@ -1,0 +1,118 @@
+# Slopslap Development Setup
+
+Run the dashboard, API, and worker from a clean checkout. No credentials, database, or Kubernetes cluster is needed yet.
+
+## 1. Prerequisites
+
+| Tool | Version | Check |
+| --- | --- | --- |
+| Git | Any recent version | `git --version` |
+| Node.js | 26.x | `node --version` |
+| pnpm | 12.30.1 | `pnpm --version` |
+| Docker (optional) | Any recent version with BuildKit | `docker --version` |
+
+Installation stops with `ERR_PNPM_UNSUPPORTED_ENGINE` if the Node.js or pnpm version does not match.
+
+[fnm](https://github.com/Schniz/fnm) can install the Node.js version named in `.node-version`. After installing fnm and enabling its [shell integration](https://github.com/Schniz/fnm#shell-setup), run these commands from the repository root:
+
+```sh
+fnm install
+fnm use
+npm install --global pnpm@12.30.1
+```
+
+Node.js 26 does not include Corepack, so install pnpm with npm as shown.
+
+## 2. Install and check
+
+```sh
+git clone https://github.com/pratanflow/slopslap-code-review.git
+cd slopslap-code-review
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+CI runs the same four `pnpm` commands. The dashboard build downloads the Geist font, so it needs network access.
+
+## 3. Start the three processes
+
+Build first, then use one terminal per process, each opened at the repository root. Press Ctrl+C to stop a process.
+
+| Process | Command | Expected result |
+| --- | --- | --- |
+| API | `pnpm --filter @slopslap/api start` | <http://localhost:3000/health> returns `{"status":"ok"}` |
+| Worker | `pnpm --filter @slopslap/worker start` | Logs `Starting Nest application...`, then keeps running. It has no jobs to process yet. |
+| Dashboard | `pnpm --filter @slopslap/web dev --port 3001` | <http://localhost:3001> shows the Slopslap home page |
+
+The dashboard uses port 3001 here because the API and Next.js both default to 3000.
+
+The dashboard reloads when its source changes. The API and worker run compiled code. After editing either one, run `pnpm build` and restart it.
+
+## 4. Configuration
+
+The defaults work without any configuration. To change them for the API, copy `apps/api/.env.example` to `apps/api/.env` and edit the copy.
+
+| Variable | Process | Default | Purpose |
+| --- | --- | --- | --- |
+| `PORT` | API | `3000` | HTTP port |
+
+A variable set in the shell overrides the file. Git and Docker builds ignore `.env` files. Never put a real secret in `.env.example`.
+
+## 5. Run the Docker images
+
+This step is optional for local development. CI builds the same images and runs the same smoke test. Run the commands in a POSIX shell with access to Docker, such as WSL on Windows.
+
+```sh
+for target in api worker web; do
+  docker build --target "$target" -t "slopslap-$target:dev" .
+done
+sh scripts/docker-smoke.sh dev
+```
+
+The smoke test uses ports 13000 and 13001. It prints five `ok:` lines and removes its containers when it finishes.
+
+## 6. Add a test
+
+Put tests in the `test/` directory of the app they cover, in a file ending in `.spec.ts` or `.spec.tsx`. To run one app's tests, use its package name, for example `pnpm --filter @slopslap/api test`.
+
+When a test covers an acceptance criterion, start its `describe` title with the requirement ID from [requirements.md](requirements.md):
+
+```ts
+describe('FR-AUTH-002: repository dashboard access', () => {
+  it('rejects a user who has lost access to the repository', () => {
+    // ...
+  });
+});
+```
+
+To find the tests for a requirement:
+
+```sh
+git grep "FR-AUTH-002" -- apps
+```
+
+- **Fixing a defect?** Add a test that fails before the fix and passes after it.
+- **Cannot automate the check?** Document repeatable steps and the expected outcome under the same requirement ID.
+- **Need time, GitHub, or a model response?** Use a controlled clock and scripted responses. Routine tests must not need credentials or paid inference.
+
+These rules come from [NFR-MAINT-001](requirements.md#nfr-maint-001--keep-requirements-and-tests-traceable) and [NFR-MAINT-002](requirements.md#nfr-maint-002--make-behavior-repeatable-without-live-services).
+
+## 7. Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| `ERR_PNPM_UNSUPPORTED_ENGINE` | Run `fnm use` at the repository root, then check `node --version` and `pnpm --version`. |
+| `fnm` or `pnpm` is not found after installation | Close every terminal and restart the editor so they pick up the new `PATH`. |
+| `EADDRINUSE` | Another process is using the port. Stop it, or change `PORT` for the API or `--port` for the dashboard. |
+| `Cannot find module` for `dist/main.js` | Run `pnpm build` first. |
+
+## 8. M01 evidence
+
+CI results recorded for [M01](roadmap.md#m01--a-contributor-can-run-the-project-from-a-clean-checkout). The links require access to the repository.
+
+| Check | Result |
+| --- | --- |
+| [Type checks, tests, build, and image smoke tests on `main`](https://github.com/pratanflow/slopslap-code-review/actions/runs/50992936993) | Passed on 2026-12-22 |
+| [Deliberately failing test](https://github.com/pratanflow/slopslap-code-review/actions/runs/50758561529) | Failed at `pnpm test` on 2026-12-21. The build step did not run. |
