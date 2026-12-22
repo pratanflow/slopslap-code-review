@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Shell scripts and Dockerfiles break with CRLF line endings, even on Windows checkouts.
+*.sh text eol=lf
+Dockerfile text eol=lf
