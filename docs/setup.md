@@ -138,3 +138,37 @@ CI results recorded for [M01](roadmap.md#m01--a-contributor-can-run-the-project-
 | --- | --- |
 | [Type checks, tests, build, and image smoke tests on `main`](https://github.com/pratanflow/slopslap-code-review/actions/runs/50992936993) | Passed on 2026-12-22 |
 | [Deliberately failing test](https://github.com/pratanflow/slopslap-code-review/actions/runs/50758561529) | Failed at `pnpm test` on 2026-12-21. The build step did not run. |
+
+## 9. M02 evidence
+
+Results recorded for [M02](roadmap.md#m02--a-signed-in-user-can-access-only-authorized-repository-data) on 2026-12-24. The links require access to the repository.
+
+### Automated checks
+
+The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/actions/runs/51578746221) covers these results with scripted GitHub responses. It applies every migration to an empty database first.
+
+| Result | Tests |
+| --- | --- |
+| Migrations apply to an empty database | `apps/api/test/setup-database.ts` |
+| Sign-out, expiry, and altered cookies end access | `apps/api/test/auth.spec.ts` |
+| Forged sign-in callbacks and cross-site sign-out requests are rejected | `apps/api/test/auth.spec.ts` |
+| A user with access to repository A cannot read B through a direct request | `apps/api/test/repository-access.spec.ts` |
+| Revoking the last grant denies the next request during an active session | `apps/api/test/repository-access.spec.ts` |
+
+### Checks against GitHub
+
+These manual checks used a test organization with default organization permission set to Read.
+
+| Check | Result |
+| --- | --- |
+| Team and direct grants | A member with a Write grant through a team or directly received write access. |
+| Default organization access | The same member received no access to a public or a private repository without a grant. |
+| Public visibility | A user outside the organization received no access to a public repository. |
+| Revoked access | After the member's direct grant was removed, the next check returned no access. |
+| App not installed | The API returned 404 for a repository that the installation does not include, even to its owner. |
+| Client secret rotation | GitHub accepted the new secret and rejected the deleted one. Sign-in worked with the new secret. |
+| Private key rotation | GitHub accepted the new key and rejected the deleted one. Access checks worked with the new key. |
+
+To repeat the permission checks, run `scripts/github-permission-probe.mjs` with a GitHub App installed on test repositories.
+
+Not checked against GitHub: nested teams and repositories owned by a personal account.
