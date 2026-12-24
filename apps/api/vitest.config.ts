@@ -6,14 +6,17 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   plugins: [swc.vite({ module: { type: 'es6' } })],
   test: {
-    // DATABASE_URL is set in test/setup-database.ts. No test contacts GitHub.
+    // DATABASE_URL and GITHUB_APP_PRIVATE_KEY_PATH are set in test/setup-database.ts. No test contacts GitHub.
     env: {
       API_URL: 'http://localhost:3000',
       WEB_URL: 'http://localhost:3001',
       BETTER_AUTH_SECRET: 'test-only-secret-that-is-long-enough',
       GITHUB_CLIENT_ID: 'test-client-id',
       GITHUB_CLIENT_SECRET: 'test-client-secret',
+      GITHUB_APP_ID: '1',
     },
+    // Test files share one database, so run them one at a time.
+    fileParallelism: false,
     globalSetup: ['test/setup-database.ts'],
     include: ['src/**/*.spec.ts', 'test/**/*.spec.ts'],
   },

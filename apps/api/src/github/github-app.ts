@@ -1,0 +1,111 @@
+import { type KeyObject, sign } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import type { Config } from '../config/config.js';
+import { CONFIG } from '../config/config.module.js';
+
+const API = 'https://api.github.com';
+const TIMEOUT_MS = 10_000;
+const PAGE_SIZE = 100;
+
+interface GitHubResponse<T> {
+  status: number;
+  body: T;
+}
+
+/** GitHub gave no usable answer, so the caller cannot know whether access is allowed. */
+export class GitHubUnavailableError extends Error {}
+
+/** Reads GitHub data with a token limited to one repository. */
+export class RepositoryClient {
+  constructor(
+    private readonly token: string,
+    private readonly permissions: Record<string, string>,
+  ) {}
+
+  /**
+   * Stop if the App lacks a permission. GitHub can answer 404 in that case,
+   * which would otherwise look like a user without a grant.
+   */
+  requireAppPermission(name: string): void {
+    if (!this.permissions[name]) {
+      throw new GitHubUnavailableError(`The GitHub App installation lacks the "${name}" permission.`);
+    }
+  }
+
+  /** Read one resource, or return null if GitHub reports that it does not exist. */
+  async get<T>(path: string): Promise<T | null> {
+    const { status, body } = await request<T>('GET', path, this.token);
+    if (status === 404) return null;
+    if (status !== 200) throw new GitHubUnavailableError(`GET ${path} returned HTTP ${status}.`);
+    return body;
+  }
+
+  /** Read every page of a list, so a grant on a later page is not missed. */
+  async list<T>(path: string): Promise<T[]> {
+    const items: T[] = [];
+    for (let page = 1; ; page++) {
+      const separator = path.includes('?') ? '&' : '?';
+      const batch = await this.get<T[]>(`${path}${separator}per_page=${PAGE_SIZE}&page=${page}`);
+      if (batch === null) throw new GitHubUnavailableError(`GET ${path} returned HTTP 404.`);
+      items.push(...batch);
+      if (batch.length < PAGE_SIZE) return items;
+    }
+  }
+}
+
+@Injectable()
+export class GitHubApp {
+  constructor(@Inject(CONFIG) private readonly config: Config) {}
+
+  /** Return a client for one repository, or null if the App can no longer access it. */
+  async openRepository(installationId: string, repositoryId: string): Promise<RepositoryClient | null> {
+    const path = `/app/installations/${installationId}/access_tokens`;
+    const { status, body } = await request<{ token: string; permissions: Record<string, string> }>(
+      'POST',
+      path,
+      this.createJwt(),
+      { repository_ids: [Number(repositoryId)] },
+    );
+    // 404: the App was uninstalled. 422: the installation no longer includes the repository.
+    if (status === 404 || status === 422) return null;
+    if (status !== 201) throw new GitHubUnavailableError(`POST ${path} returned HTTP ${status}.`);
+    return new RepositoryClient(body.token, body.permissions);
+  }
+
+  private createJwt(): string {
+    return signAppJwt(this.config.githubAppId, this.config.githubAppPrivateKey);
+  }
+}
+
+function signAppJwt(appId: string, key: KeyObject): string {
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  // Backdate iat by a minute to tolerate clock drift, as GitHub recommends.
+  const claims = { iat: now - 60, exp: now + 300, iss: appId };
+  const content = `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode(claims)}`;
+  return `${content}.${sign('RSA-SHA256', Buffer.from(content), key).toString('base64url')}`;
+}
+
+async function request<T>(
+  method: string,
+  path: string,
+  token: string,
+  body?: object,
+): Promise<GitHubResponse<T>> {
+  try {
+    const response = await fetch(API + path, {
+      method,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: {
+        accept: 'application/vnd.github+json',
+        authorization: `Bearer ${token}`,
+        'user-agent': 'slopslap',
+        'x-github-api-version': '2022-11-28',
+      },
+      ...(body && { body: JSON.stringify(body) }),
+    });
+    return { status: response.status, body: (await response.json()) as T };
+  } catch (cause) {
+    throw new GitHubUnavailableError(`${method} ${path} failed.`, { cause });
+  }
+}

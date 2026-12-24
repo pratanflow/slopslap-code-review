@@ -5,6 +5,7 @@ set -eu
 
 tag="${1:-dev}"
 failed=0
+key=$(mktemp)
 
 fail() {
   echo "FAIL: $1"
@@ -13,9 +14,14 @@ fail() {
 
 cleanup() {
   docker rm -f smoke-api smoke-web smoke-worker >/dev/null 2>&1 || true
+  rm -f "$key"
 }
 trap cleanup EXIT
 cleanup
+
+# The API needs a valid key file to start. The container's non-root user must be able to read it.
+openssl genrsa -out "$key" 2048 2>/dev/null
+chmod 644 "$key"
 
 # The API must stay alive without a reachable database, so its URL points nowhere.
 # The sign-in values are placeholders. This test never signs in.
@@ -24,6 +30,8 @@ docker run -d --name smoke-api -p 13000:3000 \
   -e API_URL=http://localhost:13000 -e WEB_URL=http://localhost:13001 \
   -e BETTER_AUTH_SECRET=smoke-test-placeholder-not-a-real-secret \
   -e GITHUB_CLIENT_ID=unused -e GITHUB_CLIENT_SECRET=unused \
+  -e GITHUB_APP_ID=1 -e GITHUB_APP_PRIVATE_KEY_PATH=/run/secrets/github-app.pem \
+  -v "$key:/run/secrets/github-app.pem:ro" \
   "slopslap-api:$tag" >/dev/null
 docker run -d --name smoke-web -p 13001:3000 "slopslap-web:$tag" >/dev/null
 docker run -d --name smoke-worker "slopslap-worker:$tag" >/dev/null
