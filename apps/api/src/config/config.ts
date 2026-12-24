@@ -1,3 +1,6 @@
+import { createPrivateKey, type KeyObject } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
 export interface Config {
   port: number;
   databaseUrl: string;
@@ -6,6 +9,8 @@ export interface Config {
   authSecret: string;
   githubClientId: string;
   githubClientSecret: string;
+  githubAppId: string;
+  githubAppPrivateKey: KeyObject;
 }
 
 // Reads the environment once at startup, so a bad value stops the process
@@ -20,6 +25,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     authSecret: parseAuthSecret(env.BETTER_AUTH_SECRET),
     githubClientId: requireValue('GITHUB_CLIENT_ID', env.GITHUB_CLIENT_ID),
     githubClientSecret: requireValue('GITHUB_CLIENT_SECRET', env.GITHUB_CLIENT_SECRET),
+    githubAppId: requireValue('GITHUB_APP_ID', env.GITHUB_APP_ID),
+    githubAppPrivateKey: readPrivateKey(env.GITHUB_APP_PRIVATE_KEY_PATH),
   };
 }
 
@@ -58,4 +65,14 @@ function parseAuthSecret(value: string | undefined): string {
   const secret = requireValue('BETTER_AUTH_SECRET', value);
   if (secret.length < 32) throw new Error('BETTER_AUTH_SECRET must have at least 32 characters.');
   return secret;
+}
+
+// The key stays in its own file, so it can be mounted as a secret and never appears in the environment.
+function readPrivateKey(value: string | undefined): KeyObject {
+  const path = requireValue('GITHUB_APP_PRIVATE_KEY_PATH', value);
+  try {
+    return createPrivateKey(readFileSync(path));
+  } catch {
+    throw new Error('GITHUB_APP_PRIVATE_KEY_PATH must point to a readable PEM private key.');
+  }
 }

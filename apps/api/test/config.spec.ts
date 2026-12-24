@@ -8,6 +8,9 @@ const env = {
   BETTER_AUTH_SECRET: 'a-secret-with-at-least-32-characters',
   GITHUB_CLIENT_ID: 'client-id',
   GITHUB_CLIENT_SECRET: 'client-secret',
+  GITHUB_APP_ID: '1',
+  // Generated in setup-database.ts.
+  GITHUB_APP_PRIVATE_KEY_PATH: process.env.GITHUB_APP_PRIVATE_KEY_PATH,
 };
 
 describe('loadConfig', () => {
@@ -20,6 +23,8 @@ describe('loadConfig', () => {
       authSecret: env.BETTER_AUTH_SECRET,
       githubClientId: env.GITHUB_CLIENT_ID,
       githubClientSecret: env.GITHUB_CLIENT_SECRET,
+      githubAppId: env.GITHUB_APP_ID,
+      githubAppPrivateKey: expect.objectContaining({ type: 'private' }),
     });
   });
 
@@ -43,6 +48,11 @@ describe('loadConfig', () => {
       expect(() => loadConfig({ ...env, WEB_URL })).toThrow(/WEB_URL must be/);
     },
   );
+
+  it('rejects a private key path that does not contain a key', () => {
+    const load = () => loadConfig({ ...env, GITHUB_APP_PRIVATE_KEY_PATH: 'package.json' });
+    expect(load).toThrow(/PEM private key/);
+  });
 
   it('rejects a short secret without exposing it', () => {
     const load = () => loadConfig({ ...env, BETTER_AUTH_SECRET: 'hunter2' });

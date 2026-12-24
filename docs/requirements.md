@@ -98,7 +98,7 @@ Apply these minimum permissions separately for each repository. Read access requ
 **Main flow**
 
 1. Slopslap identifies the signed-in user and the repository that owns the requested resource.
-2. Slopslap verifies that both the user and the integration retain access. For a public repository, the user must own the repository or have explicit repository access granted individually or through a GitHub team assigned to that repository.
+2. Slopslap verifies that both the user and the integration retain access. For any repository, public or private, the user must own the repository or have explicit repository access granted individually or through a GitHub team assigned to that repository.
 3. Slopslap returns only the authorized resource.
 
 **Alternative flows**

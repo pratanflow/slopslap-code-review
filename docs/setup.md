@@ -48,7 +48,7 @@ cp apps/api/.env.example apps/api/.env
 pnpm --filter @slopslap/api db:deploy
 ```
 
-Fill in the three empty values in `apps/api/.env` before starting the API. Placeholder GitHub values are enough unless you need to sign in.
+Fill in the empty values in `apps/api/.env` before starting the API. Placeholder GitHub values are enough unless you need to sign in, but the private key must be a real key file. To create a throwaway one, run `openssl genrsa -out <path> 2048`.
 
 Build first, then use one terminal per process, each opened at the repository root. Press Ctrl+C to stop a process.
 
@@ -75,6 +75,8 @@ The API reads `apps/api/.env`, created in step 3. It stops at startup if a value
 | `BETTER_AUTH_SECRET` | API | None, required | Signs session cookies and encrypts GitHub tokens. At least 32 characters. |
 | `GITHUB_CLIENT_ID` | API | None, required | Client ID of the GitHub App |
 | `GITHUB_CLIENT_SECRET` | API | None, required | Client secret of the GitHub App |
+| `GITHUB_APP_ID` | API | None, required | App ID of the GitHub App |
+| `GITHUB_APP_PRIVATE_KEY_PATH` | API | None, required | Path to the GitHub App's private key file. Keep the file outside the repository. |
 
 A variable set in the shell overrides the file. Git and Docker builds ignore `.env` files. Never put a real secret in `.env.example`.
 
