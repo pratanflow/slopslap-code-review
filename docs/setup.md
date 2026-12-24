@@ -48,6 +48,8 @@ cp apps/api/.env.example apps/api/.env
 pnpm --filter @slopslap/api db:deploy
 ```
 
+Fill in the three empty values in `apps/api/.env` before starting the API. Placeholder GitHub values are enough unless you need to sign in.
+
 Build first, then use one terminal per process, each opened at the repository root. Press Ctrl+C to stop a process.
 
 | Process | Command | Expected result |
@@ -68,6 +70,11 @@ The API reads `apps/api/.env`, created in step 3. It stops at startup if a value
 | --- | --- | --- | --- |
 | `PORT` | API | `3000` | HTTP port |
 | `DATABASE_URL` | API | None, required | PostgreSQL connection URL |
+| `API_URL` | API, dashboard | Required by the API. The dashboard defaults to `http://localhost:3000`. | Public origin of the API, without a path |
+| `WEB_URL` | API | None, required | Public origin of the dashboard, the only site allowed to call the API from a browser |
+| `BETTER_AUTH_SECRET` | API | None, required | Signs session cookies and encrypts GitHub tokens. At least 32 characters. |
+| `GITHUB_CLIENT_ID` | API | None, required | Client ID of the GitHub App |
+| `GITHUB_CLIENT_SECRET` | API | None, required | Client secret of the GitHub App |
 
 A variable set in the shell overrides the file. Git and Docker builds ignore `.env` files. Never put a real secret in `.env.example`.
 

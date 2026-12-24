@@ -2,10 +2,20 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import HomePage from '../src/app/page.js';
 
-describe('home page', () => {
-  it('renders the product name', () => {
-    const html = renderToStaticMarkup(<HomePage />);
+async function render(query: { error?: string }): Promise<string> {
+  return renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve(query) }));
+}
 
-    expect(html).toContain('Slopslap');
+describe('home page', () => {
+  it('renders the product name', async () => {
+    expect(await render({})).toContain('Slopslap');
+  });
+
+  // FR-AUTH-001
+  it('explains a failed sign-in without repeating the error from the URL', async () => {
+    const html = await render({ error: 'injected-text' });
+
+    expect(html).toContain('Sign-in did not complete');
+    expect(html).not.toContain('injected-text');
   });
 });

@@ -1,13 +1,22 @@
-import { Button } from "@/components/ui/button";
+import { SessionPanel } from '@/components/session-panel';
 
-export default function HomePage() {
+interface Props {
+  searchParams: Promise<{ error?: string | string[] }>;
+}
+
+// Reading searchParams renders this page on each request, so API_URL is read
+// when the server runs and one Docker image works in every environment.
+export default async function HomePage({ searchParams }: Props) {
+  const { error } = await searchParams;
+
   return (
     <main className="mx-auto max-w-2xl px-4 py-16">
       <h1 className="text-2xl font-semibold">Slopslap</h1>
-      <p className="mt-2 text-neutral-600">
-        The dashboard is not available yet.
-      </p>
-      <Button disabled>Connect a repository</Button>
+      <p className="mt-2 text-neutral-600">Repository dashboards are not available yet.</p>
+      <SessionPanel
+        apiUrl={process.env.API_URL ?? 'http://localhost:3000'}
+        signInFailed={error !== undefined}
+      />
     </main>
   );
 }

@@ -1,24 +1,52 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config/config.js';
 
-const databaseUrl = 'postgresql://user:hunter2@localhost:5432/db';
+const env = {
+  DATABASE_URL: 'postgresql://user:hunter2@localhost:5432/db',
+  API_URL: 'http://localhost:3000',
+  WEB_URL: 'http://localhost:3001',
+  BETTER_AUTH_SECRET: 'a-secret-with-at-least-32-characters',
+  GITHUB_CLIENT_ID: 'client-id',
+  GITHUB_CLIENT_SECRET: 'client-secret',
+};
 
 describe('loadConfig', () => {
   it('uses port 3000 by default', () => {
-    expect(loadConfig({ DATABASE_URL: databaseUrl })).toEqual({ port: 3000, databaseUrl });
+    expect(loadConfig(env)).toEqual({
+      port: 3000,
+      databaseUrl: env.DATABASE_URL,
+      apiUrl: env.API_URL,
+      webUrl: env.WEB_URL,
+      authSecret: env.BETTER_AUTH_SECRET,
+      githubClientId: env.GITHUB_CLIENT_ID,
+      githubClientSecret: env.GITHUB_CLIENT_SECRET,
+    });
   });
 
   it.each(['abc', '', '0', '65536', '3000.5', '-1'])('rejects PORT=%j', (PORT) => {
-    expect(() => loadConfig({ PORT, DATABASE_URL: databaseUrl })).toThrow(/PORT/);
+    expect(() => loadConfig({ ...env, PORT })).toThrow(/PORT/);
   });
 
-  it('requires DATABASE_URL', () => {
-    expect(() => loadConfig({})).toThrow(/DATABASE_URL is required/);
+  it.each(Object.keys(env))('requires %s', (name) => {
+    expect(() => loadConfig({ ...env, [name]: '' })).toThrow(`${name} is required`);
   });
 
   it('rejects another database type without exposing the password', () => {
-    const load = () => loadConfig({ DATABASE_URL: 'mysql://user:hunter2@localhost/db' });
+    const load = () => loadConfig({ ...env, DATABASE_URL: 'mysql://user:hunter2@localhost/db' });
     expect(load).toThrow(/PostgreSQL/);
+    expect(load).not.toThrow(/hunter2/);
+  });
+
+  it.each(['localhost:3001', 'ftp://localhost', 'http://localhost:3001/', 'http://localhost/app'])(
+    'rejects WEB_URL=%j',
+    (WEB_URL) => {
+      expect(() => loadConfig({ ...env, WEB_URL })).toThrow(/WEB_URL must be/);
+    },
+  );
+
+  it('rejects a short secret without exposing it', () => {
+    const load = () => loadConfig({ ...env, BETTER_AUTH_SECRET: 'hunter2' });
+    expect(load).toThrow(/at least 32/);
     expect(load).not.toThrow(/hunter2/);
   });
 });
