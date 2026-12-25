@@ -130,6 +130,51 @@ export class GitHubApp {
   }
 }
 
+/**
+ * List the repositories that a user administers and that the App is installed on. The user's own
+ * token makes GitHub leave out everything that this user cannot see.
+ */
+export async function listAdministeredRepositories(
+  userToken: string,
+): Promise<{ owner: string; name: string }[]> {
+  const installations = await listWithUserToken<{ id: number; suspended_at: string | null }>(
+    '/user/installations',
+    'installations',
+    userToken,
+  );
+  const repositories = await Promise.all(
+    installations
+      .filter((installation) => !installation.suspended_at)
+      .map(({ id }) =>
+        listWithUserToken<{ name: string; owner: { login: string }; permissions?: { admin: boolean } }>(
+          `/user/installations/${id}/repositories`,
+          'repositories',
+          userToken,
+        ),
+      ),
+  );
+  return repositories
+    .flat()
+    .filter(({ permissions }) => permissions?.admin)
+    .map(({ owner, name }) => ({ owner: owner.login, name }));
+}
+
+/** Read every page of a list that GitHub wraps in an object under the given key. */
+async function listWithUserToken<T>(path: string, key: string, token: string): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; ; page++) {
+    const { status, body } = await request<Record<string, T[]>>(
+      'GET',
+      `${path}?per_page=${PAGE_SIZE}&page=${page}`,
+      token,
+    );
+    const batch = body[key];
+    if (status !== 200 || !batch) throw new GitHubUnavailableError(`GET ${path} returned HTTP ${status}.`);
+    items.push(...batch);
+    if (batch.length < PAGE_SIZE) return items;
+  }
+}
+
 function signAppJwt(appId: string, key: KeyObject): string {
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const now = Math.floor(Date.now() / 1000);
