@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { toNodeHandler } from 'better-auth/node';
 import type { NextFunction, Request, Response } from 'express';
 import { AUTH_PATH, type Auth } from './auth/auth.js';
@@ -6,6 +7,7 @@ import { AUTH } from './auth/auth.token.js';
 import type { Config } from './config/config.js';
 import { CONFIG } from './config/config.module.js';
 import { requireDashboardOrigin } from './origin-check.js';
+import { WEBHOOK_PATH } from './webhooks/webhook.controller.js';
 
 // Better Auth ships many more endpoints, including one that returns the user's GitHub token.
 // Only these are reachable, so an upgrade cannot expose a new one.
@@ -22,5 +24,14 @@ export function configureApp(app: INestApplication): void {
     if (!AUTH_ENDPOINTS.has(request.path)) return next();
     handleAuth(request, response).catch(next);
   });
-  app.use(requireDashboardOrigin(config.webUrl));
+
+  // GitHub signs the exact bytes it sends, so keep them unparsed. 25 MB is the largest webhook it sends.
+  const isWebhook = (request: { url?: string }) => request.url === WEBHOOK_PATH;
+  (app as NestExpressApplication).useBodyParser('raw', { type: isWebhook, limit: '25mb', inflate: false });
+
+  // GitHub proves itself with a signature instead of an origin.
+  const checkOrigin = requireDashboardOrigin(config.webUrl);
+  app.use((request: Request, response: Response, next: NextFunction) =>
+    isWebhook(request) ? next() : checkOrigin(request, response, next),
+  );
 }

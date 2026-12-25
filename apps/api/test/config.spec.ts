@@ -11,6 +11,7 @@ const env = {
   GITHUB_APP_ID: '1',
   // Generated in setup-database.ts.
   GITHUB_APP_PRIVATE_KEY_PATH: process.env.GITHUB_APP_PRIVATE_KEY_PATH,
+  GITHUB_WEBHOOK_SECRET: 'a-webhook-secret-with-32-characters',
 };
 
 describe('loadConfig', () => {
@@ -25,6 +26,7 @@ describe('loadConfig', () => {
       githubClientSecret: env.GITHUB_CLIENT_SECRET,
       githubAppId: env.GITHUB_APP_ID,
       githubAppPrivateKey: expect.objectContaining({ type: 'private' }),
+      githubWebhookSecret: env.GITHUB_WEBHOOK_SECRET,
     });
   });
 
@@ -54,8 +56,8 @@ describe('loadConfig', () => {
     expect(load).toThrow(/PEM private key/);
   });
 
-  it('rejects a short secret without exposing it', () => {
-    const load = () => loadConfig({ ...env, BETTER_AUTH_SECRET: 'hunter2' });
+  it.each(['BETTER_AUTH_SECRET', 'GITHUB_WEBHOOK_SECRET'])('rejects a short %s without exposing it', (name) => {
+    const load = () => loadConfig({ ...env, [name]: 'hunter2' });
     expect(load).toThrow(/at least 32/);
     expect(load).not.toThrow(/hunter2/);
   });
