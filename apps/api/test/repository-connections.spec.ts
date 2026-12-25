@@ -262,16 +262,16 @@ describe('FR-REPO-003: disconnect a repository', () => {
 });
 
 describe('FR-REPO-004: recover a disconnected repository', () => {
-  it('restores the same records on day 29', async () => {
+  it('restores the same records at hour 719', async () => {
     stubRepositoryAccess(ADMIN);
     const { id } = (await connect()).body;
-    await setDisconnected(id, 29 * 24);
+    await setDisconnected(id, 719);
 
     expect((await connect()).body.id).toBe(id);
     expect((await show(id)).status).toBe(200);
   });
 
-  it('starts without the previous records after 30 days', async () => {
+  it('starts without the previous records at hour 720', async () => {
     stubRepositoryAccess(ADMIN);
     const { id } = (await connect()).body;
     await setDisconnected(id, 720);

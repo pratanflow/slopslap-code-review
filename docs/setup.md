@@ -173,3 +173,48 @@ These manual checks used a test organization with default organization permissio
 To repeat the permission checks, run `scripts/github-permission-probe.mjs` with a GitHub App installed on test repositories.
 
 Not checked against GitHub: nested teams and repositories owned by a personal account.
+
+## 10. M03 evidence
+
+Results recorded for [M03](roadmap.md#m03--an-administrator-can-connect-a-repository-and-receive-trusted-events) on 2026-12-25. The links require access to the repository.
+
+### Verified GitHub App settings
+
+| Setting | Value |
+| --- | --- |
+| Repository permissions | Read: administration, contents, metadata. Read and write: pull requests. |
+| Organization permissions | Read: members |
+| Account permissions | Read: email addresses |
+| Event subscriptions | None. GitHub sent `installation_repositories` events without a subscription. |
+
+Pull request events are not used yet and will need a subscription.
+
+### Automated checks
+
+The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/actions/runs/51780260072) covers these results with scripted GitHub responses. The recovery test in that run restored a repository at hour 696. It now uses hour 719.
+
+| Result | Tests |
+| --- | --- |
+| An administrator connects and inspects a repository | `apps/api/test/repository-connections.spec.ts` |
+| An altered webhook is rejected | `apps/api/test/webhook.spec.ts` |
+| Repeated deliveries produce one accepted event | `apps/api/test/webhook.spec.ts`, `apps/api/test/installation-events.spec.ts` |
+| Disconnecting a repository stops access at once | `apps/api/test/repository-connections.spec.ts` |
+| Removing the App disconnects only the affected repositories | `apps/api/test/installation-events.spec.ts` |
+| Recovery works at hour 719. Data is deleted at hour 720. | `apps/api/test/repository-connections.spec.ts`, `apps/api/test/expired-repositories.spec.ts` |
+| An old removal event does not disconnect a restored repository | `apps/api/test/installation-events.spec.ts` |
+
+### Checks against GitHub
+
+These manual checks used events that GitHub sent to a local API through a temporary tunnel. Three repositories were connected.
+
+| Check | Result |
+| --- | --- |
+| Missing signature | A delivery sent before the webhook secret was set returned 401 and was not recorded. The same delivery was accepted after the secret was set. |
+| Repository removed from the App | The API disconnected that repository when the event arrived. The other two stayed connected. |
+| Repeated delivery | GitHub sent the same removal again. The API reported a duplicate, and the disconnection time did not change. |
+| Restored connection | After the App was added back, an administrator reconnected the repository from the dashboard. It kept the same record. |
+| Late removal event | A removal event failed while the API was stopped. The App was added back, and GitHub then sent the event again. The API accepted it and left the repository connected. |
+
+Not checked against GitHub: uninstalling or suspending the App.
+
+Known gap: if a removal event never arrives, the repository stays connected and its 720-hour recovery window does not start. GitHub does not resend failed deliveries on its own. Access to the repository's data still depends on a fresh permission check.
