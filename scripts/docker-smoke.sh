@@ -31,6 +31,7 @@ docker run -d --name smoke-api -p 13000:3000 \
   -e BETTER_AUTH_SECRET=smoke-test-placeholder-not-a-real-secret \
   -e GITHUB_CLIENT_ID=unused -e GITHUB_CLIENT_SECRET=unused \
   -e GITHUB_APP_ID=1 -e GITHUB_APP_PRIVATE_KEY_PATH=/run/secrets/github-app.pem \
+  -e GITHUB_WEBHOOK_SECRET=smoke-test-placeholder-not-a-real-secret \
   -v "$key:/run/secrets/github-app.pem:ro" \
   "slopslap-api:$tag" >/dev/null
 docker run -d --name smoke-web -p 13001:3000 "slopslap-web:$tag" >/dev/null

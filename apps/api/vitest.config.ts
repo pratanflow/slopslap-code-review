@@ -14,6 +14,7 @@ export default defineConfig({
       GITHUB_CLIENT_ID: 'test-client-id',
       GITHUB_CLIENT_SECRET: 'test-client-secret',
       GITHUB_APP_ID: '1',
+      GITHUB_WEBHOOK_SECRET: 'test-only-webhook-secret-long-enough',
     },
     // Test files share one database, so run them one at a time.
     fileParallelism: false,

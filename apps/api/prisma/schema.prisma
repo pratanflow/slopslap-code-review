@@ -24,6 +24,14 @@ model Repository {
   updatedAt      DateTime @updatedAt
 }
 
+// A GitHub webhook that passed the signature check. GitHub may send the same one again.
+model WebhookDelivery {
+  // GitHub's delivery ID, from the X-GitHub-Delivery header.
+  id         String   @id
+  event      String
+  receivedAt DateTime @default(now())
+}
+
 // The next four models belong to Better Auth, which defines their fields (ADR 0014).
 
 // The only user table. Never store repository permissions here: GitHub is the authority (ADR 0001).

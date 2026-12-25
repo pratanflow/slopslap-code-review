@@ -77,6 +77,7 @@ The API reads `apps/api/.env`, created in step 3. It stops at startup if a value
 | `GITHUB_CLIENT_SECRET` | API | None, required | Client secret of the GitHub App |
 | `GITHUB_APP_ID` | API | None, required | App ID of the GitHub App |
 | `GITHUB_APP_PRIVATE_KEY_PATH` | API | None, required | Path to the GitHub App's private key file. Keep the file outside the repository. |
+| `GITHUB_WEBHOOK_SECRET` | API | None, required | Verifies that a webhook came from GitHub. Must match the secret in the GitHub App settings. At least 32 characters. |
 
 A variable set in the shell overrides the file. Git and Docker builds ignore `.env` files. Never put a real secret in `.env.example`.
 

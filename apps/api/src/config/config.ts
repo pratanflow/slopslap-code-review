@@ -11,6 +11,7 @@ export interface Config {
   githubClientSecret: string;
   githubAppId: string;
   githubAppPrivateKey: KeyObject;
+  githubWebhookSecret: string;
 }
 
 // Reads the environment once at startup, so a bad value stops the process
@@ -22,11 +23,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     databaseUrl: parseDatabaseUrl(env.DATABASE_URL),
     apiUrl: parseOrigin('API_URL', env.API_URL),
     webUrl: parseOrigin('WEB_URL', env.WEB_URL),
-    authSecret: parseAuthSecret(env.BETTER_AUTH_SECRET),
+    authSecret: parseSecret('BETTER_AUTH_SECRET', env.BETTER_AUTH_SECRET),
     githubClientId: requireValue('GITHUB_CLIENT_ID', env.GITHUB_CLIENT_ID),
     githubClientSecret: requireValue('GITHUB_CLIENT_SECRET', env.GITHUB_CLIENT_SECRET),
     githubAppId: requireValue('GITHUB_APP_ID', env.GITHUB_APP_ID),
     githubAppPrivateKey: readPrivateKey(env.GITHUB_APP_PRIVATE_KEY_PATH),
+    githubWebhookSecret: parseSecret('GITHUB_WEBHOOK_SECRET', env.GITHUB_WEBHOOK_SECRET),
   };
 }
 
@@ -60,10 +62,10 @@ function parseOrigin(name: string, value: string | undefined): string {
   return url;
 }
 
-// This secret signs session cookies and encrypts GitHub tokens.
-function parseAuthSecret(value: string | undefined): string {
-  const secret = requireValue('BETTER_AUTH_SECRET', value);
-  if (secret.length < 32) throw new Error('BETTER_AUTH_SECRET must have at least 32 characters.');
+// A short secret could be guessed, which would let an attacker forge what it signs.
+function parseSecret(name: string, value: string | undefined): string {
+  const secret = requireValue(name, value);
+  if (secret.length < 32) throw new Error(`${name} must have at least 32 characters.`);
   return secret;
 }
 
