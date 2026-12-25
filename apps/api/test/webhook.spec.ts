@@ -68,7 +68,7 @@ describe('POST /webhooks/github', () => {
       .set({
         'Content-Type': 'application/json',
         'X-GitHub-Delivery': 'delivery-1',
-        'X-GitHub-Event': 'installation_repositories',
+        'X-GitHub-Event': 'ping',
         'X-Hub-Signature-256': sign(BODY),
         ...headers,
       })
@@ -81,7 +81,7 @@ describe('POST /webhooks/github', () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ status: 'accepted' });
     expect(await prisma.webhookDelivery.findMany()).toMatchObject([
-      { id: 'delivery-1', event: 'installation_repositories' },
+      { id: 'delivery-1', event: 'ping' },
     ]);
   });
 
@@ -112,6 +112,8 @@ describe('POST /webhooks/github', () => {
     ['an empty body', {}, '', 401],
     ['a delivery without an ID', { 'X-GitHub-Delivery': '' }, BODY, 400],
     ['a delivery without an event', { 'X-GitHub-Event': '' }, BODY, 400],
+    ['a body that is not JSON', { 'X-Hub-Signature-256': sign('payload=1') }, 'payload=1', 400],
+    ['a body that is not an object', { 'X-Hub-Signature-256': sign('null') }, 'null', 400],
   ])('records nothing for %s', async (_name, headers, body, status) => {
     expect((await deliver(headers, body)).status).toBe(status);
     expect(await prisma.webhookDelivery.count()).toBe(0);

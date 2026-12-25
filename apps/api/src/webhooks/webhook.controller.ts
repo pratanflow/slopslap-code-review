@@ -10,8 +10,8 @@ import {
 } from '@nestjs/common';
 import type { Config } from '../config/config.js';
 import { CONFIG } from '../config/config.module.js';
-import { PrismaService } from '../database/prisma.service.js';
 import { isSignedByGitHub } from './verify-signature.js';
+import { WebhookEvents } from './webhook-events.js';
 
 /** configureApp leaves the body of this path unparsed, because the signature covers its exact bytes. */
 export const WEBHOOK_PATH = '/webhooks/github';
@@ -20,7 +20,7 @@ export const WEBHOOK_PATH = '/webhooks/github';
 export class WebhookController {
   constructor(
     @Inject(CONFIG) private readonly config: Config,
-    private readonly prisma: PrismaService,
+    private readonly events: WebhookEvents,
   ) {}
 
   @Post()
@@ -37,12 +37,18 @@ export class WebhookController {
     if (!isTrusted) throw new UnauthorizedException();
     if (!id || !event) throw new BadRequestException();
 
-    // GitHub reuses the ID when it sends a delivery again. The primary key lets only one through,
-    // even when two copies arrive together.
-    const { count } = await this.prisma.webhookDelivery.createMany({
-      data: { id, event },
-      skipDuplicates: true,
-    });
-    return { status: count === 1 ? 'accepted' : 'duplicate' };
+    const isNew = await this.events.receive(id, event, parseObject(body));
+    return { status: isNew ? 'accepted' : 'duplicate' };
   }
+}
+
+function parseObject(body: Buffer): object {
+  let value: unknown;
+  try {
+    value = JSON.parse(body.toString());
+  } catch {
+    // Leave value undefined, so it is rejected below.
+  }
+  if (typeof value !== 'object' || value === null) throw new BadRequestException();
+  return value;
 }
