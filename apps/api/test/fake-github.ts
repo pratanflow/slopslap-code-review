@@ -29,7 +29,13 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
     team: false,
     organizationOwner: false,
     installed: [1],
-    appPermissions: { metadata: 'read', administration: 'read', members: 'read' },
+    appPermissions: {
+      metadata: 'read',
+      administration: 'read',
+      members: 'read',
+      contents: 'read',
+      pull_requests: 'write',
+    },
     loginHolderId: ALICE.id,
     otherCollaborators: 0,
     ...overrides,
@@ -41,14 +47,26 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
     const notFound = Response.json({}, { status: 404 });
 
     if (url.pathname.endsWith('/access_tokens')) {
-      const [id] = JSON.parse(String(init.body)).repository_ids;
+      const { repository_ids: ids, repositories: names } = JSON.parse(String(init.body));
+      const id = ids?.[0] ?? toId(names[0]);
       return state.installed.includes(id)
         ? Response.json({ token: 'test', permissions: state.appPermissions }, { status: 201 })
         : Response.json({}, { status: 422 });
     }
-    if (url.pathname.startsWith('/repositories/')) {
-      const name = `repo-${url.pathname.split('/')[2]}`;
-      return Response.json({ name, owner: { id: 900, login: ORG, type: 'Organization' } });
+    const byName = /^\/repos\/acme\/(repo-\d+)(\/installation)?$/.exec(url.pathname);
+    if (byName?.[2]) {
+      return state.installed.includes(toId(byName[1]))
+        ? Response.json({ id: 555, permissions: state.appPermissions })
+        : notFound;
+    }
+    const byId = /^\/repositories\/(\d+)$/.exec(url.pathname);
+    if (byName || byId) {
+      const id = byId ? Number(byId[1]) : toId(byName![1]);
+      return Response.json({
+        id,
+        name: `repo-${id}`,
+        owner: { id: 900, login: ORG, type: 'Organization' },
+      });
     }
     if (url.pathname === `/user/${ALICE.id}`) return Response.json(ALICE);
     if (url.pathname.endsWith('/collaborators/alice/permission')) {
@@ -69,6 +87,11 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
     throw new Error(`Unexpected request to ${url}`);
   });
   return state;
+}
+
+/** The fake names repository 1 "repo-1". */
+function toId(name = ''): number {
+  return Number(name.slice('repo-'.length));
 }
 
 function page<T>(items: T[], url: URL): T[] {

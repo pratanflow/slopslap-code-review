@@ -5,6 +5,7 @@ import { AUTH_PATH, type Auth } from './auth/auth.js';
 import { AUTH } from './auth/auth.token.js';
 import type { Config } from './config/config.js';
 import { CONFIG } from './config/config.module.js';
+import { requireDashboardOrigin } from './origin-check.js';
 
 // Better Auth ships many more endpoints, including one that returns the user's GitHub token.
 // Only these are reachable, so an upgrade cannot expose a new one.
@@ -21,4 +22,5 @@ export function configureApp(app: INestApplication): void {
     if (!AUTH_ENDPOINTS.has(request.path)) return next();
     handleAuth(request, response).catch(next);
   });
+  app.use(requireDashboardOrigin(config.webUrl));
 }

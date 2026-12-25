@@ -1,0 +1,187 @@
+import 'reflect-metadata';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppModule } from '../src/app.module.js';
+import { configureApp } from '../src/configure-app.js';
+import { PrismaService } from '../src/database/prisma.service.js';
+import { type GitHubState, stubRepositoryAccess } from './fake-github.js';
+import { alice, readCookies, signIn, WEB_URL } from './sign-in.js';
+
+const HOUR_MS = 60 * 60 * 1000;
+const ADMIN: Partial<GitHubState> = { direct: true, effective: 'admin', installed: [1, 2] };
+
+let app: INestApplication;
+let prisma: PrismaService;
+let cookies: string;
+
+beforeAll(async () => {
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  app = moduleRef.createNestApplication();
+  configureApp(app);
+  await app.init();
+  prisma = app.get(PrismaService);
+});
+
+beforeEach(async () => {
+  await prisma.user.deleteMany();
+  await prisma.repository.deleteMany();
+  cookies = readCookies(await signIn(app, alice));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+function post(path: string, body?: object, origin = WEB_URL): request.Test {
+  return request(app.getHttpServer()).post(path).set('Cookie', cookies).set('Origin', origin).send(body);
+}
+
+function connect(name = 'repo-1'): request.Test {
+  return post('/repositories', { owner: 'acme', name });
+}
+
+function disconnect(id: string): request.Test {
+  return post(`/repositories/${id}/disconnect`);
+}
+
+function show(id: string): request.Test {
+  return request(app.getHttpServer()).get(`/repositories/${id}`).set('Cookie', cookies);
+}
+
+/** Pretend that the repository was disconnected this many hours ago. */
+async function setDisconnected(id: string, hoursAgo: number): Promise<void> {
+  const disconnectedAt = new Date(Date.now() - hoursAgo * HOUR_MS);
+  await prisma.repository.update({ where: { id }, data: { disconnectedAt } });
+}
+
+describe('FR-REPO-001: connect a repository', () => {
+  it('connects only the selected repository', async () => {
+    stubRepositoryAccess(ADMIN);
+    const response = await connect();
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ id: expect.any(String), owner: 'acme', name: 'repo-1' });
+    expect(await prisma.repository.findMany()).toMatchObject([
+      { githubId: '1', installationId: '555', disconnectedAt: null },
+    ]);
+  });
+
+  it('keeps one connection when the request is repeated or sent twice at once', async () => {
+    stubRepositoryAccess(ADMIN);
+    const responses = [...(await Promise.all([connect(), connect()])), await connect()];
+
+    expect(responses.map(({ status }) => status)).toEqual([200, 200, 200]);
+    expect(new Set(responses.map(({ body }) => body.id)).size).toBe(1);
+    expect(await prisma.repository.count()).toBe(1);
+  });
+
+  it.each<[string, Partial<GitHubState>, number]>([
+    ['a user with write access', { effective: 'write' }, 404],
+    ['default organization admin access', { direct: false }, 404],
+    ['a repository without the App', { installed: [] }, 404],
+    ['a GitHub outage', { outage: 500 }, 503],
+  ])('rejects %s', async (_name, state, status) => {
+    stubRepositoryAccess({ ...ADMIN, ...state });
+
+    expect((await connect()).status).toBe(status);
+    expect(await prisma.repository.count()).toBe(0);
+  });
+
+  it.each([
+    [{ contents: 'read', pull_requests: 'read' }, 'pull_requests (write)'],
+    [{ pull_requests: 'write' }, 'contents (read)'],
+  ])('names the missing App permission to an administrator (%j)', async (granted, missing) => {
+    stubRepositoryAccess({
+      ...ADMIN,
+      appPermissions: { administration: 'read', members: 'read', ...granted },
+    });
+    const response = await connect();
+
+    expect(response.status).toBe(409);
+    expect(response.body.message).toContain(missing);
+    expect(await prisma.repository.count()).toBe(0);
+  });
+
+  it.each([
+    undefined,
+    {},
+    { owner: 'acme' },
+    { owner: 'acme', name: '..' },
+    { owner: 'acme', name: 'repo-1/installation' },
+    { owner: ['acme'], name: 'repo-1' },
+  ])('rejects an invalid name (%j)', async (body) => {
+    stubRepositoryAccess(ADMIN);
+
+    expect((await post('/repositories', body)).status).toBe(400);
+  });
+});
+
+describe('FR-REPO-003: disconnect a repository', () => {
+  it('stops access at once and leaves other repositories connected', async () => {
+    stubRepositoryAccess(ADMIN);
+    const a = (await connect('repo-1')).body.id;
+    const b = (await connect('repo-2')).body.id;
+
+    expect((await disconnect(a)).status).toBe(204);
+    expect((await show(a)).status).toBe(404);
+    expect((await show(b)).status).toBe(200);
+  });
+
+  it('keeps the connection when the user is not an administrator', async () => {
+    const github = stubRepositoryAccess(ADMIN);
+    const { id } = (await connect()).body;
+
+    github.effective = 'write';
+    expect((await disconnect(id)).status).toBe(404);
+    expect((await show(id)).status).toBe(200);
+  });
+
+  it('rejects a forged request from another site', async () => {
+    stubRepositoryAccess(ADMIN);
+    const { id } = (await connect()).body;
+
+    const forged = await post(`/repositories/${id}/disconnect`, undefined, 'https://evil.example');
+    expect(forged.status).toBe(403);
+    expect((await show(id)).status).toBe(200);
+  });
+});
+
+describe('FR-REPO-004: recover a disconnected repository', () => {
+  it('restores the same records on day 29', async () => {
+    stubRepositoryAccess(ADMIN);
+    const { id } = (await connect()).body;
+    await setDisconnected(id, 29 * 24);
+
+    expect((await connect()).body.id).toBe(id);
+    expect((await show(id)).status).toBe(200);
+  });
+
+  it('starts without the previous records after 30 days', async () => {
+    stubRepositoryAccess(ADMIN);
+    const { id } = (await connect()).body;
+    await setDisconnected(id, 720);
+
+    const reconnected = (await connect()).body.id;
+    expect(reconnected).not.toBe(id);
+    expect(await prisma.repository.count()).toBe(1);
+  });
+
+  it('keeps the original deadline after a repeated disconnect or a failed reconnection', async () => {
+    const github = stubRepositoryAccess(ADMIN);
+    const { id } = (await connect()).body;
+    await setDisconnected(id, 100);
+    const { disconnectedAt } = await prisma.repository.findUniqueOrThrow({ where: { id } });
+
+    await disconnect(id);
+    github.effective = 'write';
+    await connect();
+
+    expect(await prisma.repository.findUniqueOrThrow({ where: { id } })).toMatchObject({ disconnectedAt });
+  });
+});
