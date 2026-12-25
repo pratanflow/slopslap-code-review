@@ -13,6 +13,14 @@ export interface GitHubState {
   /** Repositories that the App can access. */
   installed: number[];
   appPermissions: Record<string, string>;
+  /** Repositories that GitHub cannot answer for. */
+  failing: number[];
+  /** Repositories on which Alice has no grant, whatever the other fields say. */
+  withoutGrant: number[];
+  /** Repositories that Alice administers, for the list that GitHub returns to her own token. */
+  administered: number[];
+  /** GitHub has suspended the installation. */
+  suspended: boolean;
   /** Return this status for every request, as in an outage. */
   outage?: number;
   /** The account that holds the login "alice" when GitHub reports the permission. */
@@ -29,6 +37,10 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
     team: false,
     organizationOwner: false,
     installed: [1],
+    failing: [],
+    withoutGrant: [],
+    administered: [],
+    suspended: false,
     appPermissions: {
       metadata: 'read',
       administration: 'read',
@@ -41,14 +53,36 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
     ...overrides,
   };
 
-  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+  vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit) => {
     if (state.outage) return Response.json({}, { status: state.outage });
-    const url = new URL(input);
+    const url = new URL(input instanceof Request ? input.url : input);
     const notFound = Response.json({}, { status: 404 });
+
+    if (url.pathname === '/login/oauth/access_token') {
+      return Response.json({ access_token: 'ghu_renewed', refresh_token: 'ghr_renewed', expires_in: 28800 });
+    }
+    if (url.pathname.startsWith('/user/installations')) {
+      // Only a user's own token makes GitHub leave out what that user cannot see.
+      if (!new Headers(init.headers).get('authorization')?.startsWith('Bearer ghu_')) {
+        throw new Error('Expected a user token');
+      }
+      if (url.pathname === '/user/installations') {
+        return Response.json({
+          installations: page([{ id: 555, suspended_at: state.suspended ? '2026-01-01T00:00:00Z' : null }], url),
+        });
+      }
+      const repositories = state.installed.map((id) => ({
+        name: `repo-${id}`,
+        owner: { login: ORG },
+        permissions: { admin: state.administered.includes(id) },
+      }));
+      return Response.json({ repositories: page(repositories, url) });
+    }
 
     if (url.pathname.endsWith('/access_tokens')) {
       const { repository_ids: ids, repositories: names } = JSON.parse(String(init.body));
       const id = ids?.[0] ?? toId(names[0]);
+      if (state.failing.includes(id)) return Response.json({}, { status: 500 });
       return state.installed.includes(id)
         ? Response.json({ token: 'test', permissions: state.appPermissions }, { status: 201 })
         : Response.json({}, { status: 422 });
@@ -75,7 +109,8 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
     if (url.pathname.endsWith('/collaborators')) {
       if (url.searchParams.get('affiliation') !== 'direct') throw new Error('Expected direct grants only');
       const others = Array.from({ length: state.otherCollaborators }, (_, i) => ({ id: 1000 + i }));
-      return Response.json(page(state.direct ? [...others, ALICE] : others, url));
+      const hasGrant = state.direct && !state.withoutGrant.includes(toId(url.pathname.split('/')[3]));
+      return Response.json(page(hasGrant ? [...others, ALICE] : others, url));
     }
     if (url.pathname.endsWith('/teams')) return Response.json(page([{ slug: 'reviewers' }], url));
     if (url.pathname === `/orgs/${ORG}/teams/reviewers/memberships/alice`) {

@@ -26,6 +26,23 @@ export class RepositoryController {
     return present(await this.connections.connect(request.user.id, owner, name));
   }
 
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  async list(@Req() request: SignedInRequest) {
+    const { repositories, incomplete } = await this.connections.list(request.user.id);
+    return {
+      repositories: repositories.map(({ repository, permission }) => ({ ...present(repository), permission })),
+      incomplete,
+    };
+  }
+
+  // Keep this above ":repositoryId", which would also match its path.
+  @Get('available')
+  @Header('Cache-Control', 'no-store')
+  async listAvailable(@Req() request: SignedInRequest) {
+    return { repositories: await this.connections.listAvailable(request.user.id) };
+  }
+
   @Get(':repositoryId')
   @UseGuards(RepositoryGuard)
   @RequirePermission('read')

@@ -1,0 +1,57 @@
+/** What an administrator must be able to read before connecting a repository (NFR-SEC-006). */
+export function DataDisclosure() {
+  return (
+    <section aria-labelledby="disclosure-title" className="rounded-lg border p-4 text-sm">
+      <h3 id="disclosure-title" className="font-medium">
+        How Slopslap will use your repository data
+      </h3>
+      <p className="mt-2">
+        Reviews are not available yet, so no repository content is sent to an AI provider today. Once reviews start,
+        these rules apply to public and private repositories:
+      </p>
+      <dl className="mt-3 space-y-3 [&_dt]:font-medium">
+        <div>
+          <dt>What leaves Slopslap</dt>
+          <dd>
+            Code changes, the related code needed to check them, pull request titles and descriptions, and the possible
+            problems found in them.
+          </dd>
+        </div>
+        <div>
+          <dt>Who processes it, and why</dt>
+          <dd>
+            OpenRouter passes it to an AI model provider, which looks for problems and checks whether each one is real.
+          </dd>
+        </div>
+        <div>
+          <dt>How long they keep it</dt>
+          <dd>
+            Slopslap will use only routes with zero data retention, which do not store the content after processing, and
+            which do not use it for training. If no such route is available, the review stops.
+          </dd>
+        </div>
+        <div>
+          <dt>Exceptions</dt>
+          <dd>
+            OpenRouter keeps request details such as token counts and response times. Content flagged as possible child
+            sexual abuse material may be kept for review, reporting, or legal reasons. See{' '}
+            <a
+              className="underline underline-offset-4"
+              href="https://openrouter.ai/docs/guides/privacy/data-collection"
+            >
+              OpenRouter&apos;s data policy
+            </a>
+            .
+          </dd>
+        </div>
+        <div>
+          <dt>What Slopslap keeps</dt>
+          <dd>
+            Review reports, findings, feedback, and settings. After you disconnect a repository, they are kept for 30
+            days so that you can restore them, and then deleted.
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}

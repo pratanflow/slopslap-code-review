@@ -122,6 +122,115 @@ describe('FR-REPO-001: connect a repository', () => {
   });
 });
 
+describe('FR-REPO-002: list repositories', () => {
+  const list = () => request(app.getHttpServer()).get('/repositories').set('Cookie', cookies);
+
+  it('shows the permitted repositories and reveals nothing about the others', async () => {
+    const github = stubRepositoryAccess(ADMIN);
+    const { id } = (await connect('repo-1')).body;
+    const hidden = (await connect('repo-2')).body;
+
+    github.withoutGrant = [2];
+    const response = await list();
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toEqual({
+      repositories: [{ id, owner: 'acme', name: 'repo-1', permission: 'admin' }],
+      incomplete: false,
+    });
+    expect(response.text).not.toContain(hidden.id);
+  });
+
+  it('returns an empty list when nothing is connected, and leaves out disconnected repositories', async () => {
+    stubRepositoryAccess(ADMIN);
+    expect((await list()).body).toEqual({ repositories: [], incomplete: false });
+
+    await disconnect((await connect()).body.id);
+    expect((await list()).body).toEqual({ repositories: [], incomplete: false });
+  });
+
+  it('leaves out a repository that GitHub cannot confirm, and says that the list is incomplete', async () => {
+    const github = stubRepositoryAccess(ADMIN);
+    await connect('repo-1');
+    const { id } = (await connect('repo-2')).body;
+
+    github.failing = [1];
+    const { body, text } = await list();
+    expect(body).toMatchObject({ repositories: [{ id }], incomplete: true });
+    expect(text).not.toContain('repo-1');
+  });
+
+  it('checks every repository of a long list', async () => {
+    const ids = Array.from({ length: 23 }, (_, index) => index + 1);
+    stubRepositoryAccess({ ...ADMIN, installed: ids });
+    await prisma.repository.createMany({
+      data: ids.map((id) => ({ githubId: String(id), installationId: '555', owner: 'acme', name: `repo-${id}` })),
+    });
+
+    expect((await list()).body.repositories).toHaveLength(23);
+  });
+
+  it('denies a repository whose access was revoked after listing', async () => {
+    const github = stubRepositoryAccess(ADMIN);
+    const { id } = (await connect()).body;
+    expect((await list()).body.repositories).toHaveLength(1);
+
+    github.direct = false;
+    expect((await show(id)).status).toBe(404);
+  });
+
+  it('requires a session', async () => {
+    expect((await request(app.getHttpServer()).get('/repositories')).status).toBe(401);
+  });
+});
+
+describe('FR-REPO-001: choose a repository to connect', () => {
+  const available = () => request(app.getHttpServer()).get('/repositories/available').set('Cookie', cookies);
+
+  it('lists only the repositories that the user administers', async () => {
+    stubRepositoryAccess({ installed: [2, 1, 3], administered: [2, 1] });
+    const response = await available();
+
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toEqual({
+      repositories: [
+        { owner: 'acme', name: 'repo-1' },
+        { owner: 'acme', name: 'repo-2' },
+      ],
+    });
+  });
+
+  it('reads every page', async () => {
+    const ids = Array.from({ length: 101 }, (_, index) => index + 1);
+    stubRepositoryAccess({ installed: ids, administered: ids });
+
+    expect((await available()).body.repositories).toHaveLength(101);
+  });
+
+  it('skips a suspended installation', async () => {
+    stubRepositoryAccess({ administered: [1], suspended: true });
+
+    expect((await available()).body).toEqual({ repositories: [] });
+  });
+
+  it('renews an expired GitHub token', async () => {
+    stubRepositoryAccess({ administered: [1] });
+    await prisma.account.updateMany({ data: { accessTokenExpiresAt: new Date(0) } });
+
+    expect((await available()).body.repositories).toHaveLength(1);
+    const { accessTokenExpiresAt } = await prisma.account.findFirstOrThrow();
+    expect(accessTokenExpiresAt!.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('returns 503 during an outage and 401 without a session', async () => {
+    stubRepositoryAccess({ outage: 500 });
+
+    expect((await available()).status).toBe(503);
+    expect((await request(app.getHttpServer()).get('/repositories/available')).status).toBe(401);
+  });
+});
+
 describe('FR-REPO-003: disconnect a repository', () => {
   it('stops access at once and leaves other repositories connected', async () => {
     stubRepositoryAccess(ADMIN);

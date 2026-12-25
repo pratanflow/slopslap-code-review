@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { RepositoryPanel } from '@/components/repository-panel';
 import { Button } from '@/components/ui/button';
 import { fetchUser, signOut, startSignIn, type SignedInUser } from '@/lib/session';
 
@@ -22,6 +23,13 @@ export function SessionPanel({ apiUrl, signInFailed }: Props) {
     });
   }, [apiUrl]);
 
+  // Going back from GitHub can restore this page as it was, with the button still disabled.
+  useEffect(() => {
+    const enable = (event: PageTransitionEvent) => event.persisted && setBusy(false);
+    window.addEventListener('pageshow', enable);
+    return () => window.removeEventListener('pageshow', enable);
+  }, []);
+
   async function run(action: () => Promise<void>, failure: string) {
     setBusy(true);
     setMessage('');
@@ -33,10 +41,17 @@ export function SessionPanel({ apiUrl, signInFailed }: Props) {
     setBusy(false);
   }
 
-  const handleSignIn = () =>
-    run(async () => {
+  // Keeps the button disabled after success, because a second click would start another sign-in.
+  async function handleSignIn() {
+    setBusy(true);
+    setMessage('');
+    try {
       window.location.assign(await startSignIn(apiUrl, window.location.origin));
-    }, 'Sign-in could not start. Try again.');
+    } catch {
+      setMessage('Sign-in could not start. Try again.');
+      setBusy(false);
+    }
+  }
 
   const handleSignOut = () =>
     run(async () => {
@@ -58,6 +73,7 @@ export function SessionPanel({ apiUrl, signInFailed }: Props) {
           <Button variant="outline" onClick={handleSignOut} disabled={busy}>
             Sign out
           </Button>
+          <RepositoryPanel apiUrl={apiUrl} />
         </>
       )}
       {message && <p role="alert">{message}</p>}
