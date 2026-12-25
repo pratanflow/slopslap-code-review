@@ -15,6 +15,16 @@ interface GitHubResponse<T> {
 /** GitHub gave no usable answer, so the caller cannot know whether access is allowed. */
 export class GitHubUnavailableError extends Error {}
 
+/** A repository that the App can access, as GitHub currently names it. */
+export interface InstalledRepository {
+  githubId: string;
+  installationId: string;
+  owner: string;
+  name: string;
+  /** What the App may do in the repository. */
+  permissions: Record<string, string>;
+}
+
 /** Reads GitHub data with a token limited to one repository. */
 export class RepositoryClient {
   constructor(
@@ -57,14 +67,43 @@ export class RepositoryClient {
 export class GitHubApp {
   constructor(@Inject(CONFIG) private readonly config: Config) {}
 
+  /** Find a repository by name, or return null if it does not exist or the App is not installed on it. */
+  async findRepository(owner: string, name: string): Promise<InstalledRepository | null> {
+    const path = `/repos/${owner}/${name}/installation`;
+    const { status, body } = await request<{ id: number; permissions: Record<string, string> }>(
+      'GET',
+      path,
+      this.createJwt(),
+    );
+    if (status === 404) return null;
+    if (status !== 200) throw new GitHubUnavailableError(`GET ${path} returned HTTP ${status}.`);
+
+    const installationId = String(body.id);
+    const client = await this.openRepository(installationId, { repositories: [name] });
+    const repo = await client?.get<{ id: number; name: string; owner: { login: string } }>(
+      `/repos/${owner}/${name}`,
+    );
+    if (!repo) return null;
+    return {
+      githubId: String(repo.id),
+      installationId,
+      owner: repo.owner.login,
+      name: repo.name,
+      permissions: body.permissions,
+    };
+  }
+
   /** Return a client for one repository, or null if the App can no longer access it. */
-  async openRepository(installationId: string, repositoryId: string): Promise<RepositoryClient | null> {
+  async openRepository(
+    installationId: string,
+    selection: { repository_ids: [number] } | { repositories: [string] },
+  ): Promise<RepositoryClient | null> {
     const path = `/app/installations/${installationId}/access_tokens`;
     const { status, body } = await request<{ token: string; permissions: Record<string, string> }>(
       'POST',
       path,
       this.createJwt(),
-      { repository_ids: [Number(repositoryId)] },
+      selection,
     );
     // 404: the App was uninstalled. 422: the installation no longer includes the repository.
     if (status === 404 || status === 422) return null;

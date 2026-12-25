@@ -4,6 +4,8 @@ import type { Repository } from '../generated/prisma/client.js';
 import { GitHubApp, GitHubUnavailableError, type RepositoryClient } from '../github/github-app.js';
 import { type AccessEvidence, decideAccess, type Permission } from './decide-access.js';
 
+type RepositoryIdentity = Pick<Repository, 'installationId' | 'githubId'>;
+
 interface GitHubAccount {
   id: number;
   login: string;
@@ -19,7 +21,7 @@ export class RepositoryAccess {
   ) {}
 
   /** Return the permission that a signed-in user has on a connected repository. */
-  async check(userId: string, repository: Repository): Promise<Permission> {
+  async check(userId: string, repository: RepositoryIdentity): Promise<Permission> {
     const account = await this.prisma.account.findFirst({ where: { userId, providerId: 'github' } });
     if (!account) return 'none';
 
@@ -30,9 +32,9 @@ export class RepositoryAccess {
   /** Return null if the user, the repository, or the App's access to it no longer exists. */
   async collectEvidence(
     githubUserId: string,
-    { installationId, githubId }: Pick<Repository, 'installationId' | 'githubId'>,
+    { installationId, githubId }: RepositoryIdentity,
   ): Promise<AccessEvidence | null> {
-    const client = await this.github.openRepository(installationId, githubId);
+    const client = await this.github.openRepository(installationId, { repository_ids: [Number(githubId)] });
     if (!client) return null;
     client.requireAppPermission('administration');
 
