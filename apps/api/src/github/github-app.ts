@@ -15,6 +15,9 @@ interface GitHubResponse<T> {
 /** GitHub gave no usable answer, so the caller cannot know whether access is allowed. */
 export class GitHubUnavailableError extends Error {}
 
+/** Whether the App can use a repository. "unknown" means that GitHub gave no clear answer. */
+export type AppAccess = 'available' | 'lost' | 'unknown';
+
 /** A repository that the App can access, as GitHub currently names it. */
 export interface InstalledRepository {
   githubId: string;
@@ -109,6 +112,17 @@ export class GitHubApp {
     if (status === 404 || status === 422) return null;
     if (status !== 201) throw new GitHubUnavailableError(`POST ${path} returned HTTP ${status}.`);
     return new RepositoryClient(body.token, body.permissions);
+  }
+
+  /** Ask GitHub whether an installation can still use a repository. A suspended one is "unknown". */
+  async checkAccess(installationId: string, repositoryId: string): Promise<AppAccess> {
+    try {
+      const client = await this.openRepository(installationId, { repository_ids: [Number(repositoryId)] });
+      return client ? 'available' : 'lost';
+    } catch (error) {
+      if (error instanceof GitHubUnavailableError) return 'unknown';
+      throw error;
+    }
   }
 
   private createJwt(): string {
