@@ -22,6 +22,26 @@ model Repository {
   disconnectedAt DateTime?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+
+  pullRequests PullRequest[]
+}
+
+// A pull request and its next automatic review.
+model PullRequest {
+  id           String     @id @default(uuid())
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  repositoryId String
+  // Unique only within its repository.
+  number       Int
+  // The last revision that was scheduled. It stays after the review starts, so a repeated event is ignored.
+  scheduledSha String?
+  // When to request the review. Null if none is waiting.
+  reviewDueAt  DateTime?
+  // Increases with every change, to detect that another event changed the row first.
+  version      Int        @default(0)
+
+  @@unique([repositoryId, number])
+  @@index([reviewDueAt])
 }
 
 // A GitHub webhook that passed the signature check. GitHub may send the same one again.

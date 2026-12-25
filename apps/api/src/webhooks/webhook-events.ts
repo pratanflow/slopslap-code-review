@@ -2,7 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service.js';
 import type { Repository } from '../generated/prisma/client.js';
 import { GitHubApp, GitHubUnavailableError } from '../github/github-app.js';
+import { type PullRequestPayload, ReviewSchedule, ScheduleConflictError } from '../reviews/review-schedule.js';
 import { decideRemoval } from './decide-removal.js';
+
+/** How often to decide again when other events keep changing the same pull request. */
+const MAX_ATTEMPTS = 5;
 
 /** The fields used from GitHub's "installation" and "installation_repositories" events. */
 interface InstallationPayload {
@@ -11,16 +15,31 @@ interface InstallationPayload {
   repositories_removed?: { id: number }[];
 }
 
+type WebhookPayload = InstallationPayload & PullRequestPayload;
+
 @Injectable()
 export class WebhookEvents {
   constructor(
     private readonly prisma: PrismaService,
     private readonly github: GitHubApp,
+    private readonly schedule: ReviewSchedule,
   ) {}
 
   /** Apply a verified delivery. Return false if the same delivery was already applied. */
-  async receive(id: string, event: string, payload: InstallationPayload): Promise<boolean> {
+  async receive(id: string, event: string, payload: WebhookPayload): Promise<boolean> {
+    const receivedAt = new Date();
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.apply(id, event, payload, receivedAt);
+      } catch (error) {
+        if (!(error instanceof ScheduleConflictError) || attempt === MAX_ATTEMPTS) throw error;
+      }
+    }
+  }
+
+  private async apply(id: string, event: string, payload: WebhookPayload, receivedAt: Date): Promise<boolean> {
     const removed = await this.confirmRemovals(await this.findReportedRemovals(event, payload));
+    const change = event === 'pull_request' ? await this.schedule.prepare(payload, receivedAt) : null;
 
     // Save the delivery and its effects together, so a crash cannot keep one without the other.
     return this.prisma.$transaction(async (tx) => {
@@ -36,6 +55,7 @@ export class WebhookEvents {
           data: { disconnectedAt: new Date() },
         });
       }
+      if (change) await this.schedule.apply(tx, change);
       return true;
     });
   }
