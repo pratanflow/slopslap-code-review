@@ -21,6 +21,8 @@ export interface GitHubState {
   administered: number[];
   /** GitHub has suspended the installation. */
   suspended: boolean;
+  /** Pull requests by repository and number, such as "1/7". */
+  pullRequests: Record<string, { head: string; state?: 'open' | 'closed'; draft?: boolean }>;
   /** Return this status for every request, as in an outage. */
   outage?: number;
   /** The account that holds the login "alice" when GitHub reports the permission. */
@@ -41,6 +43,7 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
     withoutGrant: [],
     administered: [],
     suspended: false,
+    pullRequests: {},
     appPermissions: {
       metadata: 'read',
       administration: 'read',
@@ -86,6 +89,12 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
       return state.installed.includes(id)
         ? Response.json({ token: 'test', permissions: state.appPermissions }, { status: 201 })
         : Response.json({}, { status: 422 });
+    }
+    const pull = /^\/repositories\/(\d+)\/pulls\/(\d+)$/.exec(url.pathname);
+    if (pull) {
+      const found = state.pullRequests[`${pull[1]}/${pull[2]}`];
+      if (!found) return notFound;
+      return Response.json({ state: found.state ?? 'open', draft: found.draft ?? false, head: { sha: found.head } });
     }
     const byName = /^\/repos\/acme\/(repo-\d+)(\/installation)?$/.exec(url.pathname);
     if (byName?.[2]) {
