@@ -28,7 +28,9 @@ export type CoverageGap =
   | { reason: 'secret-hidden'; path: string }
   /** Only the changed lines are available, not the whole file. */
   | { reason: 'file-too-large'; path: string }
-  /** The review already holds as many files as it may. */
+  /** The change to this file did not fit into a request, so it was not reviewed. */
+  | { reason: 'change-not-reviewed'; path: string }
+  /** The full file was left out, because the review or a request already holds as much as it may. */
   | { reason: 'context-limit'; path: string }
   /** The file imports another one that does not exist in this revision, such as generated code. */
   | { reason: 'missing-dependency'; path: string; specifier: string }
