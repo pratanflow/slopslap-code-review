@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { type INestApplicationContext, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
@@ -268,6 +270,70 @@ describe('NFR-REL-007: hold a review only while the worker reports', () => {
     await done;
 
     expect(await review()).toMatchObject({ status: 'running', attempts: 2 });
+  });
+});
+
+describe('ADR 0015: keep repository code only while a review needs it', () => {
+  setFlagsFromString('--expose-gc');
+  const collectGarbage: () => void = runInNewContext('gc');
+
+  /** Watch the input of the next review without keeping it alive. */
+  function watchInput(outcome: (signal: AbortSignal) => Promise<void>) {
+    const watched: WeakRef<object>[] = [];
+    run.mockImplementationOnce((_review, input, signal) => {
+      watched.push(new WeakRef(input), new WeakRef(input.sources));
+      return outcome(signal);
+    });
+    return () => {
+      collectGarbage();
+      return watched.map((ref) => (ref.deref() ? 'in memory' : 'released'));
+    };
+  }
+
+  async function expectReleased(inspect: () => string[]): Promise<void> {
+    // The mock remembers its arguments, which the real runner does not.
+    run.mockReset();
+    await vi.waitFor(() => expect(inspect()).toEqual(['released', 'released']));
+  }
+
+  it('releases the code when the review completes, but not before', async () => {
+    let finish = () => {};
+    const inspect = watchInput(() => new Promise((resolve) => (finish = resolve)));
+    const done = execute(0);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+    expect(inspect()).toEqual(['in memory', 'in memory']);
+
+    finish();
+    await done;
+    expect((await review()).status).toBe('completed');
+    await expectReleased(inspect);
+  });
+
+  it.each([
+    ['fails', new Error(), 'failed'],
+    ['will be retried', new TransientReviewError(), 'queued'],
+  ])('releases the code when the review %s', async (_, error, status) => {
+    const inspect = watchInput(() => Promise.reject(error));
+    await expect(execute(0)).rejects.toThrow();
+
+    expect((await review()).status).toBe(status);
+    await expectReleased(inspect);
+  });
+
+  it('releases the code when the review is cancelled', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const inspect = watchInput(
+      (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('Aborted')))),
+    );
+    const done = execute(0);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+    await prisma.review.updateMany({ data: { status: 'cancelled' } });
+    vi.advanceTimersByTime(5000);
+    await done;
+
+    expect((await review()).status).toBe('cancelled');
+    vi.useRealTimers();
+    await expectReleased(inspect);
   });
 });
 
