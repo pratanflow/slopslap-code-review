@@ -23,10 +23,11 @@ cleanup
 openssl genrsa -out "$key" 2048 2>/dev/null
 chmod 644 "$key"
 
-# The API must stay alive without a reachable database, so its URL points nowhere.
+# The API must stay alive without a reachable database or Redis, so their URLs point nowhere.
 # The sign-in values are placeholders. This test never signs in.
 docker run -d --name smoke-api -p 13000:3000 \
   -e DATABASE_URL=postgresql://unused:unused@localhost:1/unused \
+  -e REDIS_URL=redis://localhost:1 \
   -e API_URL=http://localhost:13000 -e WEB_URL=http://localhost:13001 \
   -e BETTER_AUTH_SECRET=smoke-test-placeholder-not-a-real-secret \
   -e GITHUB_CLIENT_ID=unused -e GITHUB_CLIENT_SECRET=unused \

@@ -40,8 +40,35 @@ model PullRequest {
   // Increases with every change, to detect that another event changed the row first.
   version      Int        @default(0)
 
+  reviews Review[]
+
   @@unique([repositoryId, number])
   @@index([reviewDueAt])
+}
+
+// One review of one revision. A later review of the same revision gets its own row.
+model Review {
+  // Also the job ID in the queue.
+  id            String      @id @default(uuid())
+  pullRequest   PullRequest @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  pullRequestId String
+  headSha       String
+  createdAt     DateTime    @default(now())
+
+  outboxEntry OutboxEntry?
+
+  @@index([pullRequestId])
+}
+
+// A review that must reach the queue. It is saved together with the review, so neither exists alone.
+model OutboxEntry {
+  review       Review    @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reviewId     String    @id
+  createdAt    DateTime  @default(now())
+  // Null until Redis has accepted the job.
+  dispatchedAt DateTime?
+
+  @@index([dispatchedAt, createdAt])
 }
 
 // A GitHub webhook that passed the signature check. GitHub may send the same one again.

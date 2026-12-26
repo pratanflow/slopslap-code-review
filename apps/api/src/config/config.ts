@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 export interface Config {
   port: number;
   databaseUrl: string;
+  redisUrl: string;
   apiUrl: string;
   webUrl: string;
   authSecret: string;
@@ -21,6 +22,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   return {
     port: parsePort(env.PORT ?? '3000'),
     databaseUrl: parseDatabaseUrl(env.DATABASE_URL),
+    redisUrl: parseRedisUrl(env.REDIS_URL),
     apiUrl: parseOrigin('API_URL', env.API_URL),
     webUrl: parseOrigin('WEB_URL', env.WEB_URL),
     authSecret: parseSecret('BETTER_AUTH_SECRET', env.BETTER_AUTH_SECRET),
@@ -46,6 +48,14 @@ function parseDatabaseUrl(value: string | undefined): string {
     throw new Error('DATABASE_URL must be a PostgreSQL connection URL.');
   }
   return value;
+}
+
+function parseRedisUrl(value: string | undefined): string {
+  const url = requireValue('REDIS_URL', value);
+  if (!URL.canParse(url) || !/^rediss?:$/.test(new URL(url).protocol)) {
+    throw new Error('REDIS_URL must be a Redis connection URL.');
+  }
+  return url;
 }
 
 function requireValue(name: string, value: string | undefined): string {

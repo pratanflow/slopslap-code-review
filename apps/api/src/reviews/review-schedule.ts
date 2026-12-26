@@ -81,7 +81,7 @@ export class ReviewSchedule {
   }
 
   /** Events can arrive late or out of order, so read the current state instead of using the event's. */
-  private async readFromGitHub(
+  async readFromGitHub(
     { installationId, githubId }: Repository,
     number: number,
   ): Promise<CurrentPullRequest> {
