@@ -3,7 +3,9 @@ import { loadEnvFile } from 'node:process';
 import { defineConfig } from 'prisma/config';
 
 // Prisma 7 does not load .env files. Variables already set take precedence.
-if (existsSync('.env')) loadEnvFile('.env');
+// The API's file is the one that every setup has.
+const envFile = '../../apps/api/.env';
+if (existsSync(envFile)) loadEnvFile(envFile);
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',

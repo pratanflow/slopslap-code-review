@@ -1,11 +1,11 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { PrismaService } from '@slopslap/backend';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
-import { PrismaService } from '../src/database/prisma.service.js';
 import { alice, readCookies, returnFromGitHub, signIn, startSignIn, WEB_URL } from './sign-in.js';
 
 let app: INestApplication;

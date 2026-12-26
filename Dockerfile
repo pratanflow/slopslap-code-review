@@ -18,14 +18,16 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 COPY apps/worker/package.json apps/worker/
 COPY apps/web/package.json apps/web/
+COPY packages/backend/package.json packages/backend/
 RUN pnpm install --frozen-lockfile
 
 COPY . .
 RUN pnpm build
 
-# Copy each backend app with its production dependencies only.
-RUN pnpm --filter @slopslap/api deploy --prod /out/api \
- && pnpm --filter @slopslap/worker deploy --prod /out/worker
+# Copy each backend app with its production dependencies only. The current deploy command would
+# need copies of workspace packages in node_modules, which go stale during development.
+RUN pnpm --filter @slopslap/api deploy --legacy --prod /out/api \
+ && pnpm --filter @slopslap/worker deploy --legacy --prod /out/worker
 
 # ---- Runtime images: no build tools, no dev dependencies, non-root user ----
 FROM ${NODE_IMAGE} AS api

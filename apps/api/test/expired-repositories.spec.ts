@@ -1,10 +1,10 @@
 import 'reflect-metadata';
 import type { INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { PrismaService } from '@slopslap/backend';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ExpiredRepositories } from '../src/access/expired-repositories.js';
 import { AppModule } from '../src/app.module.js';
-import { PrismaService } from '../src/database/prisma.service.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const NOW = new Date('2026-06-01T00:00:00.000Z');

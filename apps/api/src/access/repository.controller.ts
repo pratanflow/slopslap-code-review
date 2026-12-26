@@ -9,8 +9,8 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import type { Repository } from '@slopslap/backend';
 import { SessionGuard, type SignedInRequest } from '../auth/session.guard.js';
-import type { Repository } from '../generated/prisma/client.js';
 import { RepositoryConnections } from './repository-connections.js';
 import { RepositoryGuard, type RepositoryRequest, RequirePermission } from './repository.guard.js';
 

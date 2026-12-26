@@ -2,11 +2,11 @@ import 'reflect-metadata';
 import { createHmac, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { PrismaService } from '@slopslap/backend';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
-import { PrismaService } from '../src/database/prisma.service.js';
 import { RepositoryClient } from '../src/github/github-app.js';
 import { stubRepositoryAccess } from './fake-github.js';
 

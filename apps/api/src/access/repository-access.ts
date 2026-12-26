@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../database/prisma.service.js';
-import type { Repository } from '../generated/prisma/client.js';
+import { PrismaService, type Repository } from '@slopslap/backend';
 import { GitHubApp, GitHubUnavailableError, type RepositoryClient } from '../github/github-app.js';
 import { type AccessEvidence, decideAccess, type Permission } from './decide-access.js';
 

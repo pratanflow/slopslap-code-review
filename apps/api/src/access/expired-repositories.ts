@@ -4,14 +4,14 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { PrismaService } from '../database/prisma.service.js';
+import { PrismaService } from '@slopslap/backend';
 import { RECOVERY_WINDOW_MS } from './recovery-window.js';
 
 const INTERVAL_MS = 10 * 60 * 1000;
 
 /**
  * Deletes the data of repositories that stayed disconnected for the whole recovery window (FR-REPO-004).
- * Runs in the API until the worker gets database access in M04. Several copies can safely run at once.
+ * Several API processes can safely run it at once.
  */
 @Injectable()
 export class ExpiredRepositories implements OnApplicationBootstrap, OnApplicationShutdown {

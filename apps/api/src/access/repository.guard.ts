@@ -5,9 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { PrismaService, type Repository } from '@slopslap/backend';
 import type { SignedInRequest } from '../auth/session.guard.js';
-import { PrismaService } from '../database/prisma.service.js';
-import type { Repository } from '../generated/prisma/client.js';
 import type { Permission } from './decide-access.js';
 import { RepositoryAccess } from './repository-access.js';
 

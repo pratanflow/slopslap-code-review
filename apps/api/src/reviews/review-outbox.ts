@@ -1,9 +1,7 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
+import { PrismaService, REVIEW_QUEUE } from '@slopslap/backend';
 import type { Queue } from 'bullmq';
-import { PrismaService } from '../database/prisma.service.js';
-
-export const REVIEW_QUEUE = 'reviews';
 
 const BATCH_SIZE = 100;
 const TIMEOUT_MS = 5000;

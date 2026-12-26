@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../database/prisma.service.js';
-import type { Repository } from '../generated/prisma/client.js';
+import { PrismaService, type Repository } from '@slopslap/backend';
 import { GitHubApp, GitHubUnavailableError } from '../github/github-app.js';
 import { type PullRequestPayload, ReviewSchedule, ScheduleConflictError } from '../reviews/review-schedule.js';
 import { decideRemoval } from './decide-removal.js';

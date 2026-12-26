@@ -1,7 +1,8 @@
 import { Global, Module } from '@nestjs/common';
+import { CONFIG } from '@slopslap/backend';
 import { loadConfig } from './config.js';
 
-export const CONFIG = Symbol('CONFIG');
+export { CONFIG };
 
 @Global()
 @Module({

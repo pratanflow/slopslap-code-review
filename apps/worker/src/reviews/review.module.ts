@@ -1,0 +1,23 @@
+import { BullModule } from '@nestjs/bullmq';
+import { Module } from '@nestjs/common';
+import { type BackendConfig, CONFIG, DatabaseModule, REVIEW_QUEUE } from '@slopslap/backend';
+import { ReviewExecution } from './review-execution.js';
+import { ReviewProcessor } from './review-processor.js';
+import { ReviewRunner, ScriptedReview } from './review-runner.js';
+
+@Module({
+  imports: [
+    DatabaseModule,
+    BullModule.registerQueueAsync({
+      name: REVIEW_QUEUE,
+      inject: [CONFIG],
+      useFactory: ({ redisUrl }: BackendConfig) => ({ connection: { url: redisUrl } }),
+    }),
+  ],
+  providers: [
+    ReviewProcessor,
+    ReviewExecution,
+    { provide: ReviewRunner, useClass: ScriptedReview },
+  ],
+})
+export class ReviewModule {}

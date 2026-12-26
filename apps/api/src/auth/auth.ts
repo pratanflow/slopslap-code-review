@@ -1,7 +1,7 @@
+import type { PrismaClient } from '@slopslap/backend';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import type { Config } from '../config/config.js';
-import type { PrismaClient } from '../generated/prisma/client.js';
 
 export const AUTH_PATH = '/api/auth';
 

@@ -2,12 +2,12 @@ import 'reflect-metadata';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { PrismaService, REVIEW_QUEUE } from '@slopslap/backend';
 import type { Queue } from 'bullmq';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
-import { PrismaService } from '../src/database/prisma.service.js';
 import { DueReviews } from '../src/reviews/due-reviews.js';
-import { REVIEW_QUEUE, ReviewOutbox } from '../src/reviews/review-outbox.js';
+import { ReviewOutbox } from '../src/reviews/review-outbox.js';
 import { stubRepositoryAccess } from './fake-github.js';
 
 const START = Date.UTC(2027, 0, 1, 10);
