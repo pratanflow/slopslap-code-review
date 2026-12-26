@@ -267,3 +267,43 @@ These small samples came from a development computer, so they do not establish c
 | Manual request (NFR-PERF-004) | P95 at most 1 second | 20 requests in a row, timed by the browser | Median 1.2 seconds, P95 1.6 seconds. **Target not met.** |
 
 Repeat both measurements under the early beta workload in the deployment environment.
+
+## 12. M05 evidence
+
+Results recorded for [M05](roadmap.md#m05--a-review-can-retrieve-evidence-for-the-correct-revision) on 2026-12-26. The links require access to the repository, except the public test pull request. Reviews are scripted until M06: they receive the code and do nothing with it.
+
+### Automated checks
+
+The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/actions/runs/51951951350) covers these results with scripted GitHub responses, except the release from memory, which was added later. All tests are in `apps/worker/test`.
+
+| Result | Fixture or test |
+| --- | --- |
+| A guard in another file is retrieved | `ts-guard-in-another-file` and `py-guard-in-another-file` in `review-input.spec.ts` |
+| A synthetic credential stays outside the input | `ts-credential-in-diff` in `review-input.spec.ts`, and `secrets.spec.ts` |
+| An unrelated private repository stays outside the input | `repository-isolation.spec.ts` |
+| A missing dependency is recorded as a coverage gap | `review-input.spec.ts` |
+| A review reads only its accepted revision | `change.spec.ts`, `worker.spec.ts` |
+| A changed head cancels a review before it starts | `worker.spec.ts` |
+| The code is released from memory after completion, cancellation, failure, and before a retry | `worker.spec.ts` |
+
+### Checks against GitHub
+
+A local worker read a [test pull request](https://github.com/slopslap-perm-lab/perm-direct/pull/2) with synthetic data. The reviews were started directly, without webhooks. Times are UTC.
+
+| Check | Result |
+| --- | --- |
+| Guard in another file | The change in `src/pay.ts` was reviewed together with the unchanged `src/guard.ts`. |
+| Missing dependency | The import of `./missing.js` was recorded as a gap. |
+| Credentials | Neither synthetic value reached the input. `.env` was skipped, and the password in `src/pay.ts` became `[REDACTED]`. Both were recorded as gaps. |
+| Later commit | Commit `f3293cb` was pushed at 13:13:13. Reading commit `8ae98f3` afterwards did not return its code. |
+| Changed head | A review of `8ae98f3` that had not started was cancelled without an attempt. |
+| Unrelated private repository | GitHub answered 404 to the token of `perm-direct`. The token of the private repository itself could read it. |
+
+### Limits
+
+- Redaction recognizes common formats and names. It cannot find every credential.
+- Only files that the change imports directly are read. Code that calls the change is not found.
+- Imports are followed in TypeScript, JavaScript, and Python. Workspace packages and custom path aliases count as external.
+- Coverage gaps are not saved or shown yet.
+
+Live reviews read selected files ([ADR 0015](adr/0015-selective-retrieval-for-live-reviews.md)). Offline evaluation keeps full clones ([ADR 0011](adr/0011-full-clones-for-offline-review.md)).
