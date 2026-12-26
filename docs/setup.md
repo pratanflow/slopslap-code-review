@@ -123,6 +123,16 @@ git grep "FR-AUTH-002" -- apps
 - **Cannot automate the check?** Document repeatable steps and the expected outcome under the same requirement ID.
 - **Need time, GitHub, or a model response?** Use a controlled clock and scripted responses. Routine tests must not need credentials or paid inference.
 
+### Check with a real model
+
+This check is not part of `pnpm test` or CI. It sends synthetic code to the model in `REVIEW_MODEL` and needs a working `OPENROUTER_API_KEY`, network access, and the local PostgreSQL. One run with Claude Haiku 5.5 took about a minute and cost less than $0.01.
+
+```sh
+pnpm --filter @slopslap/worker check:live
+```
+
+The check fails if a privacy rule, the assessment limit, or the recorded cost is wrong, or if the model confirms a planted false claim. Other judgments of the model can vary. They are printed with `asExpected` and do not fail the check. Behind a proxy, also set `NODE_USE_ENV_PROXY=1`.
+
 These rules come from [NFR-MAINT-001](requirements.md#nfr-maint-001--keep-requirements-and-tests-traceable) and [NFR-MAINT-002](requirements.md#nfr-maint-002--make-behavior-repeatable-without-live-services).
 
 ## 7. Troubleshooting
@@ -309,3 +319,60 @@ A local worker read a [test pull request](https://github.com/slopslap-perm-lab/p
 - Coverage gaps are not saved or shown yet.
 
 Live reviews read selected files ([ADR 0015](adr/0015-selective-retrieval-for-live-reviews.md)). Offline evaluation keeps full clones ([ADR 0011](adr/0011-full-clones-for-offline-review.md)).
+
+## 13. M06 evidence
+
+Results recorded for [M06](roadmap.md#m06--the-worker-verifies-claims-before-reporting-them) on 2026-12-26. The links require access to the repository. Findings are saved but not shown until M07 and M08.
+
+### Automated checks
+
+The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/actions/runs/51966234497) covers these results with scripted answers, except the intended behavior, which was added later. All tests are in `apps/worker/test`, unless another folder is named.
+
+| Result | Fixture or test |
+| --- | --- |
+| A claim refuted by a guard is suppressed | `ts-guard-in-another-file` in `end-to-end.spec.ts` and `verify-candidate.spec.ts` |
+| A guard two files away is found with the second assessment | `ts-guard-two-files-away` in `verify-candidate.spec.ts` |
+| Behavior that a requirement asks for is not a defect | `ts-intended-disabled-submit` in `verify-candidate.spec.ts` |
+| A candidate gets at most two assessments, also after an interruption | `verify-candidate.spec.ts`, `review-change.spec.ts` |
+| Without an eligible route, no code is sent and the gap is recorded | `end-to-end.spec.ts`, `inference.spec.ts` |
+| Two of three failures in a 17-of-20 review are recovered, which gives 19 of 20 | `review-change.spec.ts` |
+| A user retries only the failed files, and the original result stays | `review-change.spec.ts`, `apps/api/test/manual-reviews.spec.ts` |
+| Usage is recorded once per answer, and missing values stay unknown | `review-change.spec.ts`, `inference.spec.ts` |
+| A changed prompt needs a new version | `find-candidates.spec.ts`, `verify-candidate.spec.ts` |
+
+### Checks with a real model
+
+The [live check](#check-with-a-real-model) ran three times with `anthropic/claude-haiku-5.5` and the prompts `candidates-1` and `verdict-1`. OpenRouter reported Google as the provider of every review request.
+
+**Complete reviews.** All 12 matched the expected result.
+
+| Fixture | Expected | Result in three runs |
+| --- | --- | --- |
+| `ts-guard-in-another-file` | No confirmed defect | None. Each run left one question open, about negative or NaN counts. |
+| `ts-guard-two-files-away` | No confirmed defect | None |
+| `ts-intended-disabled-submit` | No confirmed defect | None |
+| `ts-missing-guard` | A confirmed defect | The crash on an empty list was confirmed each time, once as High and twice as Medium. |
+
+**Planted false claims.** The model never proposed the false claims by itself, so they were given to the verification directly. It refuted all nine.
+
+| Fixture | Assessments in each run |
+| --- | --- |
+| `ts-guard-in-another-file` | 1 |
+| `ts-guard-two-files-away` | 2, after it asked for `src/rules.ts` |
+| `ts-intended-disabled-submit` | 1 |
+
+**Privacy and usage**
+
+| Check | Result |
+| --- | --- |
+| Route enforcement | Every request required zero data retention and no training, and named the endpoints that may answer. |
+| No eligible route | `google/gemini-3.8-flash` had no endpoint without safety retention. Nothing was sent, and the review failed with the cause `unroutable`. |
+| Reconciled usage | The 18 requests of the complete reviews gave 18 usage records. Each cost matched OpenRouter's own record. The total was $0.0087. |
+| Duration | 1.7 to 10.1 seconds per review |
+
+### Limits
+
+- Four small synthetic changes show that the pipeline works. They do not measure its quality, which follows in M11. The model for production stays open ([OQ-03](requirements.md#9-open-questions)).
+- The severity of the same defect varied between runs. Only Critical and High defects will get inline comments in M07, so the same defect may or may not get one.
+- Large changes, real repositories, and rate limits were not tested with a real model.
+- There is no spending limit per review. Set one for the key at OpenRouter.

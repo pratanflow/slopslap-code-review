@@ -14,19 +14,14 @@ import {
 import type { AdvisoryCandidate, DefectCandidate } from '../src/pipeline/candidate-prompt.js';
 import { VERDICT_INSTRUCTIONS, VERDICT_PROMPT_VERSION, verdictAnswer } from '../src/pipeline/verdict-prompt.js';
 import { type VerificationProgress, verifyCandidate } from '../src/pipeline/verify-candidate.js';
-import { type ChangeFixture, compareFixture, guardInAnotherFile, openFixture } from './fixtures/changes.js';
-
-/** src/pay.ts calls src/check.ts, which leaves the check to src/rules.ts. Only the last one shows the guard. */
-const distantGuard: ChangeFixture = {
-  id: 'ts-guard-two-files-away',
-  files: {
-    ...guardInAnotherFile.files,
-    'src/check.ts': "import { rule } from './rules.js';\nimport './more.js';\nexport const requireItems = rule;\n",
-    'src/rules.ts': "export function rule(count: number) {\n  if (count === 0) throw new Error('No items');\n}\n",
-    'src/more.ts': 'export {};\n',
-  },
-  changed: ['src/pay.ts'],
-};
+import {
+  type ChangeFixture,
+  compareFixture,
+  distantGuard,
+  guardInAnotherFile,
+  intendedBehavior,
+  openFixture,
+} from './fixtures/changes.js';
 
 const at = (path: string, startLine: number, observation = 'Shows it.') => ({ path, startLine, endLine: startLine, observation });
 const defect: DefectCandidate = {
@@ -110,6 +105,16 @@ describe('FR-VERIFY-001: assess a candidate against the code', () => {
       assessments: 1,
       promptVersion: VERDICT_PROMPT_VERSION,
     });
+  });
+
+  it('ts-intended-disabled-submit: does not confirm behavior that a requirement asks for', async () => {
+    const location = { path: 'src/submit.ts', startLine: 4, endLine: 4 };
+    const candidate = { ...defect, location, claim: 'The Submit button stays disabled after an edit.' };
+    const evidence = [at('src/rules.ts', 1, 'Asks for this behavior.')];
+    const { result, contents } = await verify([{ ...invalid, evidence }], { fixture: intendedBehavior, candidate });
+
+    expect(contents[0]).toContain('users cannot submit the form until they confirm the address');
+    expect(result).toMatchObject({ outcome: 'invalid', evidence, assessments: 1 });
   });
 
   it('confirms a supported claim after one assessment', async () => {
