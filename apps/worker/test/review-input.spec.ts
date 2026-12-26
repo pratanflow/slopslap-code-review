@@ -50,6 +50,35 @@ describe('M05: retrieve evidence from other files', () => {
   });
 });
 
+describe('FR-VERIFY-002: offer more evidence for a second look', () => {
+  const files = {
+    'a.ts': "import './b.js';",
+    'b.ts': "import './c.js';\nimport './a.js';\nimport './.env.js';\nimport './big.js';\nimport './style.css';",
+    'c.ts': "import './d.js';\nexport const password = 'SYNTHETIC-MARKER-4';\n",
+    'd.ts': '',
+    '.env': 'A=SYNTHETIC-MARKER-5',
+    'big.ts': 'x'.repeat(200_001),
+    'style.css': '',
+  };
+
+  it('offers code that the related files import, but reads it only when asked', async () => {
+    const read = vi.fn(openFixture({ files }).read);
+    const input = await collect(files, ['a.ts'], { read });
+
+    expect(input.bundles).toMatchObject([{ related: ['b.ts'], available: ['c.ts'] }]);
+    expect(read).not.toHaveBeenCalledWith('c.ts');
+    expect(await input.readAvailable('c.ts')).toContain("password = '[REDACTED]'");
+  });
+
+  it.each(['d.ts', '.env', 'big.ts', 'missing.ts'])('NFR-SEC-007: refuses to read %s', async (path) => {
+    const read = vi.fn(openFixture({ files }).read);
+    const input = await collect(files, ['a.ts'], { read });
+
+    await expect(input.readAvailable(path)).rejects.toThrow('not available');
+    expect(read).not.toHaveBeenCalledWith(path);
+  });
+});
+
 describe('FR-REVIEW-001: disclose missing context', () => {
   it('names an imported file that does not exist', async () => {
     const { gaps } = await collect({ 'src/pay.ts': "import { db } from './generated/client.js';" }, ['src/pay.ts']);

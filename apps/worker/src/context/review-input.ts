@@ -13,6 +13,8 @@ export interface Bundle {
   files: ChangedFile[];
   /** Unchanged files that they import. */
   related: string[];
+  /** Files that the related files import. They are read only if a check asks for them. */
+  available: string[];
 }
 
 /** Everything that a review may look at. Keep it in memory only (ADR 0015). */
@@ -23,6 +25,8 @@ export interface ReviewInput {
   /** The content of changed and related files at the reviewed revision, by path. Without credentials. */
   sources: Map<string, string>;
   gaps: CoverageGap[];
+  /** Read an available file of any bundle at the reviewed revision, without credentials. */
+  readAvailable(path: string): Promise<string>;
 }
 
 /** Add the full changed files, and the files that they import, to a change. */
@@ -75,13 +79,7 @@ export async function collectInput(
   const imported = new Map<string, Set<string>>();
   for (const path of changedPaths) {
     if (isUnsupportedCode(path)) gaps.push({ reason: 'imports-not-followed', path });
-    const targets = new Set<string>();
-    const missing = new Set<string>();
-    for (const { specifier, candidates, isLocal } of findImports(path, sources.get(path) ?? '')) {
-      const target = candidates.find((candidate) => revision.sizes.has(candidate));
-      if (target && target !== path) targets.add(target);
-      if (!target && isLocal) missing.add(specifier);
-    }
+    const { targets, missing } = resolveImports(path, sources.get(path) ?? '', revision);
     imported.set(path, targets);
     for (const specifier of missing) gaps.push({ reason: 'missing-dependency', path, specifier });
   }
@@ -93,10 +91,41 @@ export async function collectInput(
 
   const bundles = groupByImport(files, imported).map((group) => {
     const targets = new Set(group.flatMap(({ path }) => [...(imported.get(path) ?? [])]));
-    return { files: group, related: [...targets].filter((path) => isRelated(path) && sources.has(path)) };
+    const related = [...targets].filter((path) => isRelated(path) && sources.has(path));
+    const shown = new Set([...group.map(({ path }) => path), ...related]);
+    const next = new Set(related.flatMap((path) => [...resolveImports(path, sources.get(path)!, revision).targets]));
+    const available = [...next].filter(
+      (path) =>
+        !shown.has(path) && isCode(path) && !isSensitiveFile(path) && revision.sizes.get(path)! <= MAX_FILE_BYTES,
+    );
+    return { files: group, related, available };
   });
+  const allAvailable = new Set(bundles.flatMap(({ available }) => available));
   for (const path of withSecrets) gaps.push({ reason: 'secret-hidden', path });
-  return { baseSha: change.baseSha, headSha: change.headSha, bundles, sources, gaps };
+  return {
+    baseSha: change.baseSha,
+    headSha: change.headSha,
+    bundles,
+    sources,
+    gaps,
+    async readAvailable(path) {
+      // The path can come from a model that read untrusted code, so allow nothing else (NFR-SEC-007).
+      if (!allAvailable.has(path)) throw new Error('The file is not available to this review.');
+      return sources.get(path) ?? redactSecrets(path, await revision.read(path));
+    },
+  };
+}
+
+/** Find the files of this revision that a file imports, and the imports that lead nowhere. */
+function resolveImports(path: string, source: string, { sizes }: RevisionFiles) {
+  const targets = new Set<string>();
+  const missing = new Set<string>();
+  for (const { specifier, candidates, isLocal } of findImports(path, source)) {
+    const target = candidates.find((candidate) => sizes.has(candidate));
+    if (target && target !== path) targets.add(target);
+    if (!target && isLocal) missing.add(specifier);
+  }
+  return { targets, missing };
 }
 
 /** Group changed files that import each other, directly or through another changed file. */

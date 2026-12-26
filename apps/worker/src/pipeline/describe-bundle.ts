@@ -4,6 +4,13 @@ import type { Bundle, ReviewInput } from '../context/review-input.js';
 /** About 60,000 tokens of code. */
 const MAX_CHARACTERS = 200_000;
 
+/** Explains the text of a bundle to a model. */
+export const READING_GUIDE = `How to read the message:
+- A section starts with "===". Every line of code has a prefix that ends with "|".
+- In a diff, "+" marks an added line, "-" a removed line, and a space an unchanged line. The numbers count the lines of the new version. Removed lines have no number.
+- "Not available" lists what is missing. "[REDACTED]" replaces a credential that was hidden on purpose. Neither is a defect.
+- Files that are not shown may exist. Do not assume what they contain.`;
+
 /** One bundle as text for a model. */
 export interface BundleDescription {
   text: string;
@@ -96,7 +103,7 @@ function numberPatch(patch: string): NumberedCode {
 }
 
 /** Like JSON, but also escapes the line breaks that JSON allows inside a string. */
-function quote(value: unknown): string {
+export function quote(value: unknown): string {
   return JSON.stringify(value).replace(
     /[\u0085\u2028\u2029]/g,
     (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,

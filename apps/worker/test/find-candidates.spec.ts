@@ -26,9 +26,10 @@ function inputOf(files: ChangedFile[], sources: Record<string, string> = {}, rel
   return {
     baseSha: 'base',
     headSha: 'head',
-    bundles: [{ files, related }],
+    bundles: [{ files, related, available: [] }],
     sources: new Map(Object.entries(sources)),
     gaps: [],
+    readAvailable: () => Promise.reject(new Error('Not available')),
   };
 }
 
