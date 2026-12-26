@@ -1,6 +1,6 @@
 import type { CoverageGap } from '../context/change.js';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
-import type { InferenceClient, Usage } from '../inference/inference-client.js';
+import type { InferenceClient } from '../inference/inference-client.js';
 import {
   type AdvisoryCandidate,
   CANDIDATE_INSTRUCTIONS,
@@ -23,8 +23,6 @@ export interface Candidates {
   /** In addition to the gaps of the review input. */
   gaps: CoverageGap[];
   promptVersion: string;
-  /** Null if nothing was sent. */
-  usage: Usage | null;
 }
 
 /** Ask a model what may be wrong with one bundle. A failed request throws, so that the caller can record the gap. */
@@ -37,9 +35,9 @@ export async function findCandidates(
 ): Promise<Candidates> {
   const description = describeBundle(bundle, input);
   const result = { gaps: description.gaps, promptVersion: CANDIDATE_PROMPT_VERSION };
-  if (description.changed.size === 0) return { ...result, defects: [], advisories: [], unsupported: 0, usage: null };
+  if (description.changed.size === 0) return { ...result, defects: [], advisories: [], unsupported: 0 };
 
-  const { answer, usage } = await client.ask(
+  const { answer } = await client.ask(
     {
       model,
       instructions: CANDIDATE_INSTRUCTIONS,
@@ -54,7 +52,7 @@ export async function findCandidates(
   );
   const advisories = answer.advisories.filter((advisory) => isSupported(advisory, description));
   const unsupported = answer.defects.length + answer.advisories.length - defects.length - advisories.length;
-  return { ...result, defects, advisories, unsupported, usage };
+  return { ...result, defects, advisories, unsupported };
 }
 
 /** Check that a claim is about the change, and that all code it cites was shown to the model. */

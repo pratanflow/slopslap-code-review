@@ -13,7 +13,7 @@ import {
 } from '../src/inference/inference-client.js';
 import type { AdvisoryCandidate, DefectCandidate } from '../src/pipeline/candidate-prompt.js';
 import { VERDICT_INSTRUCTIONS, VERDICT_PROMPT_VERSION, verdictAnswer } from '../src/pipeline/verdict-prompt.js';
-import { verifyCandidate } from '../src/pipeline/verify-candidate.js';
+import { type VerificationProgress, verifyCandidate } from '../src/pipeline/verify-candidate.js';
 import { type ChangeFixture, compareFixture, guardInAnotherFile, openFixture } from './fixtures/changes.js';
 
 /** src/pay.ts calls src/check.ts, which leaves the check to src/rules.ts. Only the last one shows the guard. */
@@ -82,6 +82,7 @@ async function verify(
     candidate = defect as DefectCandidate | AdvisoryCandidate,
     changes = {} as Partial<ReviewInput>,
     abort = new AbortController(),
+    progress = { first: null, saveFirst: async () => {} } as VerificationProgress,
   } = {},
 ) {
   const input = { ...(await read(fixture)), ...changes };
@@ -93,7 +94,7 @@ async function verify(
     if (answer instanceof Error) throw answer;
     return { answer: question.answer.parse(answer), usage: usageOf(`gen-${contents.length}`) };
   };
-  const result = verifyCandidate(candidate, input.bundles[0]!, input, 'lab/model', { ask }, abort.signal);
+  const result = verifyCandidate(candidate, input.bundles[0]!, input, 'lab/model', { ask }, progress, abort.signal);
   return { result: await result, contents };
 }
 
@@ -108,7 +109,6 @@ describe('FR-VERIFY-001: assess a candidate against the code', () => {
       question: null,
       assessments: 1,
       promptVersion: VERDICT_PROMPT_VERSION,
-      usage: [usageOf('gen-1')],
     });
   });
 
@@ -159,7 +159,6 @@ describe('FR-VERIFY-002: resolve uncertainty with one more round', () => {
     expect(contents[1]).toContain('=== Unchanged file "src/check.ts" ===');
     expect(contents[1]).not.toContain('Files you can ask for');
     expect(result).toMatchObject({ outcome, question: null, assessments: 2 });
-    expect(result.usage).toHaveLength(2);
   });
 
   it('stops after two uncertain assessments and says what to check', async () => {
@@ -204,11 +203,34 @@ describe('FR-VERIFY-002: resolve uncertainty with one more round', () => {
     expect(result.outcome).toBe('valid');
   });
 
-  it('keeps the open question and all usage if the second assessment fails', async () => {
+  it('keeps the open question if the second assessment fails', async () => {
     const { result } = await verify([uncertain, new UnusableAnswerError(usageOf('gen-2'))]);
 
     expect(result).toMatchObject({ outcome: 'unresolved', question: uncertain.question, assessments: 2 });
-    expect(result.usage.map(({ generationId }) => generationId)).toEqual(['gen-1', 'gen-2']);
+  });
+
+  it('saves an uncertain answer before it looks for more, and nothing after a final one', async () => {
+    const saveFirst = vi.fn(async () => {});
+    const readAvailable = vi.fn(async () => {
+      expect(saveFirst).toHaveBeenCalledExactlyOnceWith(uncertain);
+      return 'rule();\n';
+    });
+    await verify([uncertain, valid], { changes: { readAvailable }, progress: { first: null, saveFirst } });
+    expect(readAvailable).toHaveBeenCalledOnce();
+
+    await verify([valid], { progress: { first: null, saveFirst } });
+    expect(saveFirst).toHaveBeenCalledOnce();
+  });
+
+  it('continues with the second assessment if an earlier attempt finished the first', async () => {
+    const saveFirst = vi.fn();
+    const first = verdictAnswer.parse(uncertain);
+    const { result, contents } = await verify([valid], { progress: { first, saveFirst } });
+
+    expect(contents).toHaveLength(1);
+    expect(contents[0]).toContain('export function rule');
+    expect(saveFirst).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ outcome: 'valid', assessments: 2 });
   });
 
   it('stops when the review is cancelled between the assessments', async () => {

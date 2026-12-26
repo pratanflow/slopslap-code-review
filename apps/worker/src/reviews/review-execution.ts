@@ -8,7 +8,7 @@ import {
   GitHubApp,
   GitHubUnavailableError,
   heldBy,
-  LEASE_MS,
+  leaseEnd,
   PrismaService,
   type PullRequest,
   type Repository,
@@ -128,10 +128,6 @@ export class ReviewExecution {
       // The next heartbeat tries again. The lease outlasts several missed ones.
     }
   }
-}
-
-function leaseEnd(): Date {
-  return new Date(Date.now() + LEASE_MS);
 }
 
 /** Wait longer after each attempt. The random part keeps failed reviews from all returning together. */
