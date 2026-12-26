@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { PrivateEndpoints } from './private-endpoints.js';
 
 const TIMEOUT_MS = 3 * 60 * 1000;
+/** Ignore longer waiting times, which can only be a mistake. */
+const MAX_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
 
 // These messages never include what the provider answered, because it can repeat repository content.
 
@@ -12,7 +14,15 @@ const TIMEOUT_MS = 3 * 60 * 1000;
 export class InferenceError extends Error {}
 
 /** A failure that may pass by itself, such as a rate limit. */
-export class TransientInferenceError extends InferenceError {}
+export class TransientInferenceError extends InferenceError {
+  constructor(
+    message: string,
+    /** How long the provider asks to wait. Zero if it does not say. */
+    readonly retryAfterMs = 0,
+  ) {
+    super(message);
+  }
+}
 
 /** No provider meets the privacy rules, so the code was not processed. */
 export class NoPrivateRouteError extends InferenceError {}
@@ -126,7 +136,15 @@ function describeFailure(error: unknown): InferenceError {
   if (status === 404) return new NoPrivateRouteError('OpenRouter found no provider that meets the privacy rules.');
   const message = `The request to OpenRouter failed with status ${status ?? 'unknown'}.`;
   const isTransient = status !== undefined && (status === 408 || status === 429 || status >= 500);
-  return isTransient ? new TransientInferenceError(message) : new InferenceError(message);
+  if (!isTransient) return new InferenceError(message);
+  return new TransientInferenceError(message, readRetryAfter((error as OpenRouterError).headers));
+}
+
+/** The header holds either seconds or a date. */
+function readRetryAfter(headers: Headers): number {
+  const value = headers.get('retry-after') ?? '';
+  const delay = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+  return delay > 0 && delay <= MAX_RETRY_AFTER_MS ? delay : 0;
 }
 
 /** A failure after the provider started comes with HTTP 200 and has its real status in the body. */

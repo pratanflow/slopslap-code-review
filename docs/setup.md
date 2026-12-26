@@ -49,14 +49,14 @@ cp apps/worker/.env.example apps/worker/.env
 pnpm --filter @slopslap/backend db:deploy
 ```
 
-Fill in the empty values in both files before starting the API and worker. Placeholder GitHub values are enough unless you need to sign in, but the private key must be a real key file. To create a throwaway one, run `openssl genrsa -out <path> 2048`.
+Fill in the empty values in both files before starting the API and worker. Placeholder GitHub values are enough unless you need to sign in, but the private key must be a real key file. A placeholder OpenRouter key also works, but every review then fails after its code was sent to OpenRouter, so only review test repositories with it. To create a throwaway one, run `openssl genrsa -out <path> 2048`.
 
 Build first, then use one terminal per process, each opened at the repository root. Press Ctrl+C to stop a process.
 
 | Process | Command | Expected result |
 | --- | --- | --- |
 | API | `pnpm --filter @slopslap/api start` | <http://localhost:3000/health> returns `{"status":"ok"}` |
-| Worker | `pnpm --filter @slopslap/worker start` | Logs `Waiting for reviews.`, then keeps running. It marks reviews as completed without reading any code yet. |
+| Worker | `pnpm --filter @slopslap/worker start` | Logs `Waiting for reviews.`, then keeps running. It sends the code of accepted reviews to OpenRouter, which costs money. |
 | Dashboard | `pnpm --filter @slopslap/web dev --port 3001` | <http://localhost:3001> shows the Slopslap home page |
 
 The dashboard uses port 3001 here because the API and Next.js both default to 3000.
@@ -80,6 +80,8 @@ The API reads `apps/api/.env` and the worker reads `apps/worker/.env`, both crea
 | `GITHUB_APP_ID` | API, worker | None, required | App ID of the GitHub App |
 | `GITHUB_APP_PRIVATE_KEY_PATH` | API, worker | None, required | Path to the GitHub App's private key file. Keep the file outside the repository. |
 | `GITHUB_WEBHOOK_SECRET` | API | None, required | Verifies that a webhook came from GitHub. Must match the secret in the GitHub App settings. At least 32 characters. |
+| `OPENROUTER_API_KEY` | Worker | None, required | Pays for the requests to the model. Set a spending limit for the key. |
+| `REVIEW_MODEL` | Worker | None, required | Model that finds and verifies claims, as named by OpenRouter. If none of its endpoints meets the [privacy rules](requirements.md#nfr-sec-006--protect-repository-content-during-external-inference), reviews fail and no code is sent. |
 | `OPERATOR_GITHUB_IDS` | API | Empty, so nobody | Numeric GitHub user IDs, separated by commas, of the people who may open the queue monitor at `/operations/queues`. This gives no access to repositories. |
 
 A variable set in the shell overrides the file. Git and Docker builds ignore `.env` files. Never put a real secret in `.env.example`.

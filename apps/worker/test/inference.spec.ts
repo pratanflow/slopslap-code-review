@@ -203,6 +203,26 @@ describe('NFR-REL-006: tell failures apart and leave retries to the review', () 
     expect(sent).toHaveLength(1);
   });
 
+  it.each([
+    ['30', 30_000],
+    ['Thu, 01 Jan 2099 00:00:00 GMT', 0],
+    ['Thu, 01 Jan 1970 00:00:00 GMT', 0],
+    ['soon', 0],
+  ])('reads how long to wait from "%s"', async (value, expected) => {
+    answer = () =>
+      Response.json({ error: { code: 429, message: '' } }, { status: 429, headers: { 'retry-after': value } });
+
+    expect(await failure()).toMatchObject({ retryAfterMs: expected });
+  });
+
+  it('reads a waiting time that is given as a date', async () => {
+    const date = new Date(Date.now() + 60_000).toUTCString();
+    answer = () =>
+      Response.json({ error: { code: 503, message: '' } }, { status: 503, headers: { 'retry-after': date } });
+
+    expect((await failure() as TransientInferenceError).retryAfterMs).toBeGreaterThan(50_000);
+  });
+
   it('recognizes a failure that arrives with HTTP 200', async () => {
     answer = () => Response.json({ id: 'gen-1', error: { code: 429, message: 'Rate limit exceeded' } });
 

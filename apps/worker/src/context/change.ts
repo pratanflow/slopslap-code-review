@@ -1,4 +1,4 @@
-import type { Comparison } from '@slopslap/backend';
+import type { Comparison, InferenceFailure } from '@slopslap/backend';
 
 /** The most files that GitHub lists in one comparison. It gives no sign that it left out others. */
 const MAX_LISTED_FILES = 300;
@@ -30,6 +30,8 @@ export type CoverageGap =
   | { reason: 'file-too-large'; path: string }
   /** The change to this file did not fit into a request, so it was not reviewed. */
   | { reason: 'change-not-reviewed'; path: string }
+  /** A model could not finish the review of this file. "temporary" means that every retry failed too. */
+  | { reason: 'review-failed'; path: string; cause: InferenceFailure | 'temporary' }
   /** The full file was left out, because the review or a request already holds as much as it may. */
   | { reason: 'context-limit'; path: string }
   /** The file imports another one that does not exist in this revision, such as generated code. */

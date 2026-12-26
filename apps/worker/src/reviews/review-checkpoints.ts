@@ -3,22 +3,26 @@ import {
   type Attempt,
   type Finding,
   heldBy,
+  type InferenceFailure,
   type InferenceStage,
   leaseEnd,
   type Prisma,
   type PrismaClient,
 } from '@slopslap/backend';
-import type { Bundle } from '../context/review-input.js';
+import type { CoverageGap } from '../context/change.js';
+import type { Bundle, ReviewInput } from '../context/review-input.js';
 import { type InferenceClient, UnusableAnswerError, type Usage } from '../inference/inference-client.js';
 import {
   type AdvisoryCandidate,
   advisoryCandidate,
+  CANDIDATE_PROMPT_VERSION,
   type DefectCandidate,
   defectCandidate,
 } from '../pipeline/candidate-prompt.js';
 import type { Candidates } from '../pipeline/find-candidates.js';
 import { type VerdictAnswer, verdictAnswer } from '../pipeline/verdict-prompt.js';
 import type { Verification } from '../pipeline/verify-candidate.js';
+import { type Coverage, measureCoverage } from './coverage.js';
 
 /** A saved claim whose checks are not finished. */
 export interface OpenFinding {
@@ -62,11 +66,11 @@ export class ReviewCheckpoints {
     );
   }
 
-  /** Return the unfinished findings of a bundle, or undefined if its candidates were not saved yet. */
+  /** Return the findings that still need a check, or undefined if the bundle itself needs a review. */
   async findOpen(bundle: Bundle, baseSha: string): Promise<OpenFinding[] | undefined> {
     const saved = await this.prisma.reviewedBundle.findUnique({
       where: { reviewId_key: { reviewId: this.attempt.id, key: keyOf(bundle, baseSha) } },
-      include: { findings: { where: { outcome: null }, orderBy: { position: 'asc' } } },
+      include: { findings: { where: { outcome: null, failure: null }, orderBy: { position: 'asc' } } },
     });
     return saved?.findings.map(readFinding);
   }
@@ -94,6 +98,52 @@ export class ReviewCheckpoints {
       }),
     );
     return findings.map(readFinding);
+  }
+
+  /** Record that a bundle cannot be reviewed, so that a retry does not ask again. */
+  async saveBundleFailure(bundle: Bundle, baseSha: string, failure: InferenceFailure): Promise<void> {
+    await this.save((tx) =>
+      tx.reviewedBundle.create({
+        data: {
+          reviewId: this.attempt.id,
+          key: keyOf(bundle, baseSha),
+          paths: storable(bundle.files.map(({ path }) => path)),
+          gaps: [],
+          unsupported: 0,
+          promptVersion: CANDIDATE_PROMPT_VERSION,
+          failure,
+        },
+      }),
+    );
+  }
+
+  /** Record that a finding cannot be checked, which says nothing about whether it is true. */
+  async saveFindingFailure(findingId: string, failure: InferenceFailure): Promise<void> {
+    await this.save((tx) => tx.finding.update({ where: { id: findingId }, data: { failure } }));
+  }
+
+  /** Find out how much of the change is reviewed, from what was saved by this and earlier attempts. */
+  async measure(input: ReviewInput): Promise<Coverage> {
+    const saved = await this.prisma.reviewedBundle.findMany({
+      where: { reviewId: this.attempt.id },
+      include: { findings: { select: { outcome: true, failure: true } } },
+    });
+    const byKey = new Map(saved.map((bundle) => [bundle.key, bundle]));
+    return measureCoverage(
+      input,
+      input.bundles.map((bundle) => {
+        const result = byKey.get(keyOf(bundle, input.baseSha));
+        if (!result) return { bundle, failure: 'temporary', hasVerdicts: false, gaps: [] };
+        const unchecked = result.findings.filter(({ outcome }) => outcome === null);
+        const isOpen = unchecked.some(({ failure }) => failure === null);
+        return {
+          bundle,
+          failure: isOpen ? 'temporary' : (result.failure ?? unchecked[0]?.failure ?? null),
+          hasVerdicts: unchecked.length < result.findings.length,
+          gaps: result.gaps as CoverageGap[],
+        };
+      }),
+    );
   }
 
   async saveFirstVerdict(findingId: string, answer: VerdictAnswer): Promise<void> {
@@ -148,7 +198,8 @@ function readFinding({ id, kind, candidate, firstVerdict }: Finding): OpenFindin
   };
 }
 
-function storable(value: object): Prisma.InputJsonValue {
+/** Convert a value for a JSON column. */
+export function storable(value: object): Prisma.InputJsonValue {
   return JSON.parse(JSON.stringify(value), (_, part: unknown) => (typeof part === 'string' ? clean(part) : part));
 }
 

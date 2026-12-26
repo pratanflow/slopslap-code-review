@@ -104,7 +104,7 @@ describe('FR-PR-004: request a manual review', () => {
     expect(responses.filter(({ body }) => body.isNew)).toHaveLength(1);
   });
 
-  it.each(['completed', 'failed', 'cancelled'] as const)(
+  it.each(['completed', 'partial', 'failed', 'cancelled'] as const)(
     'starts a new review of the same revision after a %s one',
     async (status) => {
       stub();

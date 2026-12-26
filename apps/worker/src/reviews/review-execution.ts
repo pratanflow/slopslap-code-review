@@ -17,6 +17,8 @@ import {
 } from '@slopslap/backend';
 import type { ReviewInput } from '../context/review-input.js';
 import { ReviewInputReader } from '../context/review-input-reader.js';
+import type { Coverage } from './coverage.js';
+import { storable } from './review-checkpoints.js';
 import { ReviewRunner, TransientReviewError } from './review-runner.js';
 
 /** Also how soon a running review notices that it was cancelled. */
@@ -94,17 +96,18 @@ export class ReviewExecution {
     readInput: (signal: AbortSignal) => Promise<ReviewInput>,
   ): Promise<void> {
     const abort = new AbortController();
+    let coverage: Coverage;
     const heartbeat = setInterval(() => void this.renew(review, abort), HEARTBEAT_MS);
     try {
       const input = await readInput(abort.signal);
       // The review may have been cancelled while GitHub answered.
       abort.signal.throwIfAborted();
-      await this.runner.run(review, input, abort.signal);
+      coverage = await this.runner.run(review, input, abort.signal);
     } catch (error) {
       // The review no longer belongs to this worker, so there is nothing to record.
       if (abort.signal.aborted) return;
       const isTransient = error instanceof TransientReviewError || error instanceof GitHubUnavailableError;
-      if (isTransient) await retryOrFail(this.prisma, review, retryDelay(review));
+      if (isTransient) await retryOrFail(this.prisma, review, retryDelay(review, error));
       else await fail(this.prisma, review);
       throw error;
     } finally {
@@ -112,7 +115,7 @@ export class ReviewExecution {
     }
     await this.prisma.review.updateMany({
       where: heldBy(review),
-      data: { status: 'completed', leaseExpiresAt: null, finishedAt: new Date() },
+      data: { ...coverage, gaps: storable(coverage.gaps), leaseExpiresAt: null, finishedAt: new Date() },
     });
   }
 
@@ -131,6 +134,7 @@ export class ReviewExecution {
 }
 
 /** Wait longer after each attempt. The random part keeps failed reviews from all returning together. */
-function retryDelay({ attempts }: Attempt): number {
-  return FIRST_RETRY_DELAY_MS * 3 ** (attempts - 1) * (1 + Math.random() / 2);
+function retryDelay({ attempts }: Attempt, error: unknown): number {
+  const delay = FIRST_RETRY_DELAY_MS * 3 ** (attempts - 1) * (1 + Math.random() / 2);
+  return error instanceof TransientReviewError ? Math.max(delay, error.retryAfterMs) : delay;
 }
