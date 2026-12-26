@@ -67,6 +67,11 @@ model Review {
   // What the review did not see or finish (NFR-REL-001).
   gaps           Json?
 
+  // The unfinished review of the same revision that this one continues. The other keeps its own result (NFR-REL-003).
+  recovers   Review?  @relation("Recovery", fields: [recoversId], references: [id], onDelete: SetNull)
+  recoversId String?
+  recoveries Review[] @relation("Recovery")
+
   outboxEntry OutboxEntry?
   bundles     ReviewedBundle[]
   usage       InferenceUsage[]
@@ -103,6 +108,8 @@ model ReviewedBundle {
   promptVersion String
   // Set instead of findings if asking again would fail the same way.
   failure       InferenceFailure?
+  // Copied from the review that this one recovers, and needed no further work.
+  reused        Boolean  @default(false)
   createdAt     DateTime @default(now())
 
   findings Finding[]

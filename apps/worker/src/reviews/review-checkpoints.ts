@@ -66,6 +66,39 @@ export class ReviewCheckpoints {
     );
   }
 
+  /**
+   * Take over what an unfinished review of the same revision already found (NFR-REL-002). What it could not finish
+   * is left open, and an assessment that it made still counts. The other review does not change.
+   */
+  async reuse(reviewId: string, { bundles, baseSha, headSha }: ReviewInput): Promise<void> {
+    const keys = bundles.map((bundle) => keyOf(bundle, baseSha));
+    await this.save(async (tx) => {
+      // An earlier attempt may have copied them already, and may have continued since.
+      const known = await tx.reviewedBundle.findMany({ where: { reviewId: this.attempt.id }, select: { key: true } });
+      const finished = await tx.reviewedBundle.findMany({
+        where: {
+          reviewId,
+          review: { headSha },
+          key: { in: keys, notIn: known.map(({ key }) => key) },
+          failure: null,
+        },
+        include: { findings: true },
+      });
+      for (const { findings, id: _, createdAt, ...bundle } of finished) {
+        await tx.reviewedBundle.create({
+          data: {
+            ...bundle,
+            reviewId: this.attempt.id,
+            paths: bundle.paths as Prisma.InputJsonValue,
+            gaps: bundle.gaps as Prisma.InputJsonValue,
+            reused: findings.every(({ outcome }) => outcome !== null),
+            findings: { create: findings.map(copyFinding) },
+          },
+        });
+      }
+    });
+  }
+
   /** Return the findings that still need a check, or undefined if the bundle itself needs a review. */
   async findOpen(bundle: Bundle, baseSha: string): Promise<OpenFinding[] | undefined> {
     const saved = await this.prisma.reviewedBundle.findUnique({
@@ -188,6 +221,16 @@ export class ReviewCheckpoints {
 function keyOf({ files }: Bundle, baseSha: string): string {
   const names = JSON.stringify([baseSha, ...files.map(({ path }) => path).sort()]);
   return createHash('sha256').update(names).digest('hex');
+}
+
+/** Copy a claim without its failure, so that it is checked again. */
+function copyFinding({ id, bundleId, failure, ...finding }: Finding) {
+  return {
+    ...finding,
+    candidate: finding.candidate as Prisma.InputJsonValue,
+    firstVerdict: finding.firstVerdict ?? undefined,
+    evidence: finding.evidence ?? undefined,
+  };
 }
 
 function readFinding({ id, kind, candidate, firstVerdict }: Finding): OpenFinding {

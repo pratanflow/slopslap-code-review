@@ -287,6 +287,101 @@ describe('NFR-REL-001 and NFR-REL-002: report and recover partial coverage', () 
   });
 });
 
+describe('NFR-REL-002 and NFR-REL-003: recover a finished partial review', () => {
+  const nothing = { defects: [], advisories: [] };
+  const timeout = new TransientInferenceError('Timeout');
+  const input = inputOf(['a.ts', 'b.ts', 'c.ts', 'd.ts']);
+
+  /** Finish a partial review: a.ts is done, b.ts and c.ts failed, and one claim about d.ts is still open. */
+  async function finishPartially() {
+    answers = {
+      'find a.ts': { defects: [defect('a.ts', 'A1')], advisories: [] },
+      'check A1': verdict('a.ts', 'valid'),
+      'find b.ts': timeout,
+      'find c.ts': new NoPrivateRouteError('No route'),
+      'find d.ts': { defects: [defect('d.ts', 'D1'), defect('d.ts', 'D2')], advisories: [] },
+      'check D1': verdict('d.ts', 'invalid'),
+      'check D2': new InferenceError('HTTP 400'),
+    };
+    await start(input);
+    await prisma.review.updateMany({ data: { status: 'partial' } });
+    return prisma.review.findFirstOrThrow({ include: { bundles: { include: { findings: true } } } });
+  }
+
+  /** Request another review, and make it the one that start() and measure() use. */
+  async function recover(headSha = 'head') {
+    const { id: recoversId, pullRequestId } = review;
+    review = await prisma.review.create({
+      data: { pullRequestId, headSha, recoversId, status: 'running', attempts: 1 },
+    });
+    await new ReviewCheckpoints(prisma, review).reuse(recoversId, { ...input, headSha });
+    asked = [];
+  }
+  const reviewed = () =>
+    prisma.finding.findMany({ where: { bundle: { reviewId: review.id } }, orderBy: { bundle: { createdAt: 'asc' } } });
+
+  it('repeats only what failed, and keeps the original result', async () => {
+    const original = await finishPartially();
+    await recover();
+    answers = { 'find b.ts': nothing, 'find c.ts': nothing, 'check D2': verdict('d.ts', 'valid') };
+    await start(input);
+
+    expect(asked.sort()).toEqual(['check D2', 'find b.ts', 'find c.ts']);
+    expect(await measure(input)).toEqual({ status: 'completed', filesTotal: 4, filesReviewed: 4, gaps: [] });
+    expect((await reviewed()).map(({ outcome }) => outcome).sort()).toEqual(['invalid', 'valid', 'valid']);
+    const bundles = await prisma.reviewedBundle.findMany({ where: { reviewId: review.id } });
+    // Shows which files were not looked at again.
+    expect(bundles.filter(({ reused }) => reused).map(({ paths }) => paths)).toEqual([['a.ts']]);
+
+    expect(
+      await prisma.review.findUnique({
+        where: { id: original.id },
+        include: { bundles: { include: { findings: true } } },
+      }),
+    ).toEqual(original);
+    // Each review has only the usage of its own requests.
+    expect(await prisma.inferenceUsage.count({ where: { reviewId: review.id } })).toBe(3);
+  });
+
+  it('copies the results once, even if the recovery is retried', async () => {
+    const original = await finishPartially();
+    await recover();
+    answers = { 'find b.ts': timeout, 'find c.ts': nothing, 'check D2': verdict('d.ts', 'valid') };
+    await start(input);
+    await new ReviewCheckpoints(prisma, review).reuse(original.id, input);
+    asked = [];
+    await start(input);
+
+    expect(asked).toEqual(['find b.ts']);
+    expect(await reviewed()).toHaveLength(3);
+  });
+
+  it('FR-VERIFY-002: counts the first assessment of the original review', async () => {
+    answers = {
+      'find a.ts': { defects: [defect('a.ts', 'A1')], advisories: [] },
+      'check A1': verdict('a.ts', 'uncertain'),
+    };
+    const single = inputOf(['a.ts']);
+    const crash = { ...single, readAvailable: () => Promise.reject(new Error('Stopped')) };
+    await expect(start(crash)).rejects.toThrow('Stopped');
+    await recover();
+    await start(single);
+
+    expect(asked).toEqual(['check A1']);
+    expect(await reviewed()).toMatchObject([{ outcome: 'unresolved', assessments: 2 }]);
+  });
+
+  it('does not reuse results of another revision or base', async () => {
+    await finishPartially();
+    const originalId = review.id;
+    await recover('other-head');
+    expect(await reviewed()).toEqual([]);
+
+    await new ReviewCheckpoints(prisma, review).reuse(originalId, { ...input, baseSha: 'new-base' });
+    expect(await reviewed()).toEqual([]);
+  });
+});
+
 describe('NFR-REL-007: accept results only from the worker that holds the review', () => {
   it.each([
     ['given to another worker', () => takeOver(2)],

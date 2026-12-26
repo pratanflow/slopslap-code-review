@@ -12,8 +12,8 @@ vi.mock('../src/reviews/review-change.js');
 const partial = { status: 'partial' as const, filesTotal: 2, filesReviewed: 1, gaps: [] };
 const input = {} as ReviewInput;
 const { signal } = new AbortController();
-const run = (attempts: number) =>
-  new ReviewRunner(loadConfig(process.env), {} as PrismaService).run({ id: 'r1', attempts } as Review, input, signal);
+const run = (attempts: number, recoversId: string | null = null) =>
+  new ReviewRunner(loadConfig(process.env), {} as PrismaService).run({ id: 'r1', attempts, recoversId } as Review, input, signal);
 
 beforeEach(() => {
   vi.spyOn(ReviewCheckpoints.prototype, 'measure').mockResolvedValue(partial);
@@ -29,6 +29,16 @@ it('uses the configured model', async () => {
     expect.any(ReviewCheckpoints),
     signal,
   );
+});
+
+it('NFR-REL-002: takes over the finished work of the review that it recovers', async () => {
+  const reuse = vi.spyOn(ReviewCheckpoints.prototype, 'reuse').mockResolvedValue();
+  await run(1);
+  expect(reuse).not.toHaveBeenCalled();
+
+  await run(1, 'r0');
+  expect(reuse).toHaveBeenCalledExactlyOnceWith('r0', input);
+  expect(reuse.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(reviewChange).mock.invocationCallOrder.at(-1)!);
 });
 
 it('NFR-REL-006: tries again after the longest delay, but keeps the partial result of the last attempt', async () => {

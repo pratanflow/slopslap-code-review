@@ -46,9 +46,13 @@ describe('FR-PR-004: request a review from the dashboard', () => {
 
   it.each([
     [{ status: 'queued', isNew: true }, 'Review of #7 at commit abcdef1 requested.'],
+    [
+      { status: 'queued', isNew: true, isRecovery: true },
+      'Retry of #7 at commit abcdef1 requested. Finished files are not reviewed again.',
+    ],
     [{ status: 'queued', isNew: false }, 'A review of #7 at commit abcdef1 is already waiting to start.'],
     [{ status: 'running', isNew: false }, 'A review of #7 at commit abcdef1 is already running.'],
   ] as const)('tells a new review from an active one (%j)', (result, text) => {
-    expect(describeReview(7, { id: 'x', headSha: 'abcdef1234', ...result })).toBe(text);
+    expect(describeReview(7, { id: 'x', headSha: 'abcdef1234', isRecovery: false, ...result })).toBe(text);
   });
 });

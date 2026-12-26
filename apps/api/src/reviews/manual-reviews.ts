@@ -11,6 +11,15 @@ export interface RequestedReview {
   isNew: boolean;
 }
 
+/** Whether a new review can continue this one instead of starting again (NFR-REL-002). */
+function isRecoverable({ status, gaps }: Review): boolean {
+  // A failed review may have saved results before it stopped. If not, the new one reviews everything.
+  if (status === 'failed') return true;
+  // Other gaps, such as a diff that is too large, would remain. Then only a full review can help.
+  const hasFailed = (gap: unknown) => (gap as { reason?: string } | null)?.reason === 'review-failed';
+  return status === 'partial' && Array.isArray(gaps) && gaps.some(hasFailed);
+}
+
 /** Starts a review because a user asked for it (FR-PR-004). */
 @Injectable()
 export class ManualReviews {
@@ -56,8 +65,13 @@ export class ManualReviews {
       });
       if (count === 0) throw new ScheduleConflictError();
       if (active) return { review: active, isNew: false };
+      const last = await tx.review.findFirst({
+        where: { pullRequestId: id, headSha, status: { not: 'cancelled' } },
+        orderBy: { createdAt: 'desc' },
+      });
+      const recoversId = last && isRecoverable(last) ? last.id : null;
       const review = await tx.review.create({
-        data: { pullRequestId: id, headSha, outboxEntry: { create: {} } },
+        data: { pullRequestId: id, headSha, recoversId, outboxEntry: { create: {} } },
       });
       return { review, isNew: true };
     });

@@ -30,6 +30,7 @@ export class ReviewRunner {
   /** The signal aborts when the review was cancelled or given to another worker. */
   async run(review: Review, input: ReviewInput, signal: AbortSignal): Promise<Coverage> {
     const checkpoints = new ReviewCheckpoints(this.prisma, review);
+    if (review.recoversId) await checkpoints.reuse(review.recoversId, input);
     const failures = await reviewChange(input, this.config.reviewModel, this.client, checkpoints, signal);
     // The last attempt keeps what succeeded instead of failing the whole review.
     if (failures.length > 0 && review.attempts < MAX_ATTEMPTS) {

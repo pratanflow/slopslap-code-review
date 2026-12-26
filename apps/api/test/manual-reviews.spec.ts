@@ -71,7 +71,7 @@ describe('FR-PR-004: request a manual review', () => {
     const response = await requestReview();
 
     expect(response.status).toBe(202);
-    expect(response.body).toEqual({ id: expect.any(String), headSha: 'a', status: 'queued', isNew: true });
+    expect(response.body).toEqual({ id: expect.any(String), headSha: 'a', status: 'queued', isNew: true, isRecovery: false });
     expect(await prisma.review.findMany({ include: { outboxEntry: true } })).toMatchObject([
       { id: response.body.id, outboxEntry: { dispatchedAt: null } },
     ]);
@@ -116,6 +116,61 @@ describe('FR-PR-004: request a manual review', () => {
       expect(next.body.id).not.toBe(first.body.id);
     },
   );
+
+  describe('NFR-REL-002: retry only the failed scope', () => {
+    const failed = { reason: 'review-failed', path: 'a.ts', cause: 'temporary' };
+
+    it.each([
+      ['partial', [{ reason: 'file-limit' }, failed]],
+      ['failed', [failed]],
+      ['failed', undefined],
+    ] as const)('continues a %s review with the gaps %j', async (status, gaps) => {
+      stub();
+      const first = await requestReview();
+      await prisma.review.updateMany({ data: { status, gaps: gaps && [...gaps] } });
+      const next = await requestReview();
+      const repeated = await requestReview();
+
+      expect(next.body).toMatchObject({ headSha: 'a', isNew: true, isRecovery: true });
+      expect(repeated.body).toEqual({ ...next.body, isNew: false });
+      // The first result stays in the history.
+      expect(await prisma.review.findMany({ orderBy: { createdAt: 'asc' } })).toMatchObject([
+        { id: first.body.id, status, recoversId: null },
+        { id: next.body.id, status: 'queued', recoversId: first.body.id },
+      ]);
+    });
+
+    it.each([
+      ['completed', []],
+      ['partial', [{ reason: 'diff-too-large', path: 'big.ts' }]],
+      ['cancelled', [failed]],
+    ] as const)('starts again after a %s review with the gaps %j', async (status, gaps) => {
+      stub();
+      await requestReview();
+      await prisma.review.updateMany({ data: { status, gaps: [...gaps] } });
+
+      expect((await requestReview()).body).toMatchObject({ isNew: true, isRecovery: false });
+    });
+
+    it('does not continue a review of another revision', async () => {
+      const github = stub();
+      await requestReview();
+      await prisma.review.updateMany({ data: { status: 'partial', gaps: [failed] } });
+      github.pullRequests['1/7'] = { head: 'b' };
+
+      expect((await requestReview()).body).toMatchObject({ headSha: 'b', isRecovery: false });
+    });
+
+    it('rejects a user with read access', async () => {
+      stub();
+      await requestReview();
+      await prisma.review.updateMany({ data: { status: 'partial', gaps: [failed] } });
+      stub({ effective: 'read' });
+
+      expect((await requestReview()).status).toBe(404);
+      expect(await prisma.review.count()).toBe(1);
+    });
+  });
 
   it('cancels the active review of an older revision', async () => {
     const github = stub();
