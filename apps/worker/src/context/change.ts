@@ -19,7 +19,17 @@ export type CoverageGap =
   /** Usually a binary file. */
   | { reason: 'no-text-diff'; path: string }
   /** There may be more files than GitHub lists. */
-  | { reason: 'file-limit' };
+  | { reason: 'file-limit' }
+  /** The repository has more files than GitHub lists, so imported files may be missing. */
+  | { reason: 'incomplete-file-list' }
+  /** Only the changed lines are available, not the whole file. */
+  | { reason: 'file-too-large'; path: string }
+  /** The review already holds as many files as it may. */
+  | { reason: 'context-limit'; path: string }
+  /** The file imports another one that does not exist in this revision, such as generated code. */
+  | { reason: 'missing-dependency'; path: string; specifier: string }
+  /** The language is not supported, so the files it depends on are unknown. */
+  | { reason: 'imports-not-followed'; path: string };
 
 /** What one revision of a pull request changes. */
 export interface Change {
