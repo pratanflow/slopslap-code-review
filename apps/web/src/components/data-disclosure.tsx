@@ -3,11 +3,11 @@ export function DataDisclosure() {
   return (
     <section aria-labelledby="disclosure-title" className="rounded-lg border p-4 text-sm">
       <h3 id="disclosure-title" className="font-medium">
-        How Slopslap will use your repository data
+        How Slopslap uses your repository data
       </h3>
       <p className="mt-2">
-        Reviews are not available yet, so no repository content is sent to an AI provider today. Once reviews start,
-        these rules apply to public and private repositories:
+        Slopslap sends code to an AI provider when it reviews a pull request. Reviews start automatically when a pull
+        request is ready and after new commits. These rules apply to public and private repositories:
       </p>
       <dl className="mt-3 space-y-3 [&_dt]:font-medium">
         <div>
@@ -26,7 +26,7 @@ export function DataDisclosure() {
         <div>
           <dt>How long they keep it</dt>
           <dd>
-            Slopslap will use only routes with zero data retention, which do not store the content after processing, and
+            Slopslap uses only routes with zero data retention, which do not store the content after processing, and
             which do not use it for training. If no such route is available, the review stops.
           </dd>
         </div>

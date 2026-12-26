@@ -42,6 +42,7 @@ export class ReviewController {
       throw new BadRequestException('The pull request number is not valid.');
     }
     const { review, isNew } = await this.manualReviews.request(repository, number);
-    return { id: review.id, headSha: review.headSha, status: review.status, isNew };
+    const { id, headSha, status, recoversId } = review;
+    return { id, headSha, status, isNew, isRecovery: recoversId !== null };
   }
 }

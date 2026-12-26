@@ -2,7 +2,7 @@
 
 AI-assisted GitHub pull request review for solo developers and small teams.
 
-**Project status** — In development. The dashboard, API, and worker start locally and in Docker, but no review features exist yet. There is no release.
+**Project status** — In development. The dashboard, API, and worker start locally and in Docker, and the worker reviews pull requests with a model on OpenRouter. The findings are saved but not shown yet. There is no release.
 
 [MVP scope](docs/product.md#9-mvp-scope) · [Architecture](docs/architecture.md) · [Evaluation protocol](docs/experiments.md) · [Development roadmap](docs/roadmap.md)
 
@@ -79,7 +79,7 @@ To run the project, follow the [setup guide](docs/setup.md). For product context
 
 ## Configuration
 
-The API needs a PostgreSQL connection. Copy [apps/api/.env.example](apps/api/.env.example) to `apps/api/.env`. The example values match the local database in [compose.yaml](compose.yaml). GitHub and OpenRouter are not connected yet. The [integration requirements](docs/requirements.md#6-external-integrations) describe the planned boundaries for GitHub and OpenRouter credentials.
+The API needs a PostgreSQL connection. Copy [apps/api/.env.example](apps/api/.env.example) to `apps/api/.env`. The example values match the local database in [compose.yaml](compose.yaml). The worker needs its own file, a GitHub App, and an OpenRouter key, as the [setup guide](docs/setup.md#4-configuration) explains. The [integration requirements](docs/requirements.md#6-external-integrations) describe the planned boundaries for GitHub and OpenRouter credentials.
 
 ## Running Locally
 

@@ -82,5 +82,7 @@ describe('data disclosure', () => {
     for (const text of ['Code changes', 'OpenRouter', 'zero data retention', 'training', 'token counts', '30']) {
       expect(html).toContain(text);
     }
+    expect(html).toContain('sends code to an AI provider when it reviews');
+    expect(html).not.toContain('not available yet');
   });
 });

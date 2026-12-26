@@ -11,6 +11,8 @@ export interface RequestedReview {
   status: 'queued' | 'running';
   /** False if a review of this revision was already waiting or running. */
   isNew: boolean;
+  /** True if it continues an unfinished review of the same revision. */
+  isRecovery: boolean;
 }
 
 const NO_ACCESS = 'You can no longer request reviews in this repository.';
@@ -38,8 +40,9 @@ export async function requestReview(
 }
 
 /** Tell the user what happened to a request. */
-export function describeReview(number: number, { headSha, status, isNew }: RequestedReview): string {
+export function describeReview(number: number, { headSha, status, isNew, isRecovery }: RequestedReview): string {
   const revision = `#${number} at commit ${headSha.slice(0, 7)}`;
+  if (isNew && isRecovery) return `Retry of ${revision} requested. Finished files are not reviewed again.`;
   if (isNew) return `Review of ${revision} requested.`;
   return `A review of ${revision} is already ${status === 'running' ? 'running' : 'waiting to start'}.`;
 }
