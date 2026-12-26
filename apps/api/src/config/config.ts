@@ -14,6 +14,8 @@ export interface Config extends BackendConfig {
   githubClientId: string;
   githubClientSecret: string;
   githubWebhookSecret: string;
+  /** GitHub user IDs of the people who may monitor the queue. */
+  operatorGithubIds: string[];
 }
 
 // Reads the environment once at startup, so a bad value stops the process
@@ -32,6 +34,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     githubAppId: requireValue('GITHUB_APP_ID', env.GITHUB_APP_ID),
     githubAppPrivateKey: readPrivateKey(env.GITHUB_APP_PRIVATE_KEY_PATH),
     githubWebhookSecret: parseSecret('GITHUB_WEBHOOK_SECRET', env.GITHUB_WEBHOOK_SECRET),
+    operatorGithubIds: parseGithubIds('OPERATOR_GITHUB_IDS', env.OPERATOR_GITHUB_IDS),
   };
 }
 
@@ -50,6 +53,15 @@ function parseOrigin(name: string, value: string | undefined): string {
     throw new Error(`${name} must be an http(s) origin without a path, such as http://localhost:3000.`);
   }
   return url;
+}
+
+// Use IDs because a login can be renamed and then taken by someone else.
+function parseGithubIds(name: string, value = ''): string[] {
+  const ids = value.split(',').map((id) => id.trim()).filter(Boolean);
+  if (ids.some((id) => !/^\d+$/.test(id))) {
+    throw new Error(`${name} must be a comma-separated list of numeric GitHub user IDs.`);
+  }
+  return ids;
 }
 
 // A short secret could be guessed, which would let an attacker forge what it signs.

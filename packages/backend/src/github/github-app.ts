@@ -6,6 +6,8 @@ import type { Repository } from '../generated/prisma/client.js';
 const API = 'https://api.github.com';
 const TIMEOUT_MS = 10_000;
 const PAGE_SIZE = 100;
+/** Long enough for the steps of one user request, and too short to hide a lost installation for long. */
+const CLIENT_REUSE_MS = 10 * 1000;
 
 interface GitHubResponse<T> {
   status: number;
@@ -34,6 +36,9 @@ export interface CurrentPullRequest {
   /** Open and not a draft. */
   isEligible: boolean;
 }
+
+/** What GitHub needs to find a repository, even after a rename. */
+export type RepositoryIdentity = Pick<Repository, 'installationId' | 'githubId'>;
 
 /** Reads GitHub data with a token limited to one repository. */
 export class RepositoryClient {
@@ -75,6 +80,8 @@ export class RepositoryClient {
 
 @Injectable()
 export class GitHubApp {
+  private readonly recentClients = new Map<string, { client: RepositoryClient; openedAt: number }>();
+
   constructor(@Inject(CONFIG) private readonly config: BackendConfig) {}
 
   /** Find a repository by name, or return null if it does not exist or the App is not installed on it. */
@@ -118,7 +125,19 @@ export class GitHubApp {
     // 404: the App was uninstalled. 422: the installation no longer includes the repository.
     if (status === 404 || status === 422) return null;
     if (status !== 201) throw new GitHubUnavailableError(`POST ${path} returned HTTP ${status}.`);
-    return new RepositoryClient(body.token, body.permissions);
+    const client = new RepositoryClient(body.token, body.permissions);
+    if ('repository_ids' in selection) {
+      const key = `${installationId}/${selection.repository_ids[0]}`;
+      this.recentClients.set(key, { client, openedAt: performance.now() });
+    }
+    return client;
+  }
+
+  /** Reuse the client that was opened moments ago, such as by the access check of the same request. */
+  private async reuseRepository({ installationId, githubId }: RepositoryIdentity): Promise<RepositoryClient | null> {
+    const recent = this.recentClients.get(`${installationId}/${githubId}`);
+    if (recent && performance.now() - recent.openedAt < CLIENT_REUSE_MS) return recent.client;
+    return this.openRepository(installationId, { repository_ids: [Number(githubId)] });
   }
 
   /** Ask GitHub whether an installation can still use a repository. A suspended one is "unknown". */
@@ -133,26 +152,22 @@ export class GitHubApp {
   }
 
   /** Read a pull request. One that the App can no longer see is not eligible. */
-  async readPullRequest(
-    { installationId, githubId }: Pick<Repository, 'installationId' | 'githubId'>,
-    number: number,
-  ): Promise<CurrentPullRequest> {
-    const client = await this.openRepository(installationId, { repository_ids: [Number(githubId)] });
+  async readPullRequest(repository: RepositoryIdentity, number: number): Promise<CurrentPullRequest> {
+    const client = await this.reuseRepository(repository);
     const found = await client?.get<{ state: string; draft: boolean; head: { sha: string } }>(
-      `/repositories/${githubId}/pulls/${number}`,
+      `/repositories/${repository.githubId}/pulls/${number}`,
     );
     if (!found) return { headSha: '', isEligible: false };
     return { headSha: found.head.sha, isEligible: found.state === 'open' && !found.draft };
   }
 
   /** List the open pull requests that are not drafts, newest first. */
-  async listReviewablePullRequests({
-    installationId,
-    githubId,
-  }: Pick<Repository, 'installationId' | 'githubId'>): Promise<{ number: number; title: string }[]> {
-    const client = await this.openRepository(installationId, { repository_ids: [Number(githubId)] });
+  async listReviewablePullRequests(
+    repository: RepositoryIdentity,
+  ): Promise<{ number: number; title: string }[]> {
+    const client = await this.reuseRepository(repository);
     const open = await client?.list<{ number: number; title: string; draft: boolean }>(
-      `/repositories/${githubId}/pulls?state=open`,
+      `/repositories/${repository.githubId}/pulls?state=open`,
     );
     return (open ?? []).filter(({ draft }) => !draft).map(({ number, title }) => ({ number, title }));
   }

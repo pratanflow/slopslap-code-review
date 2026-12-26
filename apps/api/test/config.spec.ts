@@ -29,6 +29,7 @@ describe('loadConfig', () => {
       githubAppId: env.GITHUB_APP_ID,
       githubAppPrivateKey: expect.objectContaining({ type: 'private' }),
       githubWebhookSecret: env.GITHUB_WEBHOOK_SECRET,
+      operatorGithubIds: [],
     });
   });
 
@@ -62,6 +63,11 @@ describe('loadConfig', () => {
   it('rejects a private key path that does not contain a key', () => {
     const load = () => loadConfig({ ...env, GITHUB_APP_PRIVATE_KEY_PATH: 'package.json' });
     expect(load).toThrow(/PEM private key/);
+  });
+
+  it('reads the operators, and rejects a login in place of an ID', () => {
+    expect(loadConfig({ ...env, OPERATOR_GITHUB_IDS: '101, 102' }).operatorGithubIds).toEqual(['101', '102']);
+    expect(() => loadConfig({ ...env, OPERATOR_GITHUB_IDS: 'alice' })).toThrow(/numeric GitHub user IDs/);
   });
 
   it.each(['BETTER_AUTH_SECRET', 'GITHUB_WEBHOOK_SECRET'])('rejects a short %s without exposing it', (name) => {

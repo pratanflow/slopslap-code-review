@@ -108,6 +108,19 @@ describe('FR-AUTH-002: repository access', () => {
     expect(await getStatus(repositoryA)).toBe(404);
   });
 
+  it.each<[string, Partial<GitHubState>, number]>([
+    ['the App lost access', { installed: [] }, 404],
+    ['the App lost a permission', { appPermissions: { metadata: 'read', administration: 'read' } }, 503],
+    ['the old login still has a grant but the user was renamed', { login: 'alice-2' }, 404],
+    ['GitHub has an outage', { outage: 500 }, 503],
+  ])('denies the next request when %s', async (_name, change, status) => {
+    const github = stubRepositoryAccess({ direct: true });
+    expect(await getStatus(repositoryA)).toBe(200);
+
+    Object.assign(github, change);
+    expect(await getStatus(repositoryA)).toBe(status);
+  });
+
   it('gives the same reply for a forbidden repository and a missing one', async () => {
     stubRepositoryAccess({ direct: true, installed: [1] });
 

@@ -80,6 +80,7 @@ The API reads `apps/api/.env` and the worker reads `apps/worker/.env`, both crea
 | `GITHUB_APP_ID` | API, worker | None, required | App ID of the GitHub App |
 | `GITHUB_APP_PRIVATE_KEY_PATH` | API, worker | None, required | Path to the GitHub App's private key file. Keep the file outside the repository. |
 | `GITHUB_WEBHOOK_SECRET` | API | None, required | Verifies that a webhook came from GitHub. Must match the secret in the GitHub App settings. At least 32 characters. |
+| `OPERATOR_GITHUB_IDS` | API | Empty, so nobody | Numeric GitHub user IDs, separated by commas, of the people who may open the queue monitor at `/operations/queues`. This gives no access to repositories. |
 
 A variable set in the shell overrides the file. Git and Docker builds ignore `.env` files. Never put a real secret in `.env.example`.
 
@@ -221,3 +222,48 @@ These manual checks used events that GitHub sent to a local API through a tempor
 Not checked against GitHub: uninstalling or suspending the App.
 
 Known gap: if a removal event never arrives, the repository stays connected and its 720-hour recovery window does not start. GitHub does not resend failed deliveries on its own. Access to the repository's data still depends on a fresh permission check.
+
+## 11. M04 evidence
+
+Results recorded for [M04](roadmap.md#m04--accepted-reviews-survive-interruptions) on 2026-12-26. The links require access to the repository. Reviews are scripted until M06: they read no code and produce no report.
+
+### Automated checks
+
+The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/actions/runs/51913180771) covers these results with scripted GitHub responses, except queue monitoring, which was added later.
+
+| Result | Tests |
+| --- | --- |
+| Ready pull requests start at once and drafts wait | `apps/api/test/pull-request-events.spec.ts` |
+| Pushes at seconds 0, 20, and 55 are due once at second 115, despite a duplicate at second 90 | `apps/api/test/pull-request-events.spec.ts` |
+| A manual request replaces the timer, and a repeated one returns the active review | `apps/api/test/manual-reviews.spec.ts` |
+| Reviews survive a Redis outage, a lost job, and an interrupted worker | `apps/api/test/review-queue.spec.ts` |
+| Workers that receive the same review run it once | `apps/worker/test/worker.spec.ts` |
+| A review fails after three attempts | `apps/worker/test/worker.spec.ts`, `apps/api/test/review-queue.spec.ts` |
+| Only operators can open the queue monitor, and they cannot change the queue | `apps/api/test/queue-board.spec.ts` |
+
+### Checks against GitHub
+
+These manual checks used one test pull request. GitHub sent its events to a local API through a temporary tunnel. The App was subscribed to pull request events for this test. Some checks replaced the scripted review with one that was slow or always failed. Times are UTC.
+
+| Check | Result |
+| --- | --- |
+| Three pushes | Commits at 07:19:24, 07:19:44, and 07:20:19 led to one review, of the last commit. It was accepted at 07:21:22. |
+| Repeated delivery | GitHub sent a push event again. The deadline did not change. |
+| Draft | A push to a draft at 07:21:35 started nothing. The review was accepted at 07:22:53, 5 seconds after the pull request was marked ready. |
+| Manual request during the delay | A push set a deadline of 07:24:20. A manual request at 07:23:47 started the review and cleared the deadline. No second review followed. |
+| Repeated manual request | 20 requests led to one review. The other 19 replies named the review that was already running. |
+| Interrupted worker | The worker was killed at 07:25:22. Another worker resumed the review at 07:26:19, after 57 seconds, and completed it on attempt 2. |
+| Redis stopped | A review requested at 07:27:15, while Redis was stopped, was accepted. Redis started at 07:27:30. The review started at 07:27:34 and ran once. |
+| Cancellation | A push arrived during a review. The review was cancelled at 07:28:45.9, and the worker stopped at 07:28:47.0. |
+| Retry exhaustion | Attempts at 07:29:47, 07:29:59, and 07:30:45 failed. The review was then marked as failed. |
+
+### Acknowledgement times
+
+These small samples came from a development computer, so they do not establish compliance. Both operations wait for GitHub's API before they reply.
+
+| Operation | Target | Sample | Result |
+| --- | --- | --- | --- |
+| Webhook (NFR-PERF-003) | P95 at most 2 seconds | 9 deliveries, timed by GitHub and including the network and tunnel | 1.0 to 2.1 seconds. One took more than 2 seconds. |
+| Manual request (NFR-PERF-004) | P95 at most 1 second | 20 requests in a row, timed by the browser | Median 1.2 seconds, P95 1.6 seconds. **Target not met.** |
+
+Repeat both measurements under the early beta workload in the deployment environment.

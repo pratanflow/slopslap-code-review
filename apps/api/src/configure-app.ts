@@ -1,11 +1,15 @@
+import { getQueueToken } from '@nestjs/bullmq';
 import type { INestApplication } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { PrismaService, REVIEW_QUEUE } from '@slopslap/backend';
 import { toNodeHandler } from 'better-auth/node';
+import type { Queue } from 'bullmq';
 import type { NextFunction, Request, Response } from 'express';
 import { AUTH_PATH, type Auth } from './auth/auth.js';
 import { AUTH } from './auth/auth.token.js';
 import type { Config } from './config/config.js';
 import { CONFIG } from './config/config.module.js';
+import { createQueueBoard, QUEUE_BOARD_PATH, requireOperator } from './operations/queue-board.js';
 import { requireDashboardOrigin } from './origin-check.js';
 import { WEBHOOK_PATH } from './webhooks/webhook.controller.js';
 
@@ -34,4 +38,12 @@ export function configureApp(app: INestApplication): void {
   app.use((request: Request, response: Response, next: NextFunction) =>
     isWebhook(request) ? next() : checkOrigin(request, response, next),
   );
+
+  const isOperator = requireOperator(
+    app.get<Auth>(AUTH),
+    app.get(PrismaService, { strict: false }),
+    config.operatorGithubIds,
+  );
+  const queue = app.get<Queue>(getQueueToken(REVIEW_QUEUE), { strict: false });
+  app.use(QUEUE_BOARD_PATH, isOperator, createQueueBoard(queue));
 }

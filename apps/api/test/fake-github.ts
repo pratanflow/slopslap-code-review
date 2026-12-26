@@ -25,6 +25,8 @@ export interface GitHubState {
   pullRequests: Record<string, { head: string; title?: string; state?: 'open' | 'closed'; draft?: boolean }>;
   /** Return this status for every request, as in an outage. */
   outage?: number;
+  /** Alice's current login. Only the login "alice" has grants. */
+  login: string;
   /** The account that holds the login "alice" when GitHub reports the permission. */
   loginHolderId: number;
   /** Direct collaborators listed before Alice. */
@@ -51,6 +53,7 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
       contents: 'read',
       pull_requests: 'write',
     },
+    login: ALICE.login,
     loginHolderId: ALICE.id,
     otherCollaborators: 0,
     ...overrides,
@@ -119,7 +122,9 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
         owner: { id: 900, login: ORG, type: 'Organization' },
       });
     }
-    if (url.pathname === `/user/${ALICE.id}`) return Response.json(ALICE);
+    if (url.pathname === `/user/${ALICE.id}`) return Response.json({ ...ALICE, login: state.login });
+    if (state.login !== ALICE.login && url.pathname.endsWith(`/${state.login}/permission`)) return notFound;
+    if (state.login !== ALICE.login && url.pathname.endsWith(`/memberships/${state.login}`)) return notFound;
     if (url.pathname.endsWith('/collaborators/alice/permission')) {
       return Response.json({ permission: state.effective, user: { ...ALICE, id: state.loginHolderId } });
     }
