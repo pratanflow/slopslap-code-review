@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { type INestApplicationContext, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
+  type Comparison,
   type CurrentPullRequest,
   GitHubApp,
   GitHubUnavailableError,
@@ -17,7 +18,14 @@ import { WorkerModule } from '../src/worker.module.js';
 
 const run = vi.fn<ReviewRunner['run']>();
 const readPullRequest = vi.fn<() => Promise<CurrentPullRequest>>();
+const compare = vi.fn<GitHubApp['compare']>();
 const queue = new Queue(REVIEW_QUEUE, { connection: { url: process.env.REDIS_URL! } });
+
+const comparison: Comparison = {
+  baseSha: 'fork-point',
+  headSha: 'a',
+  files: [{ filename: 'src/pay.ts', status: 'modified', changes: 1, patch: '+return total / count;' }],
+};
 
 let workers: INestApplicationContext[];
 let prisma: PrismaService;
@@ -28,7 +36,7 @@ async function startWorker(): Promise<INestApplicationContext> {
     .overrideProvider(ReviewRunner)
     .useValue({ run })
     .overrideProvider(GitHubApp)
-    .useValue({ readPullRequest })
+    .useValue({ readPullRequest, compare })
     .compile();
   return moduleRef.init();
 }
@@ -42,7 +50,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  readPullRequest.mockResolvedValue({ headSha: 'a', isEligible: true });
+  readPullRequest.mockResolvedValue({ headSha: 'a', baseSha: 'main-tip', isEligible: true });
+  compare.mockResolvedValue(comparison);
   await prisma.repository.deleteMany();
   const review = await prisma.review.create({
     data: {
@@ -132,8 +141,8 @@ describe('ADR 0008: run each accepted review once', () => {
 
 describe('FR-PR-003: check the pull request before starting', () => {
   it.each([
-    ['has a newer revision', { headSha: 'b', isEligible: true }],
-    ['is closed or a draft', { headSha: 'a', isEligible: false }],
+    ['has a newer revision', { headSha: 'b', baseSha: 'main-tip', isEligible: true }],
+    ['is closed or a draft', { headSha: 'a', baseSha: 'main-tip', isEligible: false }],
   ])('cancels the review when the pull request %s', async (_, current) => {
     readPullRequest.mockResolvedValue(current);
     await execute(0);
@@ -163,6 +172,31 @@ describe('FR-PR-003: check the pull request before starting', () => {
   });
 });
 
+describe('M05: give the review the change of its own revision', () => {
+  it('reads the revision that was accepted', async () => {
+    await execute(0);
+
+    expect(compare).toHaveBeenLastCalledWith(expect.objectContaining({ githubId: '1' }), 'main-tip', 'a');
+    expect(run.mock.calls[0]![1]).toMatchObject({ headSha: 'a', files: [{ path: 'src/pay.ts' }], gaps: [] });
+  });
+
+  it('tries again later when GitHub fails while the change is read', async () => {
+    compare.mockRejectedValue(new GitHubUnavailableError());
+    await expect(execute(0)).rejects.toThrow();
+
+    expect(run).not.toHaveBeenCalled();
+    expect(await review()).toMatchObject({ status: 'queued', attempts: 1 });
+  });
+
+  it('fails the review when its revision no longer exists', async () => {
+    compare.mockResolvedValue(null);
+    await expect(execute(0)).rejects.toThrow();
+
+    expect(run).not.toHaveBeenCalled();
+    expect(await review()).toMatchObject({ status: 'failed' });
+  });
+});
+
 describe('NFR-REL-006: retry transient failures at most twice', () => {
   it('waits longer after each failure, then fails the review', async () => {
     run.mockRejectedValue(new TransientReviewError());
@@ -187,7 +221,7 @@ describe('NFR-REL-007: hold a review only while the worker reports', () => {
     let finish = () => {};
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     run.mockImplementationOnce(
-      (_, signal) =>
+      (_review, _change, signal) =>
         new Promise((resolve, reject) => {
           finish = resolve;
           signal.addEventListener('abort', () => reject(new Error('Aborted')));

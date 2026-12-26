@@ -14,7 +14,7 @@ export type ScheduleDecision =
  */
 export function decideSchedule(
   scheduledSha: string | null,
-  current: CurrentPullRequest,
+  current: Pick<CurrentPullRequest, 'headSha' | 'isEligible'>,
   trigger: 'ready' | 'push',
   now: Date,
 ): ScheduleDecision {
