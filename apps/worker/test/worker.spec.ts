@@ -15,10 +15,12 @@ import { ReviewExecution } from '../src/reviews/review-execution.js';
 import { ReviewProcessor } from '../src/reviews/review-processor.js';
 import { ReviewRunner, TransientReviewError } from '../src/reviews/review-runner.js';
 import { WorkerModule } from '../src/worker.module.js';
+import { openFixture } from './fixtures/changes.js';
 
 const run = vi.fn<ReviewRunner['run']>();
 const readPullRequest = vi.fn<() => Promise<CurrentPullRequest>>();
 const compare = vi.fn<GitHubApp['compare']>();
+const listFiles = vi.fn<GitHubApp['listFiles']>();
 const queue = new Queue(REVIEW_QUEUE, { connection: { url: process.env.REDIS_URL! } });
 
 const comparison: Comparison = {
@@ -36,7 +38,7 @@ async function startWorker(): Promise<INestApplicationContext> {
     .overrideProvider(ReviewRunner)
     .useValue({ run })
     .overrideProvider(GitHubApp)
-    .useValue({ readPullRequest, compare })
+    .useValue({ readPullRequest, compare, listFiles })
     .compile();
   return moduleRef.init();
 }
@@ -52,6 +54,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   readPullRequest.mockResolvedValue({ headSha: 'a', baseSha: 'main-tip', isEligible: true });
   compare.mockResolvedValue(comparison);
+  listFiles.mockResolvedValue(openFixture({ files: { 'src/pay.ts': 'return total / count;' } }));
   await prisma.repository.deleteMany();
   const review = await prisma.review.create({
     data: {
@@ -172,15 +175,18 @@ describe('FR-PR-003: check the pull request before starting', () => {
   });
 });
 
-describe('M05: give the review the change of its own revision', () => {
+describe('M05: give the review the code of its own revision', () => {
   it('reads the revision that was accepted', async () => {
     await execute(0);
 
     expect(compare).toHaveBeenLastCalledWith(expect.objectContaining({ githubId: '1' }), 'main-tip', 'a');
-    expect(run.mock.calls[0]![1]).toMatchObject({ headSha: 'a', files: [{ path: 'src/pay.ts' }], gaps: [] });
+    expect(listFiles).toHaveBeenLastCalledWith(expect.objectContaining({ githubId: '1' }), 'a');
+    const input = run.mock.calls[0]![1];
+    expect(input).toMatchObject({ headSha: 'a', bundles: [{ files: [{ path: 'src/pay.ts' }] }], gaps: [] });
+    expect(input.sources.get('src/pay.ts')).toBe('return total / count;');
   });
 
-  it('tries again later when GitHub fails while the change is read', async () => {
+  it('tries again later when GitHub fails while the code is read', async () => {
     compare.mockRejectedValue(new GitHubUnavailableError());
     await expect(execute(0)).rejects.toThrow();
 
@@ -221,7 +227,7 @@ describe('NFR-REL-007: hold a review only while the worker reports', () => {
     let finish = () => {};
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     run.mockImplementationOnce(
-      (_review, _change, signal) =>
+      (_review, _input, signal) =>
         new Promise((resolve, reject) => {
           finish = resolve;
           signal.addEventListener('abort', () => reject(new Error('Aborted')));

@@ -15,7 +15,8 @@ import {
   retryOrFail,
   type Review,
 } from '@slopslap/backend';
-import { type Change, describeChange } from '../context/change.js';
+import type { ReviewInput } from '../context/review-input.js';
+import { ReviewInputReader } from '../context/review-input-reader.js';
 import { ReviewRunner, TransientReviewError } from './review-runner.js';
 
 /** Also how soon a running review notices that it was cancelled. */
@@ -32,6 +33,7 @@ export class ReviewExecution {
   constructor(
     private readonly prisma: PrismaService,
     private readonly github: GitHubApp,
+    private readonly inputs: ReviewInputReader,
     private readonly runner: ReviewRunner,
   ) {}
 
@@ -48,7 +50,9 @@ export class ReviewExecution {
     if (current === 'obsolete') return this.drop(target);
 
     const review = await this.claim(reviewId);
-    if (review) await this.run(review, () => this.readChange(target, current.baseSha));
+    if (!review) return;
+    const { repository } = target.pullRequest;
+    await this.run(review, (signal) => this.inputs.read(repository, current.baseSha, review.headSha, signal));
   }
 
   /** Check that the pull request still needs this review (FR-PR-003). */
@@ -62,13 +66,6 @@ export class ReviewExecution {
       if (error instanceof GitHubUnavailableError) return 'unknown';
       throw error;
     }
-  }
-
-  /** Read the change of the reviewed revision, even if a newer one was pushed in the meantime. */
-  private async readChange({ headSha, pullRequest }: ReviewTarget, baseSha: string): Promise<Change> {
-    const comparison = await this.github.compare(pullRequest.repository, baseSha, headSha);
-    if (!comparison) throw new Error('The revision no longer exists.');
-    return describeChange(comparison);
   }
 
   /** Cancel a waiting review, and have the API decide what the pull request needs now. */
@@ -92,14 +89,17 @@ export class ReviewExecution {
     return review;
   }
 
-  private async run(review: Review, readChange: () => Promise<Change>): Promise<void> {
+  private async run(
+    review: Review,
+    readInput: (signal: AbortSignal) => Promise<ReviewInput>,
+  ): Promise<void> {
     const abort = new AbortController();
     const heartbeat = setInterval(() => void this.renew(review, abort), HEARTBEAT_MS);
     try {
-      const change = await readChange();
+      const input = await readInput(abort.signal);
       // The review may have been cancelled while GitHub answered.
       abort.signal.throwIfAborted();
-      await this.runner.run(review, change, abort.signal);
+      await this.runner.run(review, input, abort.signal);
     } catch (error) {
       // The review no longer belongs to this worker, so there is nothing to record.
       if (abort.signal.aborted) return;

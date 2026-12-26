@@ -45,7 +45,7 @@ describe('FR-REVIEW-001: disclose what the review cannot see', () => {
   });
 });
 
-describe('GitHubApp.compare', () => {
+describe('GitHubApp: read one revision', () => {
   const github = new GitHubApp(loadConfig(process.env));
   const repository = { githubId: '1', installationId: '555' };
 
@@ -77,9 +77,36 @@ describe('GitHubApp.compare', () => {
     expect(paths).toEqual(['/repositories/1/compare/main-tip...reviewed']);
   });
 
+  it('lists regular files only, and reads each by the ID of its content', async () => {
+    const entry = { type: 'blob', mode: '100644', size: 3 };
+    const paths: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      const { pathname } = new URL(url);
+      if (pathname.endsWith('/access_tokens')) return Response.json({ token: 't', permissions: {} }, { status: 201 });
+      paths.push(pathname);
+      if (pathname.includes('/blobs/')) return Response.json({ content: Buffer.from('ไทย').toString('base64') });
+      return Response.json({
+        truncated: false,
+        tree: [
+          { ...entry, path: 'src/pay.ts', sha: 'blob-1' },
+          { ...entry, path: 'src', type: 'tree', sha: 'tree-1' },
+          { ...entry, path: 'link.ts', mode: '120000', sha: 'blob-2' },
+          { ...entry, path: 'vendor', type: 'commit', sha: 'commit-1' },
+        ],
+      });
+    });
+
+    const revision = (await github.listFiles(repository, 'reviewed'))!;
+    expect([...revision.sizes]).toEqual([['src/pay.ts', 3]]);
+    expect(await revision.read('src/pay.ts')).toBe('ไทย');
+    expect(paths).toEqual(['/repositories/1/git/trees/reviewed', '/repositories/1/git/blobs/blob-1']);
+  });
+
   it('returns null for a revision that no longer exists, but not during an outage', async () => {
     stubComparison(404, {});
     expect(await github.compare(repository, 'main-tip', 'gone')).toBeNull();
+    stubComparison(422, {});
+    expect(await github.listFiles(repository, 'gone')).toBeNull();
 
     stubComparison(500, {});
     await expect(github.compare(repository, 'main-tip', 'a')).rejects.toThrow(GitHubUnavailableError);

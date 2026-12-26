@@ -57,6 +57,15 @@ export interface Comparison {
   files: ComparedFile[];
 }
 
+/** The files of one commit. */
+export interface RevisionFiles {
+  /** The size of each file in bytes, by path. */
+  sizes: Map<string, number>;
+  /** False if the repository has more files than GitHub lists. */
+  isComplete: boolean;
+  read(path: string): Promise<string>;
+}
+
 /** What GitHub needs to find a repository, even after a rename. */
 export type RepositoryIdentity = Pick<Repository, 'installationId' | 'githubId'>;
 
@@ -78,9 +87,9 @@ export class RepositoryClient {
   }
 
   /** Read one resource, or return null if GitHub reports that it does not exist. */
-  async get<T>(path: string): Promise<T | null> {
+  async get<T>(path: string, missing = [404]): Promise<T | null> {
     const { status, body } = await request<T>('GET', path, this.token);
-    if (status === 404) return null;
+    if (missing.includes(status)) return null;
     if (status !== 200) throw new GitHubUnavailableError(`GET ${path} returned HTTP ${status}.`);
     return body;
   }
@@ -195,6 +204,32 @@ export class GitHubApp {
       `/repositories/${repository.githubId}/compare/${base}...${headSha}`,
     );
     return found ? { baseSha: found.merge_base_commit.sha, headSha, files: found.files } : null;
+  }
+
+  /** List the files of a commit, to read some of them. Return null if the commit is gone. */
+  async listFiles(repository: RepositoryIdentity, sha: string): Promise<RevisionFiles | null> {
+    const client = await this.reuseRepository(repository);
+    const base = `/repositories/${repository.githubId}/git`;
+    const found = await client?.get<{
+      truncated: boolean;
+      tree: { path: string; mode: string; type: string; sha: string; size: number }[];
+      // GitHub answers 422 for a commit that it does not know.
+    }>(`${base}/trees/${sha}?recursive=1`, [404, 422]);
+    if (!client || !found) return null;
+
+    // Leave out folders, submodules, and symbolic links. A link can point outside the repository.
+    const files = found.tree.filter(({ type, mode }) => type === 'blob' && mode !== '120000');
+    const blobs = new Map(files.map((file) => [file.path, file.sha]));
+    return {
+      sizes: new Map(files.map(({ path, size }) => [path, size])),
+      isComplete: !found.truncated,
+      async read(path) {
+        // The ID is a hash of the content, so it cannot return another revision of the file.
+        const blob = await client.get<{ content: string }>(`${base}/blobs/${blobs.get(path)}`);
+        if (!blob) throw new GitHubUnavailableError('A listed file could not be read.');
+        return Buffer.from(blob.content, 'base64').toString('utf8');
+      },
+    };
   }
 
   /** List the open pull requests that are not drafts, newest first. */

@@ -1,0 +1,154 @@
+import { describe, expect, it, vi } from 'vitest';
+import { describeChange } from '../src/context/change.js';
+import { findImports } from '../src/context/imports.js';
+import { collectInput } from '../src/context/review-input.js';
+import {
+  type ChangeFixture,
+  compareFixture,
+  guardInAnotherFile,
+  openFixture,
+  pythonGuardInAnotherFile,
+} from './fixtures/changes.js';
+
+function collect(files: Record<string, string>, changed: string[], overrides = {}, signal = new AbortController().signal) {
+  const fixture: ChangeFixture = { id: 'inline', files, changed };
+  const change = describeChange({ baseSha: 'base', headSha: 'a', files: compareFixture(fixture) });
+  return collectInput(change, { ...openFixture(fixture), ...overrides }, signal);
+}
+
+/** The file that an import resolves to in a repository with these paths. */
+const resolve = (path: string, source: string, paths: string[]) =>
+  findImports(path, source).map(({ candidates }) => candidates.find((candidate) => paths.includes(candidate)));
+
+describe('M05: retrieve evidence from other files', () => {
+  it.each([
+    [guardInAnotherFile, 'src/check.ts', 'if (count === 0)'],
+    [pythonGuardInAnotherFile, 'shop/check.py', 'if count == 0'],
+  ])('$id: finds the guard and leaves out unrelated files', async ({ files, changed }, path, guard) => {
+    const input = await collect(files, changed);
+
+    expect(input.sources.get(path)).toContain(guard);
+    expect([...input.sources.keys()]).toEqual([...changed, path]);
+    expect(input.bundles).toMatchObject([{ files: [{ path: changed[0] }], related: [path] }]);
+    expect(input.gaps).toEqual([]);
+  });
+
+  it('reviews changed files together only if one imports the other', async () => {
+    const files = {
+      'a.ts': "import './shared.js';",
+      'a.test.ts': "import './a.js';",
+      'b.ts': "import './shared.js';",
+      'shared.ts': '',
+    };
+    const { bundles } = await collect(files, ['a.ts', 'b.ts', 'a.test.ts']);
+
+    expect(bundles.map((bundle) => [bundle.files.map(({ path }) => path), bundle.related])).toEqual([
+      [['b.ts'], ['shared.ts']],
+      [['a.ts', 'a.test.ts'], ['shared.ts']],
+    ]);
+  });
+});
+
+describe('FR-REVIEW-001: disclose missing context', () => {
+  it('names an imported file that does not exist', async () => {
+    const { gaps } = await collect({ 'src/pay.ts': "import { db } from './generated/client.js';" }, ['src/pay.ts']);
+
+    expect(gaps).toEqual([
+      { reason: 'missing-dependency', path: 'src/pay.ts', specifier: './generated/client.js' },
+    ]);
+  });
+
+  it('names files that are too large, and languages whose imports it cannot follow', async () => {
+    const files = { 'a.ts': "import './big.js';", 'big.ts': 'x'.repeat(200_001), 'main.go': 'package main' };
+    const input = await collect(files, ['a.ts', 'main.go']);
+
+    expect(input.gaps).toEqual([
+      { reason: 'imports-not-followed', path: 'main.go' },
+      { reason: 'file-too-large', path: 'big.ts' },
+    ]);
+    expect(input.bundles[0]!.related).toEqual([]);
+  });
+
+  it('stops at 100 files and names the others', async () => {
+    const paths = Array.from({ length: 101 }, (_, i) => `${i}.ts`);
+    const input = await collect(Object.fromEntries(paths.map((path) => [path, ''])), paths);
+
+    expect(input.sources.size).toBe(100);
+    expect(input.gaps).toEqual([{ reason: 'context-limit', path: '100.ts' }]);
+  });
+
+  it('reports that GitHub did not list every file', async () => {
+    expect((await collect({ 'a.ts': '' }, ['a.ts'], { isComplete: false })).gaps).toEqual([
+      { reason: 'incomplete-file-list' },
+    ]);
+  });
+});
+
+describe('cancellation', () => {
+  it('stops reading files when the review is cancelled', async () => {
+    const read = vi.fn(async () => '');
+    await expect(collect({ 'a.ts': '' }, ['a.ts'], { read }, AbortSignal.abort())).rejects.toThrow();
+
+    expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe('findImports', () => {
+  it.each([
+    ["import { a } from './check.js';", 'src/check.ts'],
+    ["import type {\n  A,\n} from '../lib/types';", 'lib/types.ts'],
+    ["export * from './parts';", 'src/parts/index.ts'],
+    ["const a = await import('./lazy.js');", 'src/lazy.tsx'],
+    ["const a = require('./old');", 'src/old.js'],
+    ["import a from '@/lib/a';", 'src/lib/a.ts'],
+  ])('follows %j', (source, expected) => {
+    expect(resolve('src/pay.ts', source, [expected])).toEqual([expected]);
+  });
+
+  it.each([
+    "import { z } from 'zod';",
+    "import fs from 'node:fs';",
+    "// import './old.js';",
+    "/* import './old.js'; */",
+    "const text = \"import './old.js'\";",
+  ])('ignores %j', (source) => {
+    expect(findImports('src/pay.ts', source)).toEqual([]);
+  });
+
+  it.each([
+    ['from . import check', ['shop/check.py']],
+    ['from .check import (\n    a,  # first\n    b as c,\n)', ['shop/check.py', 'shop/check.py']],
+    ['from ..core.tax import rate', ['core/tax.py']],
+    ['import shop.check as check, os', ['shop/check.py', undefined]],
+    ['from shop.models import Item', ['shop/models/__init__.py']],
+    ['"""\nfrom .check import a\n"""', []],
+  ])('follows Python %j', (source, expected) => {
+    const paths = ['shop/check.py', 'core/tax.py', 'shop/models/__init__.py'];
+
+    expect(resolve('shop/pay.py', source, paths)).toEqual(expected);
+  });
+
+  it('does not look outside the repository', async () => {
+    const { gaps, sources } = await collect({ 'a.ts': "import '../../other/secret.js';" }, ['a.ts']);
+
+    expect([...sources.keys()]).toEqual(['a.ts']);
+    expect(gaps).toMatchObject([{ reason: 'missing-dependency' }]);
+  });
+
+  it.each([
+    ['a.ts', '/*'],
+    ['a.ts', '"\\'],
+    ['a.ts', '`\\'],
+    ['a.ts', 'from '],
+    ['a.ts', "import'./a';"],
+    ['a.py', "'''\"\"\""],
+    ['a.py', 'from . import (\n'],
+    ['a.py', 'from ' + '.'.repeat(50)],
+    ['a.py', 'import a' + ' '.repeat(50)],
+  ])('NFR-SEC-007: scans a crafted %s file full of %j quickly', (path, part) => {
+    const start = performance.now();
+    findImports(path, part.repeat(200_000 / part.length));
+
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
