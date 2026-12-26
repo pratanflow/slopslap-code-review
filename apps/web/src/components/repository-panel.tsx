@@ -4,6 +4,7 @@ import { FolderGit2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { DataDisclosure } from '@/components/data-disclosure';
 import ActionSearchBar from '@/components/kokonutui/action-search-bar';
+import { ReviewRequest } from '@/components/review-request';
 import { Button } from '@/components/ui/button';
 import {
   type ConnectedRepository,
@@ -13,8 +14,8 @@ import {
   fetchRepositories,
   type RepositoryList,
   type RepositoryName,
-  RequestError,
 } from '@/lib/repositories';
+import { describeError } from '@/lib/request';
 
 /** Where a message belongs, so that it appears next to the control that caused it. */
 type Place = 'list' | 'form';
@@ -35,6 +36,7 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
   const [selected, setSelected] = useState<RepositoryName>();
   const [status, setStatus] = useState<Status>({ place: 'list', progress: 'Loading your repositories…' });
   const [confirmingId, setConfirmingId] = useState<string>();
+  const [reviewingId, setReviewingId] = useState<string>();
 
   const run = useCallback(
     async (place: Place, progress: string, action?: () => Promise<void>) => {
@@ -44,7 +46,7 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
         setList(await fetchRepositories(apiUrl));
         setStatus({ place });
       } catch (cause) {
-        setStatus({ place, error: describe(cause) });
+        setStatus({ place, error: describeError(cause) });
       }
     },
     [apiUrl],
@@ -52,7 +54,7 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
 
   useEffect(() => {
     void run('list', 'Loading your repositories…');
-    fetchAvailableRepositories(apiUrl).then(setAvailable, (cause) => setAvailableError(describe(cause)));
+    fetchAvailableRepositories(apiUrl).then(setAvailable, (cause) => setAvailableError(describeError(cause)));
   }, [run, apiUrl]);
 
   function handleConnect({ owner, name }: RepositoryName) {
@@ -90,16 +92,27 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
                   </p>
                   <p className="text-sm text-neutral-600">Connected · Your access: {repository.permission}</p>
                 </div>
-                {repository.permission === 'admin' && confirmingId !== repository.id && (
-                  <Button
-                    variant="outline"
-                    disabled={busy}
-                    aria-label={`Disconnect ${repository.owner}/${repository.name}`}
-                    onClick={() => setConfirmingId(repository.id)}
-                  >
-                    Disconnect
-                  </Button>
-                )}
+                <div className="flex flex-wrap gap-2">
+                  {repository.permission !== 'read' && reviewingId !== repository.id && (
+                    <Button
+                      variant="outline"
+                      aria-label={`Request a review in ${repository.owner}/${repository.name}`}
+                      onClick={() => setReviewingId(repository.id)}
+                    >
+                      Request review
+                    </Button>
+                  )}
+                  {repository.permission === 'admin' && confirmingId !== repository.id && (
+                    <Button
+                      variant="outline"
+                      disabled={busy}
+                      aria-label={`Disconnect ${repository.owner}/${repository.name}`}
+                      onClick={() => setConfirmingId(repository.id)}
+                    >
+                      Disconnect
+                    </Button>
+                  )}
+                </div>
                 {confirmingId === repository.id && (
                   <div role="group" aria-label="Confirm disconnection" className="flex w-full flex-col gap-2 text-sm">
                     <p>
@@ -115,6 +128,13 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
                       </Button>
                     </div>
                   </div>
+                )}
+                {reviewingId === repository.id && (
+                  <ReviewRequest
+                    apiUrl={apiUrl}
+                    repositoryId={repository.id}
+                    onClose={() => setReviewingId(undefined)}
+                  />
                 )}
               </li>
             ))}
@@ -182,10 +202,6 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
 
 function fullName({ owner, name }: RepositoryName): string {
   return `${owner}/${name}`;
-}
-
-function describe(cause: unknown): string {
-  return cause instanceof RequestError ? cause.message : 'Something went wrong. Try again later.';
 }
 
 function StatusMessage({ place, status }: { place: Place; status: Status }) {

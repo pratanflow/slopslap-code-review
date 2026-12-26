@@ -22,7 +22,7 @@ export interface GitHubState {
   /** GitHub has suspended the installation. */
   suspended: boolean;
   /** Pull requests by repository and number, such as "1/7". */
-  pullRequests: Record<string, { head: string; state?: 'open' | 'closed'; draft?: boolean }>;
+  pullRequests: Record<string, { head: string; title?: string; state?: 'open' | 'closed'; draft?: boolean }>;
   /** Return this status for every request, as in an outage. */
   outage?: number;
   /** The account that holds the login "alice" when GitHub reports the permission. */
@@ -89,6 +89,14 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
       return state.installed.includes(id)
         ? Response.json({ token: 'test', permissions: state.appPermissions }, { status: 201 })
         : Response.json({}, { status: 422 });
+    }
+    const pulls = /^\/repositories\/(\d+)\/pulls$/.exec(url.pathname);
+    if (pulls) {
+      if (url.searchParams.get('state') !== 'open') throw new Error('Expected open pull requests only');
+      const open = Object.entries(state.pullRequests)
+        .filter(([key, pull]) => key.startsWith(`${pulls[1]}/`) && pull.state !== 'closed')
+        .map(([key, { title = '', draft = false }]) => ({ number: Number(key.split('/')[1]), title, draft }));
+      return Response.json(page(open, url));
     }
     const pull = /^\/repositories\/(\d+)\/pulls\/(\d+)$/.exec(url.pathname);
     if (pull) {

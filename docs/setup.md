@@ -65,7 +65,7 @@ The dashboard reloads when its source changes. The API and worker run compiled c
 
 ## 4. Configuration
 
-The API reads `apps/api/.env`, created in step 3. It stops at startup if a value is missing or invalid.
+The API reads `apps/api/.env` and the worker reads `apps/worker/.env`, both created in step 3. Each stops at startup if a value is missing or invalid.
 
 | Variable | Process | Default | Purpose |
 | --- | --- | --- | --- |
