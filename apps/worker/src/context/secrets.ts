@@ -1,4 +1,6 @@
 import { posix } from 'node:path';
+import { lintSource } from '@secretlint/core';
+import { presetRecommend } from '@secretlint/core/builtin';
 import { isCode, isUnsupportedCode } from './imports.js';
 
 /** Stands in for a credential. The review still sees that one is written here, but not its value. */
@@ -12,6 +14,19 @@ const SENSITIVE_FILES = [
   /^(?:credentials|secrets?)\.(?:json|ya?ml|toml)$/,
 ];
 const EXAMPLE_FILE = /\.(?:example|sample|template)$/;
+
+/** The rules of secretlint know the exact token formats of many services. */
+const SECRETLINT_RULES = [
+  {
+    id: '@secretlint/secretlint-rule-preset-recommend',
+    rule: presetRecommend,
+    // Otherwise a comment in the reviewed code could turn the detection off.
+    rules: [{ id: '@secretlint/secretlint-rule-filter-comments', disabled: true }],
+  },
+];
+
+// The patterns below also find what secretlint leaves out: other formats, shortened tokens, and values
+// that only their name gives away.
 
 // A credential can follow the "+" or "-" of a diff line, but not the middle of a longer word.
 const START = String.raw`(?:(?<![\w-])|(?<=^[+-]))`;
@@ -63,7 +78,28 @@ export function isSensitiveFile(path: string): boolean {
  * Hide credential values in a source file or diff (NFR-SEC-006). Line numbers stay the same.
  * This recognizes common formats and names. It cannot find every credential.
  */
-export function redactSecrets(path: string, text: string): string {
+export async function redactSecrets(path: string, text: string): Promise<string> {
+  return redactKnownTokens(path, redactPatterns(path, text));
+}
+
+async function redactKnownTokens(path: string, text: string): Promise<string> {
+  const { messages } = await lintSource({
+    source: { filePath: path, ext: posix.extname(path), content: text, contentType: 'text' },
+    options: { noPhysicFilePath: true, config: { rules: SECRETLINT_RULES } },
+  });
+  let redacted = text;
+  // Start at the end, so that the earlier positions stay correct.
+  for (const { range } of messages.toSorted((a, b) => b.range[0] - a.range[0])) {
+    const [start, end] = range;
+    const found = redacted.slice(start, end);
+    // Its secret part is hidden already, as in a database URL.
+    if (found.includes(REDACTED)) continue;
+    redacted = redacted.slice(0, start) + found.replace(/[^\n]+/g, REDACTED) + redacted.slice(end);
+  }
+  return redacted;
+}
+
+function redactPatterns(path: string, text: string): string {
   const redacted = text
     .replace(
       PRIVATE_KEY,

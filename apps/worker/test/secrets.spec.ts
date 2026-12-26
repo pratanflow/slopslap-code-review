@@ -15,9 +15,11 @@ describe('NFR-SEC-006: hide credential values', () => {
     fake('sk-' + 'or-v1-'),
     fake('AIza', 35),
     `eyJ${fake('')}.eyJ${fake('')}.${fake('')}`,
-  ])('hides the known format %s wherever it appears', (secret) => {
+    fake('gsk_', 52), // Groq, known to secretlint only
+    fake('figd_'), // Figma, known to secretlint only
+  ])('hides the known format %s wherever it appears', async (secret) => {
     for (const text of [`call("${secret}")`, `// ${secret}`, `+${secret}`, `-${secret}`]) {
-      expect(redactSecrets('a.ts', text)).toBe(text.replace(secret, '[REDACTED]'));
+      expect(await redactSecrets('a.ts', text)).toBe(text.replace(secret, '[REDACTED]'));
     }
   });
 
@@ -31,8 +33,8 @@ describe('NFR-SEC-006: hide credential values', () => {
     ['a.ts', `headers: "Bearer ${fake('')}"`, 'headers: "Bearer [REDACTED]"'],
     ['compose.yml', '+  POSTGRES_PASSWORD: hunter2', '+  POSTGRES_PASSWORD: [REDACTED]'],
     ['deploy.sh', 'export API_TOKEN=hunter22', 'export API_TOKEN=[REDACTED]'],
-  ])('in %s, turns %j into %j', (path, text, expected) => {
-    expect(redactSecrets(path, text)).toBe(expected);
+  ])('in %s, turns %j into %j', async (path, text, expected) => {
+    expect(await redactSecrets(path, text)).toBe(expected);
   });
 
   it.each([
@@ -44,23 +46,35 @@ describe('NFR-SEC-006: hide credential values', () => {
     ['a.ts', "fetch(url, { credentials: 'include' });"],
     ['ci.yml', 'token: ${{ secrets.GITHUB_TOKEN }}'],
     ['deploy.sh', 'PASSWORD=$DB_PASSWORD'],
-  ])('in %s, keeps %j', (path, text) => {
-    expect(redactSecrets(path, text)).toBe(text);
+  ])('in %s, keeps %j', async (path, text) => {
+    expect(await redactSecrets(path, text)).toBe(text);
   });
 
-  it('hides a private key without changing the number of lines', () => {
+  it('ignores a comment that turns secretlint off', async () => {
+    const secret = fake('figd_');
+
+    expect(await redactSecrets('a.ts', `// secretlint-disable\nuse("${secret}");`)).not.toContain(secret);
+  });
+
+  it('hides several tokens in one file', async () => {
+    const text = [fake('figd_'), fake('gsk_', 52), fake('figd_')].map((secret) => `use("${secret}");`).join('\n');
+
+    expect(await redactSecrets('a.ts', text)).toBe(Array(3).fill('use("[REDACTED]");').join('\n'));
+  });
+
+  it('hides a private key without changing the number of lines', async () => {
     const text = `const a = 1;\n${key('RSA PRIVATE KEY', 'line-1\nline-2')}\nconst b = 2;`;
 
-    expect(redactSecrets('a.ts', text)).toBe(
+    expect(await redactSecrets('a.ts', text)).toBe(
       `const a = 1;\n${key('RSA PRIVATE KEY', '[REDACTED]\n[REDACTED]')}\nconst b = 2;`,
     );
   });
 
-  it('hides part of a key when a diff shows only some lines', () => {
+  it('hides part of a key when a diff shows only some lines', async () => {
     const line = 'aB3+'.repeat(16);
 
-    expect(redactSecrets('a.txt', `@@ -2 +2 @@\n-${line}\n+${line}`)).toBe('@@ -2 +2 @@\n-[REDACTED]\n+[REDACTED]');
-    expect(redactSecrets('a.txt', `+-----BEGIN PRIVATE KEY-----\n+short`)).not.toContain('short');
+    expect(await redactSecrets('a.txt', `@@ -2 +2 @@\n-${line}\n+${line}`)).toBe('@@ -2 +2 @@\n-[REDACTED]\n+[REDACTED]');
+    expect(await redactSecrets('a.txt', `+-----BEGIN PRIVATE KEY-----\n+short`)).not.toContain('short');
   });
 
   it.each([
@@ -71,11 +85,13 @@ describe('NFR-SEC-006: hide credential values', () => {
     ['://a:'],
     ['-----BEGIN PRIVATE KEY-----'],
     ['Bearer '],
+    ['figd_'],
+    [`${fake('figd_')} `],
     [' '],
     ['A'],
-  ])('NFR-SEC-007: scans a crafted file full of %j quickly', (part) => {
+  ])('NFR-SEC-007: scans a crafted file full of %j quickly', async (part) => {
     const start = performance.now();
-    redactSecrets('a.yml', part.repeat(200_000 / part.length));
+    await redactSecrets('a.yml', part.repeat(200_000 / part.length));
 
     expect(performance.now() - start).toBeLessThan(1000);
   });

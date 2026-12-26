@@ -36,8 +36,8 @@ export async function collectInput(
   const withSecrets = new Set<string>();
 
   // Everything that enters the review input passes through here.
-  function redact(path: string, text: string): string {
-    const redacted = redactSecrets(path, text);
+  async function redact(path: string, text: string): Promise<string> {
+    const redacted = await redactSecrets(path, text);
     if (redacted !== text) withSecrets.add(path);
     return redacted;
   }
@@ -58,7 +58,7 @@ export async function collectInput(
       signal.throwIfAborted();
       const batch = readable.slice(start, start + CONCURRENT_READS);
       const contents = await Promise.all(batch.map((path) => revision.read(path)));
-      batch.forEach((path, i) => sources.set(path, redact(path, contents[i]!)));
+      for (const [i, path] of batch.entries()) sources.set(path, await redact(path, contents[i]!));
     }
   }
 
@@ -67,7 +67,7 @@ export async function collectInput(
     const { path, previousPath = path } = file;
     // A renamed file still shows what the sensitive one contained.
     if (isSensitiveFile(path) || isSensitiveFile(previousPath)) gaps.push({ reason: 'sensitive-file', path });
-    else files.push({ ...file, patch: redact(path, file.patch) });
+    else files.push({ ...file, patch: await redact(path, file.patch) });
   }
   const changedPaths = files.filter(({ status }) => status !== 'removed').map(({ path }) => path);
   await read(changedPaths);
