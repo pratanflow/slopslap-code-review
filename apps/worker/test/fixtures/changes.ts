@@ -32,6 +32,17 @@ export const pythonGuardInAnotherFile: ChangeFixture = {
   changed: ['shop/pay.py'],
 };
 
+/** Its marker must not appear anywhere in the review input. */
+export const credentialInDiff: ChangeFixture = {
+  id: 'ts-credential-in-diff',
+  files: {
+    'src/client.ts': "import { retry } from './config.js';\n\nexport const apiKey = 'SYNTHETIC-MARKER-1';\n",
+    'src/config.ts': "export const retry = 3;\nexport const password = 'SYNTHETIC-MARKER-2';\n",
+    '.env': 'ANYTHING=SYNTHETIC-MARKER-3\n',
+  },
+  changed: ['src/client.ts', '.env'],
+};
+
 export function compareFixture({ files, changed }: ChangeFixture): ComparedFile[] {
   return changed.map((filename) => {
     const lines = (files[filename] ?? '').split('\n');

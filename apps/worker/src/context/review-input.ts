@@ -1,6 +1,7 @@
 import type { RevisionFiles } from '@slopslap/backend';
 import type { Change, ChangedFile, CoverageGap } from './change.js';
 import { findImports, isCode, isUnsupportedCode } from './imports.js';
+import { isSensitiveFile, redactSecrets } from './secrets.js';
 
 /** Limits the requests to GitHub and the memory that one review uses. */
 const MAX_FILES = 100;
@@ -19,7 +20,7 @@ export interface ReviewInput {
   baseSha: string;
   headSha: string;
   bundles: Bundle[];
-  /** The content of changed and related files at the reviewed revision, by path. */
+  /** The content of changed and related files at the reviewed revision, by path. Without credentials. */
   sources: Map<string, string>;
   gaps: CoverageGap[];
 }
@@ -32,6 +33,15 @@ export async function collectInput(
 ): Promise<ReviewInput> {
   const gaps = [...change.gaps];
   const sources = new Map<string, string>();
+  const withSecrets = new Set<string>();
+
+  // Everything that enters the review input passes through here.
+  async function redact(path: string, text: string): Promise<string> {
+    const redacted = await redactSecrets(path, text);
+    if (redacted !== text) withSecrets.add(path);
+    return redacted;
+  }
+
   if (!revision.isComplete) gaps.push({ reason: 'incomplete-file-list' });
 
   async function read(paths: string[]): Promise<void> {
@@ -39,7 +49,8 @@ export async function collectInput(
     for (const path of paths) {
       const size = revision.sizes.get(path);
       if (size === undefined) continue;
-      if (size > MAX_FILE_BYTES) gaps.push({ reason: 'file-too-large', path });
+      if (isSensitiveFile(path)) gaps.push({ reason: 'sensitive-file', path });
+      else if (size > MAX_FILE_BYTES) gaps.push({ reason: 'file-too-large', path });
       else if (sources.size + readable.length >= MAX_FILES) gaps.push({ reason: 'context-limit', path });
       else readable.push(path);
     }
@@ -47,11 +58,18 @@ export async function collectInput(
       signal.throwIfAborted();
       const batch = readable.slice(start, start + CONCURRENT_READS);
       const contents = await Promise.all(batch.map((path) => revision.read(path)));
-      batch.forEach((path, i) => sources.set(path, contents[i]!));
+      for (const [i, path] of batch.entries()) sources.set(path, await redact(path, contents[i]!));
     }
   }
 
-  const changedPaths = change.files.filter(({ status }) => status !== 'removed').map(({ path }) => path);
+  const files: ChangedFile[] = [];
+  for (const file of change.files) {
+    const { path, previousPath = path } = file;
+    // A renamed file still shows what the sensitive one contained.
+    if (isSensitiveFile(path) || isSensitiveFile(previousPath)) gaps.push({ reason: 'sensitive-file', path });
+    else files.push({ ...file, patch: await redact(path, file.patch) });
+  }
+  const changedPaths = files.filter(({ status }) => status !== 'removed').map(({ path }) => path);
   await read(changedPaths);
 
   const imported = new Map<string, Set<string>>();
@@ -73,10 +91,11 @@ export async function collectInput(
   const isRelated = (path: string) => !changed.has(path) && isCode(path);
   await read([...new Set([...imported.values()].flatMap((targets) => [...targets]))].filter(isRelated));
 
-  const bundles = groupByImport(change.files, imported).map((files) => {
-    const targets = new Set(files.flatMap(({ path }) => [...(imported.get(path) ?? [])]));
-    return { files, related: [...targets].filter((path) => isRelated(path) && sources.has(path)) };
+  const bundles = groupByImport(files, imported).map((group) => {
+    const targets = new Set(group.flatMap(({ path }) => [...(imported.get(path) ?? [])]));
+    return { files: group, related: [...targets].filter((path) => isRelated(path) && sources.has(path)) };
   });
+  for (const path of withSecrets) gaps.push({ reason: 'secret-hidden', path });
   return { baseSha: change.baseSha, headSha: change.headSha, bundles, sources, gaps };
 }
 
