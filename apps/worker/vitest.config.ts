@@ -8,7 +8,12 @@ export default defineConfig({
   test: {
     // DATABASE_URL and GITHUB_APP_PRIVATE_KEY_PATH are set in test/setup-database.ts.
     // Redis database 2: the API tests use 1 and may run at the same time.
-    env: { REDIS_URL: 'redis://localhost:6379/2', GITHUB_APP_ID: '1' },
+    env: {
+      REDIS_URL: 'redis://localhost:6379/2',
+      GITHUB_APP_ID: '1',
+      OPENROUTER_API_KEY: 'test-key',
+      REVIEW_MODEL: 'lab/model',
+    },
     // The test files share one database.
     fileParallelism: false,
     globalSetup: ['test/setup-database.ts'],

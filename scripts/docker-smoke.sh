@@ -39,6 +39,7 @@ docker run -d --name smoke-web -p 13001:3000 "slopslap-web:$tag" >/dev/null
 docker run -d --name smoke-worker \
   -e DATABASE_URL=postgresql://unused:unused@localhost:1/unused -e REDIS_URL=redis://localhost:1 \
   -e GITHUB_APP_ID=1 -e GITHUB_APP_PRIVATE_KEY_PATH=/run/secrets/github-app.pem \
+  -e OPENROUTER_API_KEY=unused -e REVIEW_MODEL=unused/unused \
   -v "$key:/run/secrets/github-app.pem:ro" \
   "slopslap-worker:$tag" >/dev/null
 sleep 5

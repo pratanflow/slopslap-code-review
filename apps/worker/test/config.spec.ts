@@ -7,15 +7,19 @@ const env = {
   GITHUB_APP_ID: '1',
   // Generated in setup-database.ts.
   GITHUB_APP_PRIVATE_KEY_PATH: process.env.GITHUB_APP_PRIVATE_KEY_PATH,
+  OPENROUTER_API_KEY: 'key',
+  REVIEW_MODEL: 'lab/model',
 };
 
 describe('loadConfig', () => {
-  it('reads the connections and the GitHub App key', () => {
+  it('reads every setting', () => {
     expect(loadConfig(env)).toEqual({
       databaseUrl: env.DATABASE_URL,
       redisUrl: env.REDIS_URL,
       githubAppId: '1',
       githubAppPrivateKey: expect.objectContaining({ type: 'private' }),
+      openRouterApiKey: 'key',
+      reviewModel: 'lab/model',
     });
   });
 

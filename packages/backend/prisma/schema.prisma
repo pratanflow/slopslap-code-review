@@ -61,6 +61,11 @@ model Review {
   leaseExpiresAt DateTime?
   startedAt      DateTime?
   finishedAt     DateTime?
+  // The changed files that can be reviewed, and how many of them were. Null until the review ends with a result.
+  filesTotal     Int?
+  filesReviewed  Int?
+  // What the review did not see or finish (NFR-REL-001).
+  gaps           Json?
 
   outboxEntry OutboxEntry?
   bundles     ReviewedBundle[]
@@ -75,6 +80,8 @@ enum ReviewStatus {
   // One worker has claimed it. No other worker may start it.
   running
   completed
+  // Some of the change was not reviewed. This does not count as completed (NFR-REL-001).
+  partial
   failed
   // The revision is outdated, or the pull request or repository no longer needs a review.
   cancelled
@@ -94,6 +101,8 @@ model ReviewedBundle {
   // How many claims were dropped because they cite code that the model did not see.
   unsupported   Int
   promptVersion String
+  // Set instead of findings if asking again would fail the same way.
+  failure       InferenceFailure?
   createdAt     DateTime @default(now())
 
   findings Finding[]
@@ -117,6 +126,8 @@ model Finding {
   assessments   Int             @default(0)
   // The first answer if it was uncertain, so that a retry continues with the second assessment.
   firstVerdict  Json?
+  // Set instead of an outcome if asking again would fail the same way.
+  failure       InferenceFailure?
   // The code that decided the outcome.
   evidence      Json?
   // What a person must find out. Only if unresolved.
@@ -124,6 +135,16 @@ model Finding {
   promptVersion String?
 
   @@unique([bundleId, position])
+}
+
+// Why a model gave no usable answer. Failures that may pass are not saved, because a retry asks again.
+enum InferenceFailure {
+  // No provider meets the privacy rules, so nothing was sent.
+  unroutable
+  // The answer was not in the requested form.
+  unusable
+  // OpenRouter refused the request, for example because of an invalid key.
+  rejected
 }
 
 enum FindingKind {

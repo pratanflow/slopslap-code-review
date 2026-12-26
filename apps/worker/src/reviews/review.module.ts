@@ -4,7 +4,7 @@ import { type BackendConfig, CONFIG, DatabaseModule, GitHubApp, REVIEW_QUEUE } f
 import { ReviewInputReader } from '../context/review-input-reader.js';
 import { ReviewExecution } from './review-execution.js';
 import { ReviewProcessor } from './review-processor.js';
-import { ReviewRunner, ScriptedReview } from './review-runner.js';
+import { ReviewRunner } from './review-runner.js';
 
 @Module({
   imports: [
@@ -20,7 +20,7 @@ import { ReviewRunner, ScriptedReview } from './review-runner.js';
     ReviewProcessor,
     ReviewExecution,
     ReviewInputReader,
-    { provide: ReviewRunner, useClass: ScriptedReview },
+    ReviewRunner,
   ],
 })
 export class ReviewModule {}

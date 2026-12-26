@@ -2,6 +2,8 @@ import { cancelReviews, type PrismaClient, PrismaService, type Review } from '@s
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ReviewInput } from '../src/context/review-input.js';
 import {
+  InferenceError,
+  NoPrivateRouteError,
   type Question,
   TransientInferenceError,
   UnusableAnswerError,
@@ -107,6 +109,8 @@ const client = {
 
 const start = (input: ReviewInput, attempts = 1, signal = new AbortController().signal) =>
   reviewChange(input, 'lab/model', client, new ReviewCheckpoints(prisma, { id: review.id, attempts }), signal);
+const measure = (input: ReviewInput, attempts = 1) =>
+  new ReviewCheckpoints(prisma, { id: review.id, attempts }).measure(input);
 /** Let another attempt take over, as after a retry. */
 const takeOver = (attempts: number) => prisma.review.updateMany({ data: { status: 'running', attempts } });
 const findings = () => prisma.finding.findMany({ orderBy: [{ bundle: { createdAt: 'asc' } }, { position: 'asc' }] });
@@ -156,10 +160,8 @@ describe('NFR-REL-006: resume failed work without repeating the rest', () => {
       'check D2': timeout,
     };
     const input = inputOf(['a.ts', 'b.ts', 'c.ts']);
-    expect(await start(input)).toEqual([
-      { bundle: input.bundles[0], error: timeout },
-      { bundle: input.bundles[1], error: timeout },
-    ]);
+    expect(await start(input)).toEqual([timeout, timeout]);
+    expect(await measure(input)).toMatchObject({ status: 'partial', filesTotal: 3, filesReviewed: 1 });
 
     asked = [];
     answers = { 'find b.ts': { defects: [], advisories: [] }, 'check D2': verdict('a.ts', 'invalid') };
@@ -169,6 +171,37 @@ describe('NFR-REL-006: resume failed work without repeating the rest', () => {
     expect(asked.sort()).toEqual(['check D2', 'find b.ts']);
     expect((await findings()).map(({ outcome }) => outcome)).toEqual(['valid', 'invalid']);
     expect(await prisma.reviewedBundle.count()).toBe(3);
+    expect(await measure(input, 2)).toEqual({ status: 'completed', filesTotal: 3, filesReviewed: 3, gaps: [] });
+  });
+
+  it.each([
+    [new NoPrivateRouteError('No route'), 'unroutable'],
+    [new UnusableAnswerError(usageOf('gen-1')), 'unusable'],
+    [new InferenceError('HTTP 401'), 'rejected'],
+  ])('never asks again after %s', async (error, cause) => {
+    answers = {
+      'find a.ts': error,
+      'find b.ts': { defects: [defect('b.ts', 'D1'), defect('b.ts', 'D2')], advisories: [] },
+      'check D1': error,
+      'check D2': verdict('b.ts', 'valid'),
+    };
+    const input = inputOf(['a.ts', 'b.ts']);
+    expect(await start(input)).toEqual([]);
+    await takeOver(2);
+    expect(await start(input, 2)).toEqual([]);
+
+    expect(asked).toHaveLength(4);
+    // The verified finding stays, although the check of the other one is missing.
+    expect(await findings()).toMatchObject([
+      { outcome: null, failure: cause },
+      { outcome: 'valid', failure: null },
+    ]);
+    expect(await measure(input, 2)).toEqual({
+      status: 'partial',
+      filesTotal: 2,
+      filesReviewed: 0,
+      gaps: ['a.ts', 'b.ts'].map((path) => ({ reason: 'review-failed', path, cause })),
+    });
   });
 
   it('FR-VERIFY-002: does not grant a third assessment after an interruption', async () => {
@@ -199,6 +232,58 @@ describe('NFR-REL-006: resume failed work without repeating the rest', () => {
     expect(asked).toHaveLength(2);
     expect(await prisma.reviewedBundle.count()).toBe(1);
     expect(await prisma.inferenceUsage.count()).toBe(2);
+  });
+});
+
+describe('NFR-REL-001 and NFR-REL-002: report and recover partial coverage', () => {
+  const paths = Array.from({ length: 20 }, (_, i) => `f${i + 1}.ts`);
+  const nothing = { defects: [], advisories: [] };
+
+  it('recovers two of three failures of a 17-of-20 review without repeating the others', async () => {
+    const input = inputOf(paths);
+    const timeout = new TransientInferenceError('Timeout');
+    answers = Object.fromEntries(paths.map((path) => [`find ${path}`, nothing]));
+    for (const path of ['f3.ts', 'f9.ts', 'f20.ts']) answers[`find ${path}`] = timeout;
+    await start(input);
+    const failed = await measure(input);
+    expect(failed).toMatchObject({ status: 'partial', filesTotal: 20, filesReviewed: 17 });
+    expect(failed.gaps).toEqual(
+      ['f3.ts', 'f9.ts', 'f20.ts'].map((path) => ({ reason: 'review-failed', path, cause: 'temporary' })),
+    );
+
+    asked = [];
+    answers['find f3.ts'] = answers['find f20.ts'] = nothing;
+    await takeOver(2);
+    await start(input, 2);
+
+    expect(asked.sort()).toEqual(['find f20.ts', 'find f3.ts', 'find f9.ts']);
+    expect(await measure(input, 2)).toEqual({
+      status: 'partial',
+      filesTotal: 20,
+      filesReviewed: 19,
+      gaps: [{ reason: 'review-failed', path: 'f9.ts', cause: 'temporary' }],
+    });
+  });
+
+  it('fails the review if nothing succeeded', async () => {
+    answers = { 'find a.ts': new NoPrivateRouteError('No route') };
+    await start(inputOf(['a.ts']));
+
+    expect(await measure(inputOf(['a.ts']))).toMatchObject({ status: 'failed', filesTotal: 1, filesReviewed: 0 });
+  });
+
+  it.each([
+    ['partial', 2, { reason: 'diff-too-large', path: 'big.ts' }],
+    ['partial', 1, { reason: 'file-limit' }],
+    ['completed', 1, { reason: 'no-text-diff', path: 'logo.png' }],
+    ['completed', 1, { reason: 'sensitive-file', path: '.env' }],
+    ['completed', 1, { reason: 'missing-dependency', path: 'a.ts', specifier: './b.js' }],
+  ] as const)('is %s, with %i files in total, after the gap %j', async (status, filesTotal, gap) => {
+    answers = { 'find a.ts': nothing };
+    const input = { ...inputOf(['a.ts']), gaps: [gap] };
+    await start(input);
+
+    expect(await measure(input)).toEqual({ status, filesTotal, filesReviewed: 1, gaps: [gap] });
   });
 });
 
@@ -253,7 +338,8 @@ describe('FR-EVAL-001: record what each answer used', () => {
     const unusable = new UnusableAnswerError(usageOf('gen-1'));
     answers = { 'find a.ts': unusable };
     const input = inputOf(['a.ts']);
-    expect(await start(input)).toEqual([{ bundle: input.bundles[0], error: unusable }]);
+    await start(input);
+    await prisma.reviewedBundle.deleteMany();
     await start(input);
 
     expect(await prisma.inferenceUsage.findMany()).toMatchObject([{ generationId: 'gen-1' }]);

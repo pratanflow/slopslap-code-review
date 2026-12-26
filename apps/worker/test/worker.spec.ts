@@ -13,6 +13,7 @@ import {
 } from '@slopslap/backend';
 import { Queue } from 'bullmq';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Coverage } from '../src/reviews/coverage.js';
 import { ReviewExecution } from '../src/reviews/review-execution.js';
 import { ReviewProcessor } from '../src/reviews/review-processor.js';
 import { ReviewRunner, TransientReviewError } from '../src/reviews/review-runner.js';
@@ -30,6 +31,8 @@ const comparison: Comparison = {
   headSha: 'a',
   files: [{ filename: 'src/pay.ts', status: 'modified', changes: 1, patch: '+return total / count;' }],
 };
+
+const complete: Coverage = { status: 'completed', filesTotal: 1, filesReviewed: 1, gaps: [] };
 
 let workers: INestApplicationContext[];
 let prisma: PrismaService;
@@ -54,6 +57,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  run.mockResolvedValue(complete);
   readPullRequest.mockResolvedValue({ headSha: 'a', baseSha: 'main-tip', isEligible: true });
   compare.mockResolvedValue(comparison);
   listFiles.mockResolvedValue(openFixture({ files: { 'src/pay.ts': 'return total / count;' } }));
@@ -97,6 +101,7 @@ describe('ADR 0008: run each accepted review once', () => {
   it('takes a job from the queue and records the outcome', async () => {
     run.mockImplementation(async () => {
       expect(await review()).toMatchObject({ status: 'running', finishedAt: null });
+      return complete;
     });
     await enqueue();
 
@@ -223,6 +228,37 @@ describe('NFR-REL-006: retry transient failures at most twice', () => {
   });
 });
 
+it('waits as long as the provider asks', async () => {
+  run.mockRejectedValue(new TransientReviewError(600_000));
+  await expect(execute(0)).rejects.toThrow();
+
+  expect(await retryDelay()).toBeCloseTo(600, -1);
+});
+
+describe('NFR-REL-001: record how much was reviewed', () => {
+  it.each(['partial', 'failed'] as const)('saves the coverage of a %s review', async (status) => {
+    run.mockResolvedValue({ status, filesTotal: 20, filesReviewed: 17, gaps: [{ reason: 'file-limit' }] });
+    await execute(0);
+
+    expect(await review()).toMatchObject({
+      status,
+      filesTotal: 20,
+      filesReviewed: 17,
+      gaps: [{ reason: 'file-limit' }],
+      finishedAt: expect.any(Date),
+      leaseExpiresAt: null,
+    });
+  });
+
+  it('stores a gap that names an import PostgreSQL would reject', async () => {
+    const gap = { reason: 'missing-dependency' as const, path: 'a.ts', specifier: './a\0' };
+    run.mockResolvedValue({ ...complete, gaps: [gap] });
+    await execute(0);
+
+    expect(await review()).toMatchObject({ status: 'completed', gaps: [{ specifier: './a' }] });
+  });
+});
+
 describe('NFR-REL-007: hold a review only while the worker reports', () => {
   /** Start a review that runs until finish() is called or it is aborted. */
   async function startLongReview() {
@@ -231,7 +267,7 @@ describe('NFR-REL-007: hold a review only while the worker reports', () => {
     run.mockImplementationOnce(
       (_review, _input, signal) =>
         new Promise((resolve, reject) => {
-          finish = resolve;
+          finish = () => resolve(complete);
           signal.addEventListener('abort', () => reject(new Error('Aborted')));
         }),
     );
@@ -278,7 +314,7 @@ describe('ADR 0015: keep repository code only while a review needs it', () => {
   const collectGarbage: () => void = runInNewContext('gc');
 
   /** Watch the input of the next review without keeping it alive. */
-  function watchInput(outcome: (signal: AbortSignal) => Promise<void>) {
+  function watchInput(outcome: (signal: AbortSignal) => Promise<Coverage>) {
     const watched: WeakRef<object>[] = [];
     run.mockImplementationOnce((_review, input, signal) => {
       watched.push(new WeakRef(input), new WeakRef(input.sources));
@@ -298,7 +334,7 @@ describe('ADR 0015: keep repository code only while a review needs it', () => {
 
   it('releases the code when the review completes, but not before', async () => {
     let finish = () => {};
-    const inspect = watchInput(() => new Promise((resolve) => (finish = resolve)));
+    const inspect = watchInput(() => new Promise((resolve) => (finish = () => resolve(complete))));
     const done = execute(0);
     await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
     expect(inspect()).toEqual(['in memory', 'in memory']);
@@ -343,7 +379,7 @@ describe('worker shutdown', () => {
     // Leave this worker as the only one that can take the job.
     await Promise.all(workers.map((other) => other.close()));
     let finish = () => {};
-    run.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    run.mockImplementation(() => new Promise((resolve) => (finish = () => resolve(complete))));
     await enqueue();
     await vi.waitFor(() => expect(run).toHaveBeenCalledOnce(), 5000);
 
