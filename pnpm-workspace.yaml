@@ -3,6 +3,8 @@ packages:
   - packages/*
 
 allowBuilds:
+  # Only checks model names that Slopslap does not use.
+  '@openrouter/sdk': false
   '@prisma/engines': false
   '@swc/core': false
   # Optional native speedup for BullMQ, which falls back to JavaScript.
