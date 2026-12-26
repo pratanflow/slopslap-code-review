@@ -84,7 +84,8 @@ export class ReviewSchedule {
     if (count === 0) throw new ScheduleConflictError();
   }
 
-  private async findOrCreate(repositoryId: string, number: number): Promise<PullRequest> {
+  /** Return the row of a pull request. Requests that create it at the same time all get the same one. */
+  async findOrCreate(repositoryId: string, number: number): Promise<PullRequest> {
     await this.prisma.pullRequest.createMany({ data: { repositoryId, number }, skipDuplicates: true });
     return this.prisma.pullRequest.findUniqueOrThrow({
       where: { repositoryId_number: { repositoryId, number } },

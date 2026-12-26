@@ -2,10 +2,13 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { DatabaseModule, REVIEW_QUEUE } from '@slopslap/backend';
 import { AccessModule } from '../access/access.module.js';
+import { AuthModule } from '../auth/auth.module.js';
 import type { Config } from '../config/config.js';
 import { CONFIG } from '../config/config.module.js';
 import { DueReviews } from './due-reviews.js';
+import { ManualReviews } from './manual-reviews.js';
 import { ReviewLoop } from './review-loop.js';
+import { ReviewController } from './review.controller.js';
 import { ReviewOutbox } from './review-outbox.js';
 import { ReviewRecovery } from './review-recovery.js';
 import { ReviewSchedule } from './review-schedule.js';
@@ -13,6 +16,7 @@ import { ReviewSchedule } from './review-schedule.js';
 @Module({
   imports: [
     AccessModule,
+    AuthModule,
     DatabaseModule,
     BullModule.registerQueueAsync({
       name: REVIEW_QUEUE,
@@ -25,7 +29,8 @@ import { ReviewSchedule } from './review-schedule.js';
       }),
     }),
   ],
-  providers: [ReviewSchedule, DueReviews, ReviewRecovery, ReviewOutbox, ReviewLoop],
+  controllers: [ReviewController],
+  providers: [ReviewSchedule, DueReviews, ManualReviews, ReviewRecovery, ReviewOutbox, ReviewLoop],
   exports: [ReviewSchedule],
 })
 export class ReviewModule {}

@@ -1,3 +1,5 @@
+import { RequestError, send } from './request';
+
 export interface RepositoryName {
   owner: string;
   name: string;
@@ -13,12 +15,6 @@ export interface RepositoryList {
   /** GitHub could not confirm access to some repositories, so the API left them out. */
   incomplete: boolean;
 }
-
-/** An error whose message can be shown to the user. */
-export class RequestError extends Error {}
-
-const SESSION_ENDED = 'Your session has ended. Reload the page and sign in again.';
-const UNAVAILABLE = 'GitHub could not confirm your access. Try again later.';
 
 export async function fetchRepositories(apiUrl: string): Promise<RepositoryList> {
   const response = await send(`${apiUrl}/repositories`, {});
@@ -55,17 +51,4 @@ export async function disconnectRepository(apiUrl: string, id: string): Promise<
   // 404: it is already disconnected, or this user may no longer manage it.
   if (response.status === 404) throw new RequestError('You can no longer manage this repository.');
   if (!response.ok) throw new RequestError('The repository could not be disconnected. Try again later.');
-}
-
-// The session cookie belongs to the API's origin, so every call must include credentials.
-async function send(url: string, init: RequestInit): Promise<Response> {
-  let response: Response;
-  try {
-    response = await fetch(url, { ...init, credentials: 'include' });
-  } catch {
-    throw new RequestError('Slopslap could not be reached. Check your connection and try again.');
-  }
-  if (response.status === 401) throw new RequestError(SESSION_ENDED);
-  if (response.status === 503) throw new RequestError(UNAVAILABLE);
-  return response;
 }

@@ -145,6 +145,18 @@ export class GitHubApp {
     return { headSha: found.head.sha, isEligible: found.state === 'open' && !found.draft };
   }
 
+  /** List the open pull requests that are not drafts, newest first. */
+  async listReviewablePullRequests({
+    installationId,
+    githubId,
+  }: Pick<Repository, 'installationId' | 'githubId'>): Promise<{ number: number; title: string }[]> {
+    const client = await this.openRepository(installationId, { repository_ids: [Number(githubId)] });
+    const open = await client?.list<{ number: number; title: string; draft: boolean }>(
+      `/repositories/${githubId}/pulls?state=open`,
+    );
+    return (open ?? []).filter(({ draft }) => !draft).map(({ number, title }) => ({ number, title }));
+  }
+
   private createJwt(): string {
     return signAppJwt(this.config.githubAppId, this.config.githubAppPrivateKey);
   }
