@@ -105,7 +105,7 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
     if (pull) {
       const found = state.pullRequests[`${pull[1]}/${pull[2]}`];
       if (!found) return notFound;
-      return Response.json({ state: found.state ?? 'open', draft: found.draft ?? false, head: { sha: found.head } });
+      return Response.json({ state: found.state ?? 'open', draft: found.draft ?? false, head: { sha: found.head }, base: { sha: 'base' } });
     }
     const byName = /^\/repos\/acme\/(repo-\d+)(\/installation)?$/.exec(url.pathname);
     if (byName?.[2]) {

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   type Attempt,
   cancelReviews,
+  type CurrentPullRequest,
   dispatchAgain,
   fail,
   GitHubApp,
@@ -14,6 +15,7 @@ import {
   retryOrFail,
   type Review,
 } from '@slopslap/backend';
+import { type Change, describeChange } from '../context/change.js';
 import { ReviewRunner, TransientReviewError } from './review-runner.js';
 
 /** Also how soon a running review notices that it was cancelled. */
@@ -41,25 +43,32 @@ export class ReviewExecution {
     if (!target) return;
 
     // Check before claiming, so a GitHub outage does not use up an attempt.
-    const state = await this.checkTarget(target);
-    if (state === 'unknown') return dispatchAgain(this.prisma, reviewId, UNCONFIRMED_DELAY_MS);
-    if (state === 'obsolete') return this.drop(target);
+    const current = await this.checkTarget(target);
+    if (current === 'unknown') return dispatchAgain(this.prisma, reviewId, UNCONFIRMED_DELAY_MS);
+    if (current === 'obsolete') return this.drop(target);
 
     const review = await this.claim(reviewId);
-    if (review) await this.run(review);
+    if (review) await this.run(review, () => this.readChange(target, current.baseSha));
   }
 
   /** Check that the pull request still needs this review (FR-PR-003). */
-  private async checkTarget({ headSha, pullRequest }: ReviewTarget): Promise<'current' | 'obsolete' | 'unknown'> {
+  private async checkTarget({ headSha, pullRequest }: ReviewTarget): Promise<CurrentPullRequest | 'obsolete' | 'unknown'> {
     const { repository, number } = pullRequest;
     if (repository.disconnectedAt) return 'obsolete';
     try {
       const current = await this.github.readPullRequest(repository, number);
-      return current.isEligible && current.headSha === headSha ? 'current' : 'obsolete';
+      return current.isEligible && current.headSha === headSha ? current : 'obsolete';
     } catch (error) {
       if (error instanceof GitHubUnavailableError) return 'unknown';
       throw error;
     }
+  }
+
+  /** Read the change of the reviewed revision, even if a newer one was pushed in the meantime. */
+  private async readChange({ headSha, pullRequest }: ReviewTarget, baseSha: string): Promise<Change> {
+    const comparison = await this.github.compare(pullRequest.repository, baseSha, headSha);
+    if (!comparison) throw new Error('The revision no longer exists.');
+    return describeChange(comparison);
   }
 
   /** Cancel a waiting review, and have the API decide what the pull request needs now. */
@@ -83,15 +92,19 @@ export class ReviewExecution {
     return review;
   }
 
-  private async run(review: Review): Promise<void> {
+  private async run(review: Review, readChange: () => Promise<Change>): Promise<void> {
     const abort = new AbortController();
     const heartbeat = setInterval(() => void this.renew(review, abort), HEARTBEAT_MS);
     try {
-      await this.runner.run(review, abort.signal);
+      const change = await readChange();
+      // The review may have been cancelled while GitHub answered.
+      abort.signal.throwIfAborted();
+      await this.runner.run(review, change, abort.signal);
     } catch (error) {
       // The review no longer belongs to this worker, so there is nothing to record.
       if (abort.signal.aborted) return;
-      if (error instanceof TransientReviewError) await retryOrFail(this.prisma, review, retryDelay(review));
+      const isTransient = error instanceof TransientReviewError || error instanceof GitHubUnavailableError;
+      if (isTransient) await retryOrFail(this.prisma, review, retryDelay(review));
       else await fail(this.prisma, review);
       throw error;
     } finally {

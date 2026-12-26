@@ -33,8 +33,28 @@ export interface InstalledRepository {
 /** The pull request as GitHub reports it now, not as an event described it. */
 export interface CurrentPullRequest {
   headSha: string;
+  /** The latest commit of the branch that the pull request would merge into. */
+  baseSha: string;
   /** Open and not a draft. */
   isEligible: boolean;
+}
+
+/** A file as GitHub describes it in a comparison. */
+export interface ComparedFile {
+  filename: string;
+  previous_filename?: string;
+  status: string;
+  /** The number of added and removed lines. */
+  changes: number;
+  /** Missing if the diff is too large or not text. */
+  patch?: string;
+}
+
+export interface Comparison {
+  /** The last commit that both revisions have in common. */
+  baseSha: string;
+  headSha: string;
+  files: ComparedFile[];
 }
 
 /** What GitHub needs to find a repository, even after a rename. */
@@ -154,11 +174,27 @@ export class GitHubApp {
   /** Read a pull request. One that the App can no longer see is not eligible. */
   async readPullRequest(repository: RepositoryIdentity, number: number): Promise<CurrentPullRequest> {
     const client = await this.reuseRepository(repository);
-    const found = await client?.get<{ state: string; draft: boolean; head: { sha: string } }>(
+    const found = await client?.get<{ state: string; draft: boolean; head: { sha: string }; base: { sha: string } }>(
       `/repositories/${repository.githubId}/pulls/${number}`,
     );
-    if (!found) return { headSha: '', isEligible: false };
-    return { headSha: found.head.sha, isEligible: found.state === 'open' && !found.draft };
+    if (!found) return { headSha: '', baseSha: '', isEligible: false };
+    return {
+      headSha: found.head.sha,
+      baseSha: found.base.sha,
+      isEligible: found.state === 'open' && !found.draft,
+    };
+  }
+
+  /**
+   * Read what a revision changed since it left the base branch. Return null if a revision is gone.
+   * GitHub's list of a pull request's files always describes the newest commit, so it is not used here.
+   */
+  async compare(repository: RepositoryIdentity, base: string, headSha: string): Promise<Comparison | null> {
+    const client = await this.reuseRepository(repository);
+    const found = await client?.get<{ merge_base_commit: { sha: string }; files: ComparedFile[] }>(
+      `/repositories/${repository.githubId}/compare/${base}...${headSha}`,
+    );
+    return found ? { baseSha: found.merge_base_commit.sha, headSha, files: found.files } : null;
   }
 
   /** List the open pull requests that are not drafts, newest first. */

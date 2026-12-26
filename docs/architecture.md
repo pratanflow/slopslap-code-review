@@ -477,6 +477,7 @@ The decision records explain the alternatives considered and when to revisit eac
 | Removal | Apply the 720-hour disconnect window to confirmed removal. | [0009](adr/0009-repository-removal-recovery.md) |
 | Early beta | Orchestrate application workloads on Kubernetes. | [0010](adr/0010-kubernetes-for-early-beta.md) |
 | Sign-in and sessions | Use Better Auth with GitHub sign-in and PostgreSQL sessions. | [0014](adr/0014-use-better-auth-for-sign-in.md) |
+| Live review retrieval | Read the diff and selected files by commit through the GitHub API. Keep them in memory. | [0015](adr/0015-selective-retrieval-for-live-reviews.md) |
 
 ## 18. Trade-offs and Limitations
 
