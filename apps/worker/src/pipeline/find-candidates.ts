@@ -7,9 +7,9 @@ import {
   CANDIDATE_PROMPT_VERSION,
   candidateAnswer,
   type DefectCandidate,
-  type LineRange,
 } from './candidate-prompt.js';
 import { type BundleDescription, describeBundle } from './describe-bundle.js';
+import { wasShown } from './line-range.js';
 
 /** Includes the tokens that a model uses to think. */
 const MAX_ANSWER_TOKENS = 16_000;
@@ -65,17 +65,11 @@ function isSupported(
   return (
     description.changed.has(location.path) &&
     evidence.length > 0 &&
-    [location, ...evidence].every((range) => wasShown(range, description))
+    [location, ...evidence].every((range) => wasShown(range, description.shown))
   );
 }
 
 /** A conflict with a requirement must say where the requirement is (FR-REVIEW-001). */
 function citesRequirement({ category, requirement }: DefectCandidate, description: BundleDescription): boolean {
-  return requirement ? wasShown(requirement, description) : category !== 'requirement-mismatch';
-}
-
-function wasShown({ path, startLine, endLine }: LineRange, { shown }: BundleDescription): boolean {
-  const lines = shown.get(path);
-  // Checking both ends is enough to reject invented lines, and also works for ranges across two parts of a diff.
-  return lines !== undefined && startLine <= endLine && lines.has(startLine) && lines.has(endLine);
+  return requirement ? wasShown(requirement, description.shown) : category !== 'requirement-mismatch';
 }
