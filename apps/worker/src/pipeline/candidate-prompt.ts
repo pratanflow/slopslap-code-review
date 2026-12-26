@@ -38,42 +38,39 @@ const finding = z.object({
   openQuestion: z.string().nullable(),
 });
 
+export const defectCandidate = finding.extend({
+  category: z.enum([
+    'logic',
+    'runtime-error',
+    'security',
+    'data-integrity',
+    'concurrency',
+    'performance',
+    'resource-leak',
+    'error-handling',
+    'edge-case',
+    'requirement-mismatch',
+  ]),
+  severity: z.enum(['critical', 'high', 'medium', 'low']),
+  trigger: z.string(),
+  /** Where the shown text states the requirement. */
+  requirement: lineRange.nullable(),
+});
+/** Optional advice about maintenance. It has no severity (FR-REVIEW-002). */
+export const advisoryCandidate = finding.extend({
+  category: z.enum([
+    'unnecessary-abstraction',
+    'dead-code',
+    'duplicated-logic',
+    'overengineering',
+    'redundant-dependency',
+    'excessive-complexity',
+  ]),
+});
 export const candidateAnswer = z.object({
-  defects: z.array(
-    finding.extend({
-      category: z.enum([
-        'logic',
-        'runtime-error',
-        'security',
-        'data-integrity',
-        'concurrency',
-        'performance',
-        'resource-leak',
-        'error-handling',
-        'edge-case',
-        'requirement-mismatch',
-      ]),
-      severity: z.enum(['critical', 'high', 'medium', 'low']),
-      trigger: z.string(),
-      /** Where the shown text states the requirement. */
-      requirement: lineRange.nullable(),
-    }),
-  ),
-  advisories: z.array(
-    finding.extend({
-      category: z.enum([
-        'unnecessary-abstraction',
-        'dead-code',
-        'duplicated-logic',
-        'overengineering',
-        'redundant-dependency',
-        'excessive-complexity',
-      ]),
-    }),
-  ),
+  defects: z.array(defectCandidate),
+  advisories: z.array(advisoryCandidate),
 });
 
-type CandidateAnswer = z.infer<typeof candidateAnswer>;
-export type DefectCandidate = CandidateAnswer['defects'][number];
-/** Optional advice about maintenance. It has no severity (FR-REVIEW-002). */
-export type AdvisoryCandidate = CandidateAnswer['advisories'][number];
+export type DefectCandidate = z.infer<typeof defectCandidate>;
+export type AdvisoryCandidate = z.infer<typeof advisoryCandidate>;

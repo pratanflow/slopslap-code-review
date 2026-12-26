@@ -13,6 +13,11 @@ export function heldBy({ id, attempts }: Attempt) {
   return { id, attempts, status: 'running' } satisfies Prisma.ReviewWhereInput;
 }
 
+/** When a claim ends unless its worker reports before then. */
+export function leaseEnd(): Date {
+  return new Date(Date.now() + LEASE_MS);
+}
+
 /** End an unfinished attempt. Queue the review again after the delay, or fail it if no attempts remain. */
 export async function retryOrFail(prisma: PrismaClient, attempt: Attempt, delayMs: number): Promise<void> {
   if (attempt.attempts >= MAX_ATTEMPTS) return fail(prisma, attempt);

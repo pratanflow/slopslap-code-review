@@ -1,6 +1,6 @@
 import { GitHubUnavailableError } from '@slopslap/backend';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
-import { type InferenceClient, InferenceError, UnusableAnswerError, type Usage } from '../inference/inference-client.js';
+import { type InferenceClient, InferenceError } from '../inference/inference-client.js';
 import type { AdvisoryCandidate, DefectCandidate } from './candidate-prompt.js';
 import { type BundleDescription, describeBundle, quote } from './describe-bundle.js';
 import { type Evidence, wasShown } from './line-range.js';
@@ -23,8 +23,13 @@ export interface Verification {
   /** How many assessments were started. At most two per review (FR-VERIFY-002). */
   assessments: 1 | 2;
   promptVersion: string;
-  /** One entry for each answer that the model gave. */
-  usage: Usage[];
+}
+
+/** Lets a retry continue after the first assessment instead of repeating it (NFR-REL-006). */
+export interface VerificationProgress {
+  /** The answer of an earlier attempt, if it was uncertain. */
+  first: VerdictAnswer | null;
+  saveFirst(answer: VerdictAnswer): Promise<void>;
 }
 
 /**
@@ -37,13 +42,13 @@ export async function verifyCandidate(
   input: ReviewInput,
   model: string,
   client: Pick<InferenceClient, 'ask'>,
+  progress: VerificationProgress,
   signal: AbortSignal,
 ): Promise<Verification> {
-  const usage: Usage[] = [];
   const offered = bundle.available.slice(0, MAX_OFFERED_FILES);
 
   async function assess(description: BundleDescription, files: string[]): Promise<VerdictAnswer> {
-    const { answer, usage: used } = await client.ask(
+    const { answer } = await client.ask(
       {
         model,
         instructions: VERDICT_INSTRUCTIONS,
@@ -53,7 +58,6 @@ export async function verifyCandidate(
       },
       signal,
     );
-    usage.push(used);
     return requireEvidence(answer, description);
   }
 
@@ -65,12 +69,12 @@ export async function verifyCandidate(
       question: isOpen ? question || candidate.openQuestion || `Is this true? ${candidate.claim}` : null,
       assessments,
       promptVersion: VERDICT_PROMPT_VERSION,
-      usage,
     };
   }
 
-  const first = await assess(describeBundle(bundle, input), offered);
+  const first = progress.first ?? (await assess(describeBundle(bundle, input), offered));
   if (first.verdict !== 'uncertain') return conclude(first, 1);
+  if (!progress.first) await progress.saveFirst(first);
 
   const needed = [...new Set(first.neededFiles)].filter((path) => offered.includes(path)).slice(0, MAX_EXTRA_FILES);
   const description = await describeWithMore(bundle, input, needed, signal);
@@ -82,7 +86,6 @@ export async function verifyCandidate(
   } catch (error) {
     signal.throwIfAborted();
     if (!(error instanceof InferenceError)) throw error;
-    if (error instanceof UnusableAnswerError) usage.push(error.usage);
     return conclude(first, 2);
   }
 }

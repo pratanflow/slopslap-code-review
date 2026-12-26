@@ -46,6 +46,8 @@ let answer: () => Response | Promise<Response>;
 let sent: Record<string, any>[];
 let listStatus: number;
 let listRequests: number;
+/** Keeps requests in memory as a real connection would. Otherwise garbage collection can lose their abort signal. */
+let open: (Request | string)[];
 
 beforeEach(() => {
   endpoints = [endpoint('private-cloud', false)];
@@ -53,8 +55,10 @@ beforeEach(() => {
   sent = [];
   listStatus = 200;
   listRequests = 0;
+  open = [];
   vi.stubGlobal('fetch', async (input: Request | string, init?: RequestInit) => {
     const request = new Request(input, init);
+    open.push(input, request);
     if (request.url.endsWith('/endpoints/zdr')) {
       listRequests++;
       return Response.json({ data: endpoints }, { status: listStatus });

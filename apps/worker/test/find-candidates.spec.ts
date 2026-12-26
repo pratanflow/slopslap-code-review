@@ -83,7 +83,6 @@ describe('FR-REVIEW-001: identify potential defects', () => {
       unsupported: 0,
       gaps: [],
       promptVersion: CANDIDATE_PROMPT_VERSION,
-      usage,
     });
   });
 
@@ -219,7 +218,7 @@ describe('NFR-REL-001: disclose changes that were not reviewed', () => {
     const { result, ask } = await find(inputOf([tooLarge], { 'a.ts': 'a' }, ['a.ts']));
 
     expect(ask).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ usage: null, gaps: [{ reason: 'change-not-reviewed', path: 'big.ts' }] });
+    expect(result).toMatchObject({ defects: [], gaps: [{ reason: 'change-not-reviewed', path: 'big.ts' }] });
   });
 });
 

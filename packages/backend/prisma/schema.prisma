@@ -63,6 +63,8 @@ model Review {
   finishedAt     DateTime?
 
   outboxEntry OutboxEntry?
+  bundles     ReviewedBundle[]
+  usage       InferenceUsage[]
 
   @@index([pullRequestId])
   @@index([status, leaseExpiresAt])
@@ -76,6 +78,93 @@ enum ReviewStatus {
   failed
   // The revision is outdated, or the pull request or repository no longer needs a review.
   cancelled
+}
+
+// A group of changed files whose candidates are saved. A retry does not look for them again (NFR-REL-006).
+model ReviewedBundle {
+  id            String   @id @default(uuid())
+  review        Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reviewId      String
+  // Identifies the base revision and the changed files.
+  key           String
+  // The changed files.
+  paths         Json
+  // What the review could not see, in addition to the gaps of its input.
+  gaps          Json
+  // How many claims were dropped because they cite code that the model did not see.
+  unsupported   Int
+  promptVersion String
+  createdAt     DateTime @default(now())
+
+  findings Finding[]
+
+  @@unique([reviewId, key])
+}
+
+// A claim about the change. Never show it as confirmed unless its outcome is "valid" (FR-VERIFY-001).
+model Finding {
+  id            String          @id @default(uuid())
+  bundle        ReviewedBundle  @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  bundleId      String
+  // The order in which the model named it.
+  position      Int
+  kind          FindingKind
+  // The claim as the model made it, including its location and, for a defect, its severity.
+  candidate     Json
+  // Null until the checks are finished.
+  outcome       FindingOutcome?
+  // At most two per review (FR-VERIFY-002).
+  assessments   Int             @default(0)
+  // The first answer if it was uncertain, so that a retry continues with the second assessment.
+  firstVerdict  Json?
+  // The code that decided the outcome.
+  evidence      Json?
+  // What a person must find out. Only if unresolved.
+  question      String?
+  promptVersion String?
+
+  @@unique([bundleId, position])
+}
+
+enum FindingKind {
+  defect
+  // Optional advice about maintenance. It has no severity.
+  advisory
+}
+
+enum FindingOutcome {
+  valid
+  // Refuted. Never shown.
+  invalid
+  // Needs human verification.
+  unresolved
+}
+
+// What one answer of a model used. Null means that it was not reported, which is not the same as zero.
+model InferenceUsage {
+  // OpenRouter's ID of the request, so saving it twice does not count it twice.
+  generationId   String         @id
+  review         Review         @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reviewId       String
+  // The attempt of the review that asked.
+  attempt        Int
+  stage          InferenceStage
+  requestedModel String
+  model          String
+  provider       String?
+  inputTokens    Int?
+  outputTokens   Int?
+  // In US dollars, as charged.
+  cost           Decimal?
+  durationMs     Int
+  createdAt      DateTime       @default(now())
+
+  @@index([reviewId])
+}
+
+enum InferenceStage {
+  candidates
+  verification
 }
 
 // A review that must reach the queue. It is saved together with the review, so neither exists alone.
