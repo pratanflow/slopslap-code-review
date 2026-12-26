@@ -1,8 +1,13 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService, type Repository } from '@slopslap/backend';
+import {
+  GitHubApp,
+  GitHubUnavailableError,
+  listAdministeredRepositories,
+  PrismaService,
+  type Repository,
+} from '@slopslap/backend';
 import type { Auth } from '../auth/auth.js';
 import { AUTH } from '../auth/auth.token.js';
-import { GitHubApp, GitHubUnavailableError, listAdministeredRepositories } from '../github/github-app.js';
 import type { Permission } from './decide-access.js';
 import { isRecoveryOver } from './recovery-window.js';
 import { RepositoryAccess } from './repository-access.js';

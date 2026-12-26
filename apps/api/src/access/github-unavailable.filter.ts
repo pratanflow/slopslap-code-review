@@ -5,8 +5,8 @@ import {
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { GitHubUnavailableError } from '@slopslap/backend';
 import type { Response } from 'express';
-import { GitHubUnavailableError } from '../github/github-app.js';
 
 /** Reply 503 without data when GitHub cannot confirm access, so that the user can retry. */
 @Catch(GitHubUnavailableError)

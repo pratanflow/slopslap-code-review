@@ -49,18 +49,23 @@ model PullRequest {
 // One review of one revision. A later review of the same revision gets its own row.
 model Review {
   // Also the job ID in the queue.
-  id            String       @id @default(uuid())
-  pullRequest   PullRequest  @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
-  pullRequestId String
-  headSha       String
-  status        ReviewStatus @default(queued)
-  createdAt     DateTime     @default(now())
-  startedAt     DateTime?
-  finishedAt    DateTime?
+  id             String       @id @default(uuid())
+  pullRequest    PullRequest  @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  pullRequestId  String
+  headSha        String
+  status         ReviewStatus @default(queued)
+  createdAt      DateTime     @default(now())
+  // How often a worker has started it. Also tells the current attempt apart from an earlier one.
+  attempts       Int          @default(0)
+  // While running: when to give the review to another worker, unless this one reports before then.
+  leaseExpiresAt DateTime?
+  startedAt      DateTime?
+  finishedAt     DateTime?
 
   outboxEntry OutboxEntry?
 
   @@index([pullRequestId])
+  @@index([status, leaseExpiresAt])
 }
 
 enum ReviewStatus {
@@ -68,6 +73,9 @@ enum ReviewStatus {
   // One worker has claimed it. No other worker may start it.
   running
   completed
+  failed
+  // The revision is outdated, or the pull request or repository no longer needs a review.
+  cancelled
 }
 
 // A review that must reach the queue. It is saved together with the review, so neither exists alone.
@@ -75,10 +83,12 @@ model OutboxEntry {
   review       Review    @relation(fields: [reviewId], references: [id], onDelete: Cascade)
   reviewId     String    @id
   createdAt    DateTime  @default(now())
+  // Not before this time. A retry waits longer after each failure.
+  dispatchAt   DateTime  @default(now())
   // Null until Redis has accepted the job.
   dispatchedAt DateTime?
 
-  @@index([dispatchedAt, createdAt])
+  @@index([dispatchedAt, dispatchAt])
 }
 
 // A GitHub webhook that passed the signature check. GitHub may send the same one again.

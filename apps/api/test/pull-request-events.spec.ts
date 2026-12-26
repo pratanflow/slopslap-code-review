@@ -2,12 +2,11 @@ import 'reflect-metadata';
 import { createHmac, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { PrismaService } from '@slopslap/backend';
+import { PrismaService, RepositoryClient } from '@slopslap/backend';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
-import { RepositoryClient } from '../src/github/github-app.js';
 import { stubRepositoryAccess } from './fake-github.js';
 
 let app: INestApplication;
@@ -200,5 +199,49 @@ describe('pull request events that change nothing', () => {
     github.outage = undefined;
     expect((await deliver('opened', { id })).body).toEqual({ status: 'accepted' });
     expect((await scheduled())?.sha).toBe('a');
+  });
+});
+
+describe('FR-PR-003: an event cancels reviews that it makes obsolete', () => {
+  /** Accept a review of revision "a" of pull request 7. */
+  async function startReview(github: ReturnType<typeof stubRepositoryAccess>): Promise<void> {
+    github.pullRequests['1/7'] = { head: 'a' };
+    await deliver('opened');
+    const { id } = await prisma.pullRequest.update({
+      where: { id: (await prisma.pullRequest.findFirstOrThrow()).id },
+      data: { reviewDueAt: null },
+    });
+    await prisma.review.create({ data: { pullRequestId: id, headSha: 'a', status: 'running', attempts: 1 } });
+  }
+  const statuses = async () => (await prisma.review.findMany()).map(({ status }) => status);
+
+  it('cancels the running review when a newer revision is pushed', async () => {
+    const github = stubRepositoryAccess();
+    await startReview(github);
+    github.pullRequests['1/7'] = { head: 'b' };
+    await deliver('synchronize');
+
+    expect(await statuses()).toEqual(['cancelled']);
+    expect((await scheduled())?.sha).toBe('b');
+  });
+
+  it('keeps the running review when the push event is a duplicate', async () => {
+    const github = stubRepositoryAccess();
+    await startReview(github);
+    await deliver('synchronize');
+
+    expect(await statuses()).toEqual(['running']);
+  });
+
+  it('cancels the running review on close, and reviews the same revision after reopening', async () => {
+    const github = stubRepositoryAccess();
+    await startReview(github);
+    github.pullRequests['1/7'] = { head: 'a', state: 'closed' };
+    await deliver('closed');
+    expect(await statuses()).toEqual(['cancelled']);
+
+    github.pullRequests['1/7'] = { head: 'a' };
+    await deliver('reopened');
+    expect(await scheduled()).toMatchObject({ sha: 'a', dueAt: expect.any(Date) });
   });
 });

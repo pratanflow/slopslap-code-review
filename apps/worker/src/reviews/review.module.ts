@@ -1,6 +1,6 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
-import { type BackendConfig, CONFIG, DatabaseModule, REVIEW_QUEUE } from '@slopslap/backend';
+import { type BackendConfig, CONFIG, DatabaseModule, GitHubApp, REVIEW_QUEUE } from '@slopslap/backend';
 import { ReviewExecution } from './review-execution.js';
 import { ReviewProcessor } from './review-processor.js';
 import { ReviewRunner, ScriptedReview } from './review-runner.js';
@@ -15,6 +15,7 @@ import { ReviewRunner, ScriptedReview } from './review-runner.js';
     }),
   ],
   providers: [
+    GitHubApp,
     ReviewProcessor,
     ReviewExecution,
     { provide: ReviewRunner, useClass: ScriptedReview },

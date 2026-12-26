@@ -1,7 +1,12 @@
+import { createPrivateKey, type KeyObject } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
 /** The settings that the API and the worker both need. Each app provides them under CONFIG. */
 export interface BackendConfig {
   databaseUrl: string;
   redisUrl: string;
+  githubAppId: string;
+  githubAppPrivateKey: KeyObject;
 }
 
 export const CONFIG = Symbol('CONFIG');
@@ -27,4 +32,14 @@ export function parseRedisUrl(value: string | undefined): string {
     throw new Error('REDIS_URL must be a Redis connection URL.');
   }
   return url;
+}
+
+// The key stays in its own file, so it can be mounted as a secret and never appears in the environment.
+export function readPrivateKey(value: string | undefined): KeyObject {
+  const path = requireValue('GITHUB_APP_PRIVATE_KEY_PATH', value);
+  try {
+    return createPrivateKey(readFileSync(path));
+  } catch {
+    throw new Error('GITHUB_APP_PRIVATE_KEY_PATH must point to a readable PEM private key.');
+  }
 }

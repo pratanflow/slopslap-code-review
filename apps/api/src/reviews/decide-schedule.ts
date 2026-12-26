@@ -1,12 +1,7 @@
+import type { CurrentPullRequest } from '@slopslap/backend';
+
 /** How long to wait for more pushes before requesting a review (FR-PR-002). */
 export const PUSH_DELAY_MS = 60 * 1000;
-
-/** The pull request as GitHub reports it now, not as an event described it. */
-export interface CurrentPullRequest {
-  headSha: string;
-  /** Open and not a draft. */
-  isEligible: boolean;
-}
 
 export type ScheduleDecision =
   | { action: 'keep' }

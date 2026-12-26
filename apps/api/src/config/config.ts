@@ -1,6 +1,10 @@
-import { createPrivateKey, type KeyObject } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { type BackendConfig, parseDatabaseUrl, parseRedisUrl, requireValue } from '@slopslap/backend';
+import {
+  type BackendConfig,
+  parseDatabaseUrl,
+  parseRedisUrl,
+  readPrivateKey,
+  requireValue,
+} from '@slopslap/backend';
 
 export interface Config extends BackendConfig {
   port: number;
@@ -9,8 +13,6 @@ export interface Config extends BackendConfig {
   authSecret: string;
   githubClientId: string;
   githubClientSecret: string;
-  githubAppId: string;
-  githubAppPrivateKey: KeyObject;
   githubWebhookSecret: string;
 }
 
@@ -55,14 +57,4 @@ function parseSecret(name: string, value: string | undefined): string {
   const secret = requireValue(name, value);
   if (secret.length < 32) throw new Error(`${name} must have at least 32 characters.`);
   return secret;
-}
-
-// The key stays in its own file, so it can be mounted as a secret and never appears in the environment.
-function readPrivateKey(value: string | undefined): KeyObject {
-  const path = requireValue('GITHUB_APP_PRIVATE_KEY_PATH', value);
-  try {
-    return createPrivateKey(readFileSync(path));
-  } catch {
-    throw new Error('GITHUB_APP_PRIVATE_KEY_PATH must point to a readable PEM private key.');
-  }
 }

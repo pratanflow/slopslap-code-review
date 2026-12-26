@@ -19,7 +19,7 @@ cleanup() {
 trap cleanup EXIT
 cleanup
 
-# The API needs a valid key file to start. The container's non-root user must be able to read it.
+# The API and worker need a valid key file to start. The container's non-root user must be able to read it.
 openssl genrsa -out "$key" 2048 2>/dev/null
 chmod 644 "$key"
 
@@ -38,6 +38,8 @@ docker run -d --name smoke-api -p 13000:3000 \
 docker run -d --name smoke-web -p 13001:3000 "slopslap-web:$tag" >/dev/null
 docker run -d --name smoke-worker \
   -e DATABASE_URL=postgresql://unused:unused@localhost:1/unused -e REDIS_URL=redis://localhost:1 \
+  -e GITHUB_APP_ID=1 -e GITHUB_APP_PRIVATE_KEY_PATH=/run/secrets/github-app.pem \
+  -v "$key:/run/secrets/github-app.pem:ro" \
   "slopslap-worker:$tag" >/dev/null
 sleep 5
 
