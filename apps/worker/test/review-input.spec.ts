@@ -5,6 +5,7 @@ import { collectInput } from '../src/context/review-input.js';
 import {
   type ChangeFixture,
   compareFixture,
+  credentialInDiff,
   guardInAnotherFile,
   openFixture,
   pythonGuardInAnotherFile,
@@ -81,6 +82,34 @@ describe('FR-REVIEW-001: disclose missing context', () => {
     expect((await collect({ 'a.ts': '' }, ['a.ts'], { isComplete: false })).gaps).toEqual([
       { reason: 'incomplete-file-list' },
     ]);
+  });
+});
+
+describe('NFR-SEC-006: keep credentials out of the review', () => {
+  it('ts-credential-in-diff: hides the values and says where', async () => {
+    const { files, changed } = credentialInDiff;
+    const { read: readFixture } = openFixture(credentialInDiff);
+    const read = vi.fn(readFixture);
+    const input = await collect(files, changed, { read });
+
+    expect(JSON.stringify([input.bundles, [...input.sources]])).not.toContain('SYNTHETIC-MARKER');
+    expect(input.sources.get('src/client.ts')).toContain("export const apiKey = '[REDACTED]';");
+    expect(read).not.toHaveBeenCalledWith('.env');
+    expect(input.gaps).toEqual([
+      { reason: 'sensitive-file', path: '.env' },
+      { reason: 'secret-hidden', path: 'src/client.ts' },
+      { reason: 'secret-hidden', path: 'src/config.ts' },
+    ]);
+  });
+
+  it('leaves out a sensitive file that was renamed', async () => {
+    const file = { path: 'config.txt', previousPath: '.env', status: 'renamed', patch: '+A=SYNTHETIC-MARKER' };
+    const change = { baseSha: 'base', headSha: 'a', files: [file], gaps: [] };
+    const revision = openFixture({ files: { 'config.txt': 'A=SYNTHETIC-MARKER' } });
+    const input = await collectInput(change, revision, new AbortController().signal);
+
+    expect(input).toMatchObject({ bundles: [], gaps: [{ reason: 'sensitive-file', path: 'config.txt' }] });
+    expect(input.sources.size).toBe(0);
   });
 });
 

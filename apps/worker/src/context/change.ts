@@ -22,6 +22,10 @@ export type CoverageGap =
   | { reason: 'file-limit' }
   /** The repository has more files than GitHub lists, so imported files may be missing. */
   | { reason: 'incomplete-file-list' }
+  /** The file exists to hold credentials, so it was not read. */
+  | { reason: 'sensitive-file'; path: string }
+  /** Credential values in this file were hidden from the review. */
+  | { reason: 'secret-hidden'; path: string }
   /** Only the changed lines are available, not the whole file. */
   | { reason: 'file-too-large'; path: string }
   /** The review already holds as many files as it may. */
