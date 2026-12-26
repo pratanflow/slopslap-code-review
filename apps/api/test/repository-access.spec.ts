@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { Controller, Get, type INestApplication, UseGuards } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { DatabaseModule, PrismaService } from '@slopslap/backend';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessModule } from '../src/access/access.module.js';
@@ -9,8 +10,6 @@ import { AppModule } from '../src/app.module.js';
 import { AuthModule } from '../src/auth/auth.module.js';
 import { SessionGuard } from '../src/auth/session.guard.js';
 import { configureApp } from '../src/configure-app.js';
-import { DatabaseModule } from '../src/database/database.module.js';
-import { PrismaService } from '../src/database/prisma.service.js';
 import { type GitHubState, stubRepositoryAccess } from './fake-github.js';
 import { alice, readCookies, signIn } from './sign-in.js';
 

@@ -1,12 +1,12 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
+import { DatabaseModule, REVIEW_QUEUE } from '@slopslap/backend';
 import { AccessModule } from '../access/access.module.js';
 import type { Config } from '../config/config.js';
 import { CONFIG } from '../config/config.module.js';
-import { DatabaseModule } from '../database/database.module.js';
 import { DueReviews } from './due-reviews.js';
 import { ReviewLoop } from './review-loop.js';
-import { REVIEW_QUEUE, ReviewOutbox } from './review-outbox.js';
+import { ReviewOutbox } from './review-outbox.js';
 import { ReviewSchedule } from './review-schedule.js';
 
 @Module({

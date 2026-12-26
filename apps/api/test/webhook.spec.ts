@@ -2,11 +2,11 @@ import 'reflect-metadata';
 import { createHmac } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { PrismaService } from '@slopslap/backend';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
-import { PrismaService } from '../src/database/prisma.service.js';
 import { isSignedByGitHub } from '../src/webhooks/verify-signature.js';
 
 const SECRET = process.env.GITHUB_WEBHOOK_SECRET!;

@@ -35,17 +35,18 @@ pnpm test
 pnpm build
 ```
 
-`docker compose` starts PostgreSQL on port 5432 and Redis on port 6379. The API tests recreate a separate `slopslap_test` database on that server and never modify the development database. They use Redis database 1, and development uses database 0. If Docker runs only inside WSL, run the `docker` commands there and keep that terminal open.
+`docker compose` starts PostgreSQL on port 5432 and Redis on port 6379. The API and worker tests recreate their own databases on that server, named `slopslap_test_api` and `slopslap_test_worker`, and never modify the development database. They use Redis databases 1 and 2, and development uses database 0. If Docker runs only inside WSL, run the `docker` commands there and keep that terminal open.
 
 CI runs the same four `pnpm` commands. The dashboard build downloads the Geist font, so it needs network access.
 
 ## 3. Start the three processes
 
-Create the API configuration and apply the database migrations:
+Create the API and worker configuration and apply the database migrations:
 
 ```sh
 cp apps/api/.env.example apps/api/.env
-pnpm --filter @slopslap/api db:deploy
+cp apps/worker/.env.example apps/worker/.env
+pnpm --filter @slopslap/backend db:deploy
 ```
 
 Fill in the empty values in `apps/api/.env` before starting the API. Placeholder GitHub values are enough unless you need to sign in, but the private key must be a real key file. To create a throwaway one, run `openssl genrsa -out <path> 2048`.
@@ -55,7 +56,7 @@ Build first, then use one terminal per process, each opened at the repository ro
 | Process | Command | Expected result |
 | --- | --- | --- |
 | API | `pnpm --filter @slopslap/api start` | <http://localhost:3000/health> returns `{"status":"ok"}` |
-| Worker | `pnpm --filter @slopslap/worker start` | Logs `Starting Nest application...`, then keeps running. It has no jobs to process yet. |
+| Worker | `pnpm --filter @slopslap/worker start` | Logs `Waiting for reviews.`, then keeps running. It marks reviews as completed without reading any code yet. |
 | Dashboard | `pnpm --filter @slopslap/web dev --port 3001` | <http://localhost:3001> shows the Slopslap home page |
 
 The dashboard uses port 3001 here because the API and Next.js both default to 3000.

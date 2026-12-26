@@ -23,4 +23,4 @@ coverage/
 Thumbs.db
 
 # Generated code
-apps/api/src/generated/
+packages/backend/src/generated/

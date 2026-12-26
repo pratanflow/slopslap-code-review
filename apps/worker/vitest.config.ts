@@ -6,6 +6,10 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   plugins: [swc.vite({ module: { type: 'es6' } })],
   test: {
+    // DATABASE_URL is set in test/setup-database.ts.
+    // Redis database 2: the API tests use 1 and may run at the same time.
+    env: { REDIS_URL: 'redis://localhost:6379/2' },
+    globalSetup: ['test/setup-database.ts'],
     include: ['src/**/*.spec.ts', 'test/**/*.spec.ts'],
   },
 });

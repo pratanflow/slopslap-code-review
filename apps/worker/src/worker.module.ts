@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
-import { KeepAlive } from './keep-alive.js';
+import { ConfigModule } from './config/config.module.js';
+import { ReviewModule } from './reviews/review.module.js';
 
-@Module({
-  providers: [KeepAlive],
-})
+@Module({ imports: [ConfigModule, ReviewModule] })
 export class WorkerModule {}

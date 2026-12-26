@@ -1,6 +1,6 @@
+import { PrismaService } from '@slopslap/backend';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config/config.js';
-import { PrismaService } from '../src/database/prisma.service.js';
 
 const prisma = new PrismaService(loadConfig(process.env));
 

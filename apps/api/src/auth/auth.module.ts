@@ -1,8 +1,7 @@
 import { Module } from '@nestjs/common';
+import { DatabaseModule, PrismaService } from '@slopslap/backend';
 import type { Config } from '../config/config.js';
 import { CONFIG } from '../config/config.module.js';
-import { DatabaseModule } from '../database/database.module.js';
-import { PrismaService } from '../database/prisma.service.js';
 import { createAuth } from './auth.js';
 import { AUTH } from './auth.token.js';
 import { MeController } from './me.controller.js';

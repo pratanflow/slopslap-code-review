@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
+import { DatabaseModule } from '@slopslap/backend';
 import { AuthModule } from '../auth/auth.module.js';
-import { DatabaseModule } from '../database/database.module.js';
 import { GitHubApp } from '../github/github-app.js';
 import { ExpiredRepositories } from './expired-repositories.js';
 import { GitHubUnavailableFilter } from './github-unavailable.filter.js';

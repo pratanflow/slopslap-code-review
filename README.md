@@ -87,9 +87,10 @@ With Node.js 26, pnpm 12.30.1, and Docker installed:
 
 ```sh
 pnpm install --frozen-lockfile
-docker compose up -d --wait                   # PostgreSQL
+docker compose up -d --wait                   # PostgreSQL and Redis
 cp apps/api/.env.example apps/api/.env
-pnpm --filter @slopslap/api db:deploy         # apply migrations
+cp apps/worker/.env.example apps/worker/.env
+pnpm --filter @slopslap/backend db:deploy     # apply migrations
 pnpm build
 ```
 

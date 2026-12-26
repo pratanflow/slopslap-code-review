@@ -1,0 +1,17 @@
+import { describe, expect, it } from 'vitest';
+import { loadConfig } from '../src/config/config.js';
+
+const env = {
+  DATABASE_URL: 'postgresql://user:hunter2@localhost:5432/db',
+  REDIS_URL: 'redis://:hunter2@localhost:6379',
+};
+
+describe('loadConfig', () => {
+  it('reads the database and queue connections', () => {
+    expect(loadConfig(env)).toEqual({ databaseUrl: env.DATABASE_URL, redisUrl: env.REDIS_URL });
+  });
+
+  it.each(Object.keys(env))('requires %s', (name) => {
+    expect(() => loadConfig({ ...env, [name]: '' })).toThrow(`${name} is required`);
+  });
+});

@@ -1,10 +1,9 @@
 import { createPrivateKey, type KeyObject } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { type BackendConfig, parseDatabaseUrl, parseRedisUrl, requireValue } from '@slopslap/backend';
 
-export interface Config {
+export interface Config extends BackendConfig {
   port: number;
-  databaseUrl: string;
-  redisUrl: string;
   apiUrl: string;
   webUrl: string;
   authSecret: string;
@@ -40,27 +39,6 @@ function parsePort(value: string): number {
     throw new Error('PORT must be a whole number from 1 to 65535.');
   }
   return port;
-}
-
-function parseDatabaseUrl(value: string | undefined): string {
-  if (!value) throw new Error('DATABASE_URL is required.');
-  if (!URL.canParse(value) || !/^postgres(ql)?:$/.test(new URL(value).protocol)) {
-    throw new Error('DATABASE_URL must be a PostgreSQL connection URL.');
-  }
-  return value;
-}
-
-function parseRedisUrl(value: string | undefined): string {
-  const url = requireValue('REDIS_URL', value);
-  if (!URL.canParse(url) || !/^rediss?:$/.test(new URL(url).protocol)) {
-    throw new Error('REDIS_URL must be a Redis connection URL.');
-  }
-  return url;
-}
-
-function requireValue(name: string, value: string | undefined): string {
-  if (!value) throw new Error(`${name} is required.`);
-  return value;
 }
 
 // Browsers compare origins exactly, so a path or trailing slash would break sign-in.

@@ -23,7 +23,7 @@ cleanup
 openssl genrsa -out "$key" 2048 2>/dev/null
 chmod 644 "$key"
 
-# The API must stay alive without a reachable database or Redis, so their URLs point nowhere.
+# The API and worker must stay alive without a reachable database or Redis, so their URLs point nowhere.
 # The sign-in values are placeholders. This test never signs in.
 docker run -d --name smoke-api -p 13000:3000 \
   -e DATABASE_URL=postgresql://unused:unused@localhost:1/unused \
@@ -36,7 +36,9 @@ docker run -d --name smoke-api -p 13000:3000 \
   -v "$key:/run/secrets/github-app.pem:ro" \
   "slopslap-api:$tag" >/dev/null
 docker run -d --name smoke-web -p 13001:3000 "slopslap-web:$tag" >/dev/null
-docker run -d --name smoke-worker "slopslap-worker:$tag" >/dev/null
+docker run -d --name smoke-worker \
+  -e DATABASE_URL=postgresql://unused:unused@localhost:1/unused -e REDIS_URL=redis://localhost:1 \
+  "slopslap-worker:$tag" >/dev/null
 sleep 5
 
 body=$(curl -fsS http://localhost:13000/health || true)
