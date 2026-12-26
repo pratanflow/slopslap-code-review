@@ -3,6 +3,7 @@ import { loadConfig } from '../src/config/config.js';
 
 const env = {
   DATABASE_URL: 'postgresql://user:hunter2@localhost:5432/db',
+  REDIS_URL: 'redis://:hunter2@localhost:6379',
   API_URL: 'http://localhost:3000',
   WEB_URL: 'http://localhost:3001',
   BETTER_AUTH_SECRET: 'a-secret-with-at-least-32-characters',
@@ -19,6 +20,7 @@ describe('loadConfig', () => {
     expect(loadConfig(env)).toEqual({
       port: 3000,
       databaseUrl: env.DATABASE_URL,
+      redisUrl: env.REDIS_URL,
       apiUrl: env.API_URL,
       webUrl: env.WEB_URL,
       authSecret: env.BETTER_AUTH_SECRET,
@@ -41,6 +43,12 @@ describe('loadConfig', () => {
   it('rejects another database type without exposing the password', () => {
     const load = () => loadConfig({ ...env, DATABASE_URL: 'mysql://user:hunter2@localhost/db' });
     expect(load).toThrow(/PostgreSQL/);
+    expect(load).not.toThrow(/hunter2/);
+  });
+
+  it('rejects another queue store without exposing the password', () => {
+    const load = () => loadConfig({ ...env, REDIS_URL: 'http://:hunter2@localhost:6379' });
+    expect(load).toThrow(/Redis/);
     expect(load).not.toThrow(/hunter2/);
   });
 

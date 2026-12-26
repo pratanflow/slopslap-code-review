@@ -16,5 +16,20 @@ services:
       timeout: 3s
       retries: 15
 
+  redis:
+    image: redis:8-bookworm@sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8
+    # BullMQ needs noeviction: Redis must never delete a job to free memory (ADR 0008).
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
 volumes:
   postgres-data:
+  redis-data:

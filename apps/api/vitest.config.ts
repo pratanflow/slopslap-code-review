@@ -8,6 +8,8 @@ export default defineConfig({
   test: {
     // DATABASE_URL and GITHUB_APP_PRIVATE_KEY_PATH are set in test/setup-database.ts. No test contacts GitHub.
     env: {
+      // Database 1, so tests never touch the development queue.
+      REDIS_URL: 'redis://localhost:6379/1',
       API_URL: 'http://localhost:3000',
       WEB_URL: 'http://localhost:3001',
       BETTER_AUTH_SECRET: 'test-only-secret-that-is-long-enough',
