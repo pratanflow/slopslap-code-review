@@ -5,6 +5,8 @@ import type { Queue } from 'bullmq';
 
 const BATCH_SIZE = 100;
 const TIMEOUT_MS = 5000;
+/** Long enough for a worker to take the job and claim the review. */
+const LOST_AFTER_MS = 60 * 1000;
 
 /** Hands accepted reviews to the queue. PostgreSQL keeps each one until Redis has it (ADR 0008). */
 @Injectable()
@@ -21,22 +23,41 @@ export class ReviewOutbox {
   }
 
   /** Queue the waiting reviews, oldest first. Stop at the first failure and leave the rest waiting. */
-  async dispatch(): Promise<void> {
+  async dispatch(now: Date): Promise<void> {
     const waiting = await this.prisma.outboxEntry.findMany({
-      where: { dispatchedAt: null },
-      orderBy: { createdAt: 'asc' },
+      where: { dispatchedAt: null, dispatchAt: { lte: now }, review: { status: 'queued' } },
+      orderBy: { dispatchAt: 'asc' },
       take: BATCH_SIZE,
     });
     for (const { reviewId } of waiting) {
       if (!(await this.enqueue(reviewId))) return;
-      // A crash before this line queues the review again. BullMQ ignores an ID that it already has.
-      await this.prisma.outboxEntry.updateMany({ where: { reviewId }, data: { dispatchedAt: new Date() } });
+      // A crash before this line queues the review again, which replaces its waiting job.
+      await this.prisma.outboxEntry.updateMany({ where: { reviewId }, data: { dispatchedAt: now } });
+    }
+  }
+
+  /** Queue the reviews again whose jobs Redis lost, for example because its data was deleted. */
+  async restoreLost(now: Date): Promise<void> {
+    const dispatched = await this.prisma.outboxEntry.findMany({
+      where: {
+        dispatchedAt: { lte: new Date(now.getTime() - LOST_AFTER_MS) },
+        review: { status: 'queued' },
+      },
+      orderBy: { dispatchedAt: 'asc' },
+      take: BATCH_SIZE,
+    });
+    for (const { reviewId, dispatchedAt } of dispatched) {
+      const state = await withTimeout(this.queue.getJobState(reviewId));
+      if (!['unknown', 'completed', 'failed'].includes(state)) continue;
+      await this.prisma.outboxEntry.updateMany({ where: { reviewId, dispatchedAt }, data: { dispatchedAt: null } });
     }
   }
 
   private async enqueue(reviewId: string): Promise<boolean> {
     try {
       await withTimeout(this.queue.waitUntilReady());
+      // BullMQ ignores an ID that it already has, so remove the finished job of an earlier attempt.
+      await withTimeout(this.queue.remove(reviewId));
       // Send only the ID: Redis must not hold repository content.
       await withTimeout(this.queue.add('review', {}, { jobId: reviewId }));
     } catch {

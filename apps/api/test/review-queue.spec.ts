@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { AppModule } from '../src/app.module.js';
 import { DueReviews } from '../src/reviews/due-reviews.js';
 import { ReviewOutbox } from '../src/reviews/review-outbox.js';
+import { ReviewRecovery } from '../src/reviews/review-recovery.js';
 import { stubRepositoryAccess } from './fake-github.js';
 
 const START = Date.UTC(2027, 0, 1, 10);
@@ -51,7 +52,7 @@ async function schedule(number = 7): Promise<void> {
 }
 
 const requestDue = (count: number) => app.get(DueReviews).request(second(count));
-const dispatch = () => app.get(ReviewOutbox).dispatch();
+const dispatch = () => app.get(ReviewOutbox).dispatch(new Date());
 const queuedIds = async () => (await queue.getJobs(['waiting'])).map(({ id }) => id);
 const dueAt = async () => (await prisma.pullRequest.findFirstOrThrow()).reviewDueAt;
 
@@ -124,13 +125,17 @@ describe('FR-PR-003: a waiting review does not start', () => {
   });
 });
 
+/** Accept a review of revision "a" of pull request 7. */
+async function acceptReview(): Promise<string> {
+  stubRepositoryAccess({ pullRequests: { '1/7': { head: 'a' } } });
+  await schedule();
+  await requestDue(60);
+  return (await prisma.review.findFirstOrThrow()).id;
+}
+
+const review = () => prisma.review.findFirstOrThrow();
+
 describe('ADR 0008: hand accepted reviews to the queue', () => {
-  async function acceptReview(): Promise<string> {
-    stubRepositoryAccess({ pullRequests: { '1/7': { head: 'a' } } });
-    await schedule();
-    await requestDue(60);
-    return (await prisma.review.findFirstOrThrow()).id;
-  }
 
   it('queues the review once, and sends Redis only its ID', async () => {
     const id = await acceptReview();
@@ -160,5 +165,84 @@ describe('ADR 0008: hand accepted reviews to the queue', () => {
     await dispatch();
 
     expect(await queuedIds()).toEqual([id]);
+  });
+
+  it('waits until the time of a retry', async () => {
+    await acceptReview();
+    await prisma.outboxEntry.updateMany({ data: { dispatchAt: new Date(Date.now() + 5000) } });
+    await dispatch();
+
+    expect(await queuedIds()).toEqual([]);
+  });
+
+  it('queues a review again when Redis has lost its job', async () => {
+    const id = await acceptReview();
+    await dispatch();
+    await queue.obliterate({ force: true });
+    const restore = (ageMs: number) => app.get(ReviewOutbox).restoreLost(new Date(Date.now() + ageMs));
+
+    // The job may still be on its way to a worker.
+    await restore(0);
+    await dispatch();
+    expect(await queuedIds()).toEqual([]);
+
+    await restore(61_000);
+    await dispatch();
+    expect(await queuedIds()).toEqual([id]);
+
+    // The job is waiting, so there is nothing to restore.
+    await restore(122_000);
+    expect(await prisma.outboxEntry.count({ where: { dispatchedAt: null } })).toBe(0);
+  });
+});
+
+describe('NFR-REL-007: recover interrupted reviews', () => {
+  const recover = (count: number) => app.get(ReviewRecovery).recover(second(count));
+  const start = (attempts: number) =>
+    prisma.review.updateMany({ data: { status: 'running', attempts, leaseExpiresAt: second(120) } });
+
+  it('queues the review again only after its worker has stopped reporting', async () => {
+    const id = await acceptReview();
+    await dispatch();
+    // The interrupted worker had already taken the job, and Redis still remembers it.
+    await start(1);
+    await recover(119);
+    expect(await review()).toMatchObject({ status: 'running' });
+
+    await recover(120);
+    await dispatch();
+    expect(await review()).toMatchObject({ status: 'queued', attempts: 1, leaseExpiresAt: null });
+    expect(await queuedIds()).toEqual([id]);
+    expect(await prisma.outboxEntry.count({ where: { dispatchedAt: null } })).toBe(0);
+  });
+
+  it('fails the review when its third attempt is interrupted', async () => {
+    await acceptReview();
+    await start(3);
+    await recover(120);
+
+    expect(await review()).toMatchObject({ status: 'failed', finishedAt: expect.any(Date) });
+  });
+});
+
+describe('FR-PR-003: cancel accepted reviews that became obsolete', () => {
+  it.each(['queued', 'running'] as const)('cancels a %s review when its repository is disconnected', async (status) => {
+    await acceptReview();
+    await prisma.review.updateMany({ data: { status } });
+    await prisma.repository.updateMany({ data: { disconnectedAt: second(70) } });
+    await requestDue(71);
+    await dispatch();
+
+    expect(await review()).toMatchObject({ status: 'cancelled', finishedAt: expect.any(Date) });
+    expect(await queuedIds()).toEqual([]);
+  });
+
+  it('leaves a completed review unchanged', async () => {
+    await acceptReview();
+    await prisma.review.updateMany({ data: { status: 'completed' } });
+    await prisma.repository.updateMany({ data: { disconnectedAt: second(70) } });
+    await requestDue(71);
+
+    expect(await review()).toMatchObject({ status: 'completed' });
   });
 });

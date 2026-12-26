@@ -1,15 +1,22 @@
 import 'reflect-metadata';
 import { type INestApplicationContext, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { PrismaService, REVIEW_QUEUE } from '@slopslap/backend';
+import {
+  type CurrentPullRequest,
+  GitHubApp,
+  GitHubUnavailableError,
+  PrismaService,
+  REVIEW_QUEUE,
+} from '@slopslap/backend';
 import { Queue } from 'bullmq';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReviewExecution } from '../src/reviews/review-execution.js';
 import { ReviewProcessor } from '../src/reviews/review-processor.js';
-import { ReviewRunner } from '../src/reviews/review-runner.js';
+import { ReviewRunner, TransientReviewError } from '../src/reviews/review-runner.js';
 import { WorkerModule } from '../src/worker.module.js';
 
 const run = vi.fn<ReviewRunner['run']>();
+const readPullRequest = vi.fn<() => Promise<CurrentPullRequest>>();
 const queue = new Queue(REVIEW_QUEUE, { connection: { url: process.env.REDIS_URL! } });
 
 let workers: INestApplicationContext[];
@@ -20,6 +27,8 @@ async function startWorker(): Promise<INestApplicationContext> {
   const moduleRef = await Test.createTestingModule({ imports: [WorkerModule] })
     .overrideProvider(ReviewRunner)
     .useValue({ run })
+    .overrideProvider(GitHubApp)
+    .useValue({ readPullRequest })
     .compile();
   return moduleRef.init();
 }
@@ -33,6 +42,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  readPullRequest.mockResolvedValue({ headSha: 'a', isEligible: true });
   await prisma.repository.deleteMany();
   const review = await prisma.review.create({
     data: {
@@ -50,6 +60,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.useRealTimers();
   run.mockReset();
 });
 
@@ -60,6 +71,12 @@ afterAll(async () => {
 
 const execute = (worker: number) => workers[worker]!.get(ReviewExecution).execute(reviewId);
 const review = () => prisma.review.findUniqueOrThrow({ where: { id: reviewId } });
+/** Seconds until the review may be sent to the queue again. */
+async function retryDelay(): Promise<number> {
+  const { dispatchAt, dispatchedAt } = await prisma.outboxEntry.findUniqueOrThrow({ where: { reviewId } });
+  expect(dispatchedAt).toBeNull();
+  return (dispatchAt.getTime() - Date.now()) / 1000;
+}
 const enqueue = () => queue.add('review', {}, { jobId: reviewId });
 
 describe('ADR 0008: run each accepted review once', () => {
@@ -109,7 +126,108 @@ describe('ADR 0008: run each accepted review once', () => {
       expect((await queue.getJob(reviewId))?.failedReason).toBe('The review did not finish.');
     }, 5000);
     expect(JSON.stringify(await queue.getJob(reviewId))).not.toContain('hunter2');
-    expect(await review()).toMatchObject({ status: 'running', finishedAt: null });
+    expect(await review()).toMatchObject({ status: 'failed', attempts: 1 });
+  });
+});
+
+describe('FR-PR-003: check the pull request before starting', () => {
+  it.each([
+    ['has a newer revision', { headSha: 'b', isEligible: true }],
+    ['is closed or a draft', { headSha: 'a', isEligible: false }],
+  ])('cancels the review when the pull request %s', async (_, current) => {
+    readPullRequest.mockResolvedValue(current);
+    await execute(0);
+
+    expect(run).not.toHaveBeenCalled();
+    expect(await review()).toMatchObject({ status: 'cancelled', attempts: 0 });
+    // The API decides again what this pull request needs.
+    expect((await prisma.pullRequest.findFirstOrThrow()).reviewDueAt).toEqual(expect.any(Date));
+  });
+
+  it('cancels the review of a disconnected repository without asking GitHub', async () => {
+    readPullRequest.mockClear();
+    await prisma.repository.updateMany({ data: { disconnectedAt: new Date() } });
+    await execute(0);
+
+    expect(await review()).toMatchObject({ status: 'cancelled' });
+    expect(readPullRequest).not.toHaveBeenCalled();
+  });
+
+  it('waits without using an attempt when GitHub is unavailable', async () => {
+    readPullRequest.mockRejectedValue(new GitHubUnavailableError());
+    await execute(0);
+
+    expect(run).not.toHaveBeenCalled();
+    expect(await review()).toMatchObject({ status: 'queued', attempts: 0 });
+    expect(await retryDelay()).toBeCloseTo(30, 0);
+  });
+});
+
+describe('NFR-REL-006: retry transient failures at most twice', () => {
+  it('waits longer after each failure, then fails the review', async () => {
+    run.mockRejectedValue(new TransientReviewError());
+    await expect(execute(0)).rejects.toThrow();
+    expect(await review()).toMatchObject({ status: 'queued', attempts: 1 });
+    expect(await retryDelay()).toSatisfy((delay: number) => delay > 9 && delay <= 15);
+
+    await expect(execute(1)).rejects.toThrow();
+    expect(await review()).toMatchObject({ status: 'queued', attempts: 2 });
+    expect(await retryDelay()).toSatisfy((delay: number) => delay > 29 && delay <= 45);
+
+    await expect(execute(0)).rejects.toThrow();
+    expect(await review()).toMatchObject({ status: 'failed', attempts: 3 });
+    await execute(1);
+    expect(run).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('NFR-REL-007: hold a review only while the worker reports', () => {
+  /** Start a review that runs until finish() is called or it is aborted. */
+  async function startLongReview() {
+    let finish = () => {};
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    run.mockImplementationOnce(
+      (_, signal) =>
+        new Promise((resolve, reject) => {
+          finish = resolve;
+          signal.addEventListener('abort', () => reject(new Error('Aborted')));
+        }),
+    );
+    const done = execute(0);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+    return { done, finish };
+  }
+
+  it('extends its claim while the review runs', async () => {
+    const { done, finish } = await startLongReview();
+    await prisma.review.updateMany({ data: { leaseExpiresAt: new Date(0) } });
+    vi.advanceTimersByTime(5000);
+    await vi.waitFor(async () => {
+      expect((await review()).leaseExpiresAt!.getTime()).toBeGreaterThan(Date.now() + 50_000);
+    });
+
+    finish();
+    await done;
+    expect(await review()).toMatchObject({ status: 'completed', leaseExpiresAt: null });
+  });
+
+  it('stops working when the review is cancelled', async () => {
+    const { done } = await startLongReview();
+    await prisma.review.updateMany({ data: { status: 'cancelled' } });
+    vi.advanceTimersByTime(5000);
+    await done;
+
+    expect(await review()).toMatchObject({ status: 'cancelled' });
+  });
+
+  it('ignores the result of a worker that was replaced', async () => {
+    const { done, finish } = await startLongReview();
+    // The first worker froze, so another one started attempt 2.
+    await prisma.review.updateMany({ data: { attempts: 2 } });
+    finish();
+    await done;
+
+    expect(await review()).toMatchObject({ status: 'running', attempts: 2 });
   });
 });
 

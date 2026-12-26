@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService, type PullRequest, type Repository } from '@slopslap/backend';
-import { GitHubUnavailableError } from '../github/github-app.js';
+import {
+  cancelReviews,
+  GitHubApp,
+  GitHubUnavailableError,
+  PrismaService,
+  type PullRequest,
+  type Repository,
+} from '@slopslap/backend';
 import { decideSchedule } from './decide-schedule.js';
 import { ReviewSchedule, ScheduleConflictError } from './review-schedule.js';
 
@@ -14,15 +20,17 @@ const UNCONFIRMED_DELAY_MS = 30 * 1000;
 export class DueReviews {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly github: GitHubApp,
     private readonly schedule: ReviewSchedule,
   ) {}
 
   async request(now: Date): Promise<void> {
-    // Disconnecting a repository cancels its waiting reviews (FR-PR-003).
+    // Disconnecting a repository cancels its reviews (FR-PR-003).
     await this.prisma.pullRequest.updateMany({
       where: { reviewDueAt: { not: null }, repository: { disconnectedAt: { not: null } } },
       data: { scheduledSha: null, reviewDueAt: null, version: { increment: 1 } },
     });
+    await cancelReviews(this.prisma, { pullRequest: { repository: { disconnectedAt: { not: null } } } });
 
     const due = await this.prisma.pullRequest.findMany({
       where: { reviewDueAt: { lte: now } },
@@ -39,10 +47,10 @@ export class DueReviews {
   ): Promise<void> {
     try {
       // The pull request may have changed without an event reaching Slopslap, so check it again.
-      const current = await this.schedule.readFromGitHub(pullRequest.repository, pullRequest.number);
+      const current = await this.github.readPullRequest(pullRequest.repository, pullRequest.number);
       const decision = decideSchedule(pullRequest.scheduledSha, current, 'push', now);
       if (decision.action === 'keep') await this.accept(pullRequest, current.headSha);
-      else await this.schedule.apply(this.prisma, { pullRequest, decision });
+      else await this.prisma.$transaction((tx) => this.schedule.apply(tx, { pullRequest, decision }));
     } catch (error) {
       if (error instanceof GitHubUnavailableError) await this.postpone(pullRequest, now);
       // An event changed the pull request during the check. Its new deadline applies.

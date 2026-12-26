@@ -1,4 +1,4 @@
-import type { AppAccess } from '../github/github-app.js';
+import type { AppAccess } from '@slopslap/backend';
 
 export type RemovalDecision = 'disconnect' | 'ignore' | 'retry';
 

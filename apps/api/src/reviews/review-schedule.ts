@@ -1,7 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { type Prisma, PrismaService, type PullRequest, type Repository } from '@slopslap/backend';
-import { GitHubApp } from '../github/github-app.js';
-import { type CurrentPullRequest, decideSchedule, type ScheduleDecision } from './decide-schedule.js';
+import {
+  cancelReviews,
+  GitHubApp,
+  type Prisma,
+  PrismaService,
+  type PullRequest,
+  type Repository,
+} from '@slopslap/backend';
+import { decideSchedule, type ScheduleDecision } from './decide-schedule.js';
 
 /** The fields used from GitHub's "pull_request" event. */
 export interface PullRequestPayload {
@@ -49,7 +55,8 @@ export class ReviewSchedule {
 
     // Read the row before asking GitHub. If the row changes in between, the answer may be outdated.
     const pullRequest = await this.findOrCreate(repository.id, number);
-    const current = await this.readFromGitHub(repository, number);
+    // Events can arrive late or out of order, so use the current state instead of the event's.
+    const current = await this.github.readPullRequest(repository, number);
     const decision = decideSchedule(pullRequest.scheduledSha, current, trigger, receivedAt);
     return decision.action === 'keep' ? null : { pullRequest, decision };
   }
@@ -58,8 +65,13 @@ export class ReviewSchedule {
   async apply(tx: Prisma.TransactionClient, { pullRequest, decision }: ScheduleChange): Promise<void> {
     const { id, version, reviewDueAt } = pullRequest;
     const isScheduled = decision.action === 'schedule';
-    // Nothing is waiting, so there is nothing to cancel. Remember the revision that was already reviewed.
-    if (!isScheduled && !reviewDueAt) return;
+    // Stop the reviews that this change makes obsolete, even if one is already running (FR-PR-003).
+    const cancelled = await cancelReviews(tx, {
+      pullRequestId: id,
+      ...(isScheduled && { headSha: { not: decision.headSha } }),
+    });
+    // Nothing was waiting or running. Remember the revision that was already reviewed.
+    if (!isScheduled && !reviewDueAt && cancelled === 0) return;
 
     const { count } = await tx.pullRequest.updateMany({
       where: { id, version },
@@ -77,18 +89,5 @@ export class ReviewSchedule {
     return this.prisma.pullRequest.findUniqueOrThrow({
       where: { repositoryId_number: { repositoryId, number } },
     });
-  }
-
-  /** Events can arrive late or out of order, so read the current state instead of using the event's. */
-  async readFromGitHub(
-    { installationId, githubId }: Repository,
-    number: number,
-  ): Promise<CurrentPullRequest> {
-    const client = await this.github.openRepository(installationId, { repository_ids: [Number(githubId)] });
-    const found = await client?.get<{ state: string; draft: boolean; head: { sha: string } }>(
-      `/repositories/${githubId}/pulls/${number}`,
-    );
-    if (!found) return { headSha: '', isEligible: false };
-    return { headSha: found.head.sha, isEligible: found.state === 'open' && !found.draft };
   }
 }

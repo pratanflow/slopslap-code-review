@@ -1,7 +1,7 @@
 import { type KeyObject, sign } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import type { Config } from '../config/config.js';
-import { CONFIG } from '../config/config.module.js';
+import { type BackendConfig, CONFIG } from '../config.js';
+import type { Repository } from '../generated/prisma/client.js';
 
 const API = 'https://api.github.com';
 const TIMEOUT_MS = 10_000;
@@ -26,6 +26,13 @@ export interface InstalledRepository {
   name: string;
   /** What the App may do in the repository. */
   permissions: Record<string, string>;
+}
+
+/** The pull request as GitHub reports it now, not as an event described it. */
+export interface CurrentPullRequest {
+  headSha: string;
+  /** Open and not a draft. */
+  isEligible: boolean;
 }
 
 /** Reads GitHub data with a token limited to one repository. */
@@ -68,7 +75,7 @@ export class RepositoryClient {
 
 @Injectable()
 export class GitHubApp {
-  constructor(@Inject(CONFIG) private readonly config: Config) {}
+  constructor(@Inject(CONFIG) private readonly config: BackendConfig) {}
 
   /** Find a repository by name, or return null if it does not exist or the App is not installed on it. */
   async findRepository(owner: string, name: string): Promise<InstalledRepository | null> {
@@ -123,6 +130,19 @@ export class GitHubApp {
       if (error instanceof GitHubUnavailableError) return 'unknown';
       throw error;
     }
+  }
+
+  /** Read a pull request. One that the App can no longer see is not eligible. */
+  async readPullRequest(
+    { installationId, githubId }: Pick<Repository, 'installationId' | 'githubId'>,
+    number: number,
+  ): Promise<CurrentPullRequest> {
+    const client = await this.openRepository(installationId, { repository_ids: [Number(githubId)] });
+    const found = await client?.get<{ state: string; draft: boolean; head: { sha: string } }>(
+      `/repositories/${githubId}/pulls/${number}`,
+    );
+    if (!found) return { headSha: '', isEligible: false };
+    return { headSha: found.head.sha, isEligible: found.state === 'open' && !found.draft };
   }
 
   private createJwt(): string {

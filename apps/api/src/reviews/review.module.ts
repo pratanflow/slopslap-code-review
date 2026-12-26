@@ -7,6 +7,7 @@ import { CONFIG } from '../config/config.module.js';
 import { DueReviews } from './due-reviews.js';
 import { ReviewLoop } from './review-loop.js';
 import { ReviewOutbox } from './review-outbox.js';
+import { ReviewRecovery } from './review-recovery.js';
 import { ReviewSchedule } from './review-schedule.js';
 
 @Module({
@@ -24,7 +25,7 @@ import { ReviewSchedule } from './review-schedule.js';
       }),
     }),
   ],
-  providers: [ReviewSchedule, DueReviews, ReviewOutbox, ReviewLoop],
+  providers: [ReviewSchedule, DueReviews, ReviewRecovery, ReviewOutbox, ReviewLoop],
   exports: [ReviewSchedule],
 })
 export class ReviewModule {}

@@ -49,7 +49,7 @@ cp apps/worker/.env.example apps/worker/.env
 pnpm --filter @slopslap/backend db:deploy
 ```
 
-Fill in the empty values in `apps/api/.env` before starting the API. Placeholder GitHub values are enough unless you need to sign in, but the private key must be a real key file. To create a throwaway one, run `openssl genrsa -out <path> 2048`.
+Fill in the empty values in both files before starting the API and worker. Placeholder GitHub values are enough unless you need to sign in, but the private key must be a real key file. To create a throwaway one, run `openssl genrsa -out <path> 2048`.
 
 Build first, then use one terminal per process, each opened at the repository root. Press Ctrl+C to stop a process.
 
@@ -70,15 +70,15 @@ The API reads `apps/api/.env`, created in step 3. It stops at startup if a value
 | Variable | Process | Default | Purpose |
 | --- | --- | --- | --- |
 | `PORT` | API | `3000` | HTTP port |
-| `DATABASE_URL` | API | None, required | PostgreSQL connection URL |
-| `REDIS_URL` | API | None, required | Redis connection URL for the review queue |
+| `DATABASE_URL` | API, worker | None, required | PostgreSQL connection URL |
+| `REDIS_URL` | API, worker | None, required | Redis connection URL for the review queue |
 | `API_URL` | API, dashboard | Required by the API. The dashboard defaults to `http://localhost:3000`. | Public origin of the API, without a path |
 | `WEB_URL` | API | None, required | Public origin of the dashboard, the only site allowed to call the API from a browser |
 | `BETTER_AUTH_SECRET` | API | None, required | Signs session cookies and encrypts GitHub tokens. At least 32 characters. |
 | `GITHUB_CLIENT_ID` | API | None, required | Client ID of the GitHub App |
 | `GITHUB_CLIENT_SECRET` | API | None, required | Client secret of the GitHub App |
-| `GITHUB_APP_ID` | API | None, required | App ID of the GitHub App |
-| `GITHUB_APP_PRIVATE_KEY_PATH` | API | None, required | Path to the GitHub App's private key file. Keep the file outside the repository. |
+| `GITHUB_APP_ID` | API, worker | None, required | App ID of the GitHub App |
+| `GITHUB_APP_PRIVATE_KEY_PATH` | API, worker | None, required | Path to the GitHub App's private key file. Keep the file outside the repository. |
 | `GITHUB_WEBHOOK_SECRET` | API | None, required | Verifies that a webhook came from GitHub. Must match the secret in the GitHub App settings. At least 32 characters. |
 
 A variable set in the shell overrides the file. Git and Docker builds ignore `.env` files. Never put a real secret in `.env.example`.
@@ -130,7 +130,7 @@ These rules come from [NFR-MAINT-001](requirements.md#nfr-maint-001--keep-requir
 | `fnm` or `pnpm` is not found after installation | Close every terminal and restart the editor so they pick up the new `PATH`. |
 | `PostgreSQL is not reachable` | Run `docker compose up -d --wait`. On WSL, keep a WSL terminal open, because WSL stops its containers when it goes idle. |
 | `Redis is unavailable` in the API log | Run `docker compose up -d --wait`. Accepted reviews stay in PostgreSQL and are queued when Redis returns. |
-| `DATABASE_URL is required` | Create `apps/api/.env` as shown in step 3. |
+| `DATABASE_URL is required` | Create `apps/api/.env` and `apps/worker/.env` as shown in step 3. |
 | `EADDRINUSE` | Another process is using the port. Stop it, or change `PORT` for the API or `--port` for the dashboard. |
 | `Cannot find module` for `dist/main.js` | Run `pnpm build` first. |
 
