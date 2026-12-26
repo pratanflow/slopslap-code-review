@@ -44,7 +44,7 @@ export function ReviewRequest({ apiUrl, repositoryId, onClose }: Props) {
 
   return (
     <div role="group" aria-label="Request a review" className="flex w-full flex-col gap-3 text-sm">
-      <p className="text-neutral-600">Reviews are still a test. They read no code and produce no report.</p>
+      <p className="text-neutral-600">The review sends the changed code to an AI provider. Findings are saved, but there is no report yet.</p>
       {pullRequests?.length === 0 && <p>There are no open pull requests that are ready for review.</p>}
       {pullRequests && pullRequests.length > 0 && (
         <ActionSearchBar
