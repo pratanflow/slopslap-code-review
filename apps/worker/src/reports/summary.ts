@@ -1,7 +1,8 @@
 import type { CoverageGap } from '../context/change.js';
 import type { AdvisoryCandidate, DefectCandidate } from '../pipeline/candidate-prompt.js';
-import type { Evidence, LineRange } from '../pipeline/line-range.js';
+import type { Evidence } from '../pipeline/line-range.js';
 import type { Coverage } from '../reviews/coverage.js';
+import { linksTo } from './code-links.js';
 import { code, plain } from './markdown.js';
 
 /** The first line of every summary. It is invisible on GitHub and lets Slopslap find its comment again. */
@@ -62,12 +63,7 @@ export function renderSummary(report: Report): string {
   const defects = SEVERITIES.flatMap((severity) =>
     report.defects.filter(({ candidate }) => candidate.severity === severity),
   );
-  const link = ({ path, startLine, endLine }: LineRange) => {
-    const file = path.split('/').map(encodeURIComponent).join('/');
-    const lines = startLine === endLine ? `${startLine}` : `${startLine}-${endLine}`;
-    const anchor = startLine === endLine ? `L${startLine}` : `L${startLine}-L${endLine}`;
-    return `[${code(`${path}:${lines}`)}](<${report.repositoryUrl}/blob/${headSha}/${file}#${anchor}>)`;
-  };
+  const link = linksTo(report.repositoryUrl, headSha);
   const cite = (evidence: Evidence[]) =>
     evidence.map((item) => `\n    - ${link(item)}: ${plain(item.observation)}`).join('');
 

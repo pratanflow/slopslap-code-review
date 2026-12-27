@@ -13,6 +13,7 @@ import {
 } from '@slopslap/backend';
 import { Queue } from 'bullmq';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { InlinePublisher } from '../src/reports/inline-publisher.js';
 import { SummaryPublisher } from '../src/reports/summary-publisher.js';
 import type { Coverage } from '../src/reviews/coverage.js';
 import { ReviewExecution } from '../src/reviews/review-execution.js';
@@ -25,6 +26,7 @@ const run = vi.fn<ReviewRunner['run']>();
 const readPullRequest = vi.fn<() => Promise<CurrentPullRequest>>();
 const compare = vi.fn<GitHubApp['compare']>();
 const listFiles = vi.fn<GitHubApp['listFiles']>();
+const publishInline = vi.fn<InlinePublisher['publish']>();
 const publish = vi.fn<SummaryPublisher['publish']>();
 const queue = new Queue(REVIEW_QUEUE, { connection: { url: process.env.REDIS_URL! } });
 
@@ -46,6 +48,8 @@ async function startWorker(): Promise<INestApplicationContext> {
     .useValue({ run })
     .overrideProvider(SummaryPublisher)
     .useValue({ publish })
+    .overrideProvider(InlinePublisher)
+    .useValue({ publish: publishInline })
     .overrideProvider(GitHubApp)
     .useValue({ readPullRequest, compare, listFiles })
     .compile();
@@ -86,6 +90,7 @@ afterEach(() => {
   vi.useRealTimers();
   run.mockReset();
   publish.mockReset();
+  publishInline.mockReset();
 });
 
 afterAll(async () => {
@@ -324,6 +329,36 @@ describe('FR-REPORT-001: publish the result before the review ends', () => {
   });
 });
 
+describe('FR-REPORT-002: comment on lines after the summary', () => {
+  it('passes on the change that was reviewed', async () => {
+    publishInline.mockImplementation(async () => expect(publish).toHaveBeenCalledOnce());
+    await execute(0);
+
+    expect(publishInline).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: reviewId }),
+      run.mock.calls[0]![1],
+      expect.any(AbortSignal),
+    );
+    expect((await review()).status).toBe('completed');
+  });
+
+  it('writes no inline comment if the summary was withheld', async () => {
+    publish.mockResolvedValue(false);
+    await execute(0);
+    expect(publishInline).not.toHaveBeenCalled();
+  });
+
+  it('tries again if one fails, and remembers that the summary was published', async () => {
+    publishInline.mockRejectedValue(new GitHubUnavailableError());
+    await expect(execute(0)).rejects.toThrow();
+    expect(await review()).toMatchObject({ status: 'queued', publishedAt: null });
+
+    await prisma.review.updateMany({ data: { attempts: 2 } });
+    await execute(1);
+    expect(await review()).toMatchObject({ status: 'completed', publishedAt: expect.any(Date) });
+  });
+});
+
 describe('NFR-REL-007: hold a review only while the worker reports', () => {
   /** Start a review that runs until finish() is called or it is aborted. */
   async function startLongReview() {
@@ -392,8 +427,9 @@ describe('ADR 0015: keep repository code only while a review needs it', () => {
   }
 
   async function expectReleased(inspect: () => string[]): Promise<void> {
-    // The mock remembers its arguments, which the real runner does not.
+    // The mocks remember their arguments, which the real services do not.
     run.mockReset();
+    publishInline.mockReset();
     await vi.waitFor(() => expect(inspect()).toEqual(['released', 'released']));
   }
 

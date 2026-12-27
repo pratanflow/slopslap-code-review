@@ -123,27 +123,29 @@ model ReviewedBundle {
 
 // A claim about the change. Never show it as confirmed unless its outcome is "valid" (FR-VERIFY-001).
 model Finding {
-  id            String            @id @default(uuid())
-  bundle        ReviewedBundle    @relation(fields: [bundleId], references: [id], onDelete: Cascade)
-  bundleId      String
+  id              String            @id @default(uuid())
+  bundle          ReviewedBundle    @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  bundleId        String
   // The order in which the model named it.
-  position      Int
-  kind          FindingKind
+  position        Int
+  kind            FindingKind
   // The claim as the model made it, including its location and, for a defect, its severity.
-  candidate     Json
+  candidate       Json
   // Null until the checks are finished.
-  outcome       FindingOutcome?
+  outcome         FindingOutcome?
   // At most two per review (FR-VERIFY-002).
-  assessments   Int               @default(0)
+  assessments     Int               @default(0)
   // The first answer if it was uncertain, so that a retry continues with the second assessment.
-  firstVerdict  Json?
+  firstVerdict    Json?
   // Set instead of an outcome if asking again would fail the same way.
-  failure       InferenceFailure?
+  failure         InferenceFailure?
   // The code that decided the outcome.
-  evidence      Json?
+  evidence        Json?
+  // GitHub's ID of the inline comment that shows it. Null if it has none.
+  inlineCommentId String?
   // What a person must find out. Only if unresolved.
-  question      String?
-  promptVersion String?
+  question        String?
+  promptVersion   String?
 
   @@unique([bundleId, position])
 }

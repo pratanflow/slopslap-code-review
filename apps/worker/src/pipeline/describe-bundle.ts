@@ -1,4 +1,5 @@
 import type { ChangedFile, CoverageGap } from '../context/change.js';
+import { readPatch } from '../context/patch.js';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
 
 /** About 60,000 tokens of code. */
@@ -86,18 +87,11 @@ function numberSource(source: string): NumberedCode {
 function numberPatch(patch: string): NumberedCode {
   const lines: string[] = [];
   const numbers: number[] = [];
-  let next = 0;
-  for (const line of patch.split('\n')) {
-    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(line);
-    if (hunk) {
-      next = Number(hunk[1]);
-      lines.push('...');
-    } else if (line.startsWith('-')) {
-      lines.push(`- | ${clean(line.slice(1))}`);
-    } else if (line.startsWith('+') || line.startsWith(' ')) {
-      lines.push(`${line[0]}${next} | ${clean(line.slice(1))}`);
-      numbers.push(next++);
-    }
+  for (const { type, number, text } of readPatch(patch)) {
+    if (type === 'hunk') lines.push('...');
+    else if (type === 'removed') lines.push(`- | ${clean(text)}`);
+    else lines.push(`${type === 'added' ? '+' : ' '}${number} | ${clean(text)}`);
+    if (number !== undefined) numbers.push(number);
   }
   return { lines, numbers };
 }

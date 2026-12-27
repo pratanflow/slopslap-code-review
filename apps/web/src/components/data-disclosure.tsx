@@ -47,8 +47,8 @@ export function DataDisclosure() {
         <div>
           <dt>Who sees the results</dt>
           <dd>
-            Slopslap writes them in a comment on the pull request. Everyone who can read the repository can read the
-            comment. In a public repository, that is everyone. The comment stays on GitHub after you disconnect.
+            Slopslap writes them in comments on the pull request. Everyone who can read the repository can read the
+            comments. In a public repository, that is everyone. The comments stay on GitHub after you disconnect.
           </dd>
         </div>
         <div>
