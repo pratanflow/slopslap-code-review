@@ -66,6 +66,20 @@ export interface RevisionFiles {
   read(path: string): Promise<string>;
 }
 
+export interface LineSpan {
+  start: number;
+  end: number;
+}
+
+/** A comment on lines of the new version of a file. */
+export interface InlineComment {
+  id: string;
+  body: string;
+  path: string;
+  /** Where the lines are now. Null if a later commit changed them. */
+  lines: LineSpan | null;
+}
+
 /** What GitHub needs to find a repository, even after a rename. */
 export type RepositoryIdentity = Pick<Repository, 'installationId' | 'githubId'>;
 
@@ -95,9 +109,9 @@ export class RepositoryClient {
   }
 
   /** Create or change one resource, or return null if GitHub reports that it does not exist. */
-  async send<T>(method: 'POST' | 'PATCH', path: string, content: object): Promise<T | null> {
+  async send<T>(method: 'POST' | 'PATCH', path: string, content: object, missing = [404]): Promise<T | null> {
     const { status, body } = await request<T>(method, path, this.token, content);
-    if (status === 404) return null;
+    if (missing.includes(status)) return null;
     if (status !== 200 && status !== 201) {
       throw new GitHubUnavailableError(`${method} ${path} returned HTTP ${status}.`);
     }
@@ -282,6 +296,49 @@ export class GitHubApp {
     const client = await this.requireRepository(repository);
     const path = `/repositories/${repository.githubId}/issues/comments/${commentId}`;
     return (await client.send('PATCH', path, { body })) !== null;
+  }
+
+  /** List the inline comments that apps wrote on a pull request. GitHub does not say which app. */
+  async listInlineComments(repository: RepositoryIdentity, number: number): Promise<InlineComment[]> {
+    const client = await this.requireRepository(repository);
+    const comments = await client.list<{
+      id: number;
+      body: string;
+      path: string;
+      line: number | null;
+      start_line: number | null;
+      user: { type: string } | null;
+    }>(`/repositories/${repository.githubId}/pulls/${number}/comments`);
+    return comments
+      .filter(({ user }) => user?.type === 'Bot')
+      .map(({ id, body, path, line, start_line: startLine }) => ({
+        id: String(id),
+        body,
+        path,
+        lines: line === null ? null : { start: startLine ?? line, end: line },
+      }));
+  }
+
+  /** Comment on lines of a revision, and return the ID. Return null if GitHub cannot show a comment there. */
+  async createInlineComment(
+    repository: RepositoryIdentity,
+    number: number,
+    headSha: string,
+    { path, lines, body }: Omit<InlineComment, 'id'> & { lines: LineSpan },
+  ): Promise<string | null> {
+    const client = await this.requireRepository(repository);
+    const url = `/repositories/${repository.githubId}/pulls/${number}/comments`;
+    const content = {
+      body,
+      commit_id: headSha,
+      path,
+      line: lines.end,
+      side: 'RIGHT',
+      ...(lines.start < lines.end && { start_line: lines.start, start_side: 'RIGHT' }),
+    };
+    // GitHub answers 422 if the lines are not part of the diff.
+    const created = await client.send<{ id: number }>('POST', url, content, [422]);
+    return created && String(created.id);
   }
 
   private async requireRepository(repository: RepositoryIdentity): Promise<RepositoryClient> {

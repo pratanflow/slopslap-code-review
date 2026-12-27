@@ -18,6 +18,7 @@ import {
 } from '@slopslap/backend';
 import type { ReviewInput } from '../context/review-input.js';
 import { ReviewInputReader } from '../context/review-input-reader.js';
+import { InlinePublisher } from '../reports/inline-publisher.js';
 import { SummaryPublisher } from '../reports/summary-publisher.js';
 import type { Coverage } from './coverage.js';
 import { storable } from './review-checkpoints.js';
@@ -42,6 +43,7 @@ export class ReviewExecution {
     private readonly inputs: ReviewInputReader,
     private readonly runner: ReviewRunner,
     private readonly summaries: SummaryPublisher,
+    private readonly inlineComments: InlinePublisher,
   ) {}
 
   async execute(reviewId: string): Promise<void> {
@@ -110,7 +112,7 @@ export class ReviewExecution {
       abort.signal.throwIfAborted();
       coverage = await this.runner.run(review, input, abort.signal);
       abort.signal.throwIfAborted();
-      publishedAt = await this.publish(review, coverage);
+      publishedAt = await this.publish(review, input, coverage, abort.signal);
     } catch (error) {
       // The review no longer belongs to this worker, so there is nothing to record.
       if (abort.signal.aborted) return;
@@ -128,10 +130,16 @@ export class ReviewExecution {
   }
 
   /**
-   * Publish the result if the pull request still needs it, and return when that happened. If GitHub is unavailable,
-   * a retry continues from the saved findings. The last attempt keeps the result without publishing it.
+   * Publish the result if the pull request still needs it, and return when the summary was written. If GitHub is
+   * unavailable, a retry continues from the saved findings. The last attempt keeps the result in any case.
    */
-  private async publish(review: Review, coverage: Coverage): Promise<Date | null> {
+  private async publish(
+    review: Review,
+    input: ReviewInput,
+    coverage: Coverage,
+    signal: AbortSignal,
+  ): Promise<Date | null> {
+    let publishedAt: Date | null = null;
     try {
       // The repository may have been disconnected, and the pull request changed, while the review ran.
       const target = await this.prisma.review.findFirst({
@@ -145,11 +153,14 @@ export class ReviewExecution {
         await this.drop(target);
         return null;
       }
-      return (await this.summaries.publish(review, coverage)) ? new Date() : null;
+      if (!(await this.summaries.publish(review, coverage))) return null;
+      publishedAt = new Date();
+      await this.inlineComments.publish(review, input, signal);
+      return publishedAt;
     } catch (error) {
       if (!(error instanceof GitHubUnavailableError) || review.attempts < MAX_ATTEMPTS) throw error;
-      this.logger.warn(`The result of review ${review.id} could not be published.`);
-      return null;
+      this.logger.warn(`The result of review ${review.id} could not be fully published.`);
+      return publishedAt;
     }
   }
 
