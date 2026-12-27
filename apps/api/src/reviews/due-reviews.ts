@@ -69,7 +69,9 @@ export class DueReviews {
       });
       // Another API process accepted it, or an event changed it.
       if (count === 0) return;
-      return tx.review.create({ data: { pullRequestId: id, headSha, requestId, outboxEntry: { create: {} } } });
+      return tx.review.create({
+        data: { pullRequestId: id, headSha, requestId, trigger: 'event', outboxEntry: { create: {} } },
+      });
     });
     if (!review || !triggeredAt) return;
     const step = { reviewId: review.id, attempt: 0, operation: 'debounce', outcome: 'succeeded' } as const;

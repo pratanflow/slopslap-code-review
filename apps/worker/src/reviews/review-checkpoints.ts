@@ -25,9 +25,16 @@ import {
   defectCandidate,
 } from '../pipeline/candidate-prompt.js';
 import type { Candidates } from '../pipeline/find-candidates.js';
-import { type VerdictAnswer, verdictAnswer } from '../pipeline/verdict-prompt.js';
+import { MATCH_PROMPT_VERSION } from '../pipeline/match-claim.js';
+import { VERDICT_PROMPT_VERSION, type VerdictAnswer, verdictAnswer } from '../pipeline/verdict-prompt.js';
 import type { Verification } from '../pipeline/verify-candidate.js';
 import { type Coverage, measureCoverage } from './coverage.js';
+
+const PROMPT_VERSIONS: Record<InferenceStage, string> = {
+  candidates: CANDIDATE_PROMPT_VERSION,
+  verification: VERDICT_PROMPT_VERSION,
+  comparison: MATCH_PROMPT_VERSION,
+};
 
 /** A claim of one review, and the code that it depends on. */
 export interface FindingInContext {
@@ -280,7 +287,15 @@ export class ReviewCheckpoints {
   /** The answer was paid for, so count it even if the review was cancelled in the meantime (FR-EVAL-001). */
   private async saveUsage(usage: Usage, stage: InferenceStage): Promise<void> {
     await this.prisma.inferenceUsage.createMany({
-      data: [{ ...usage, stage, reviewId: this.attempt.id, attempt: this.attempt.attempts }],
+      data: [
+        {
+          ...usage,
+          stage,
+          promptVersion: PROMPT_VERSIONS[stage],
+          reviewId: this.attempt.id,
+          attempt: this.attempt.attempts,
+        },
+      ],
       skipDuplicates: true,
     });
   }

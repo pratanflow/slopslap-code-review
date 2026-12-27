@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { inContext, PrismaService, recordStep, retryOrFail, type Review } from '@slopslap/backend';
+import { inContext, LEASE_MS, PrismaService, recordStep, retryOrFail, type Review } from '@slopslap/backend';
 
 const BATCH_SIZE = 100;
 
@@ -20,10 +20,14 @@ export class ReviewRecovery {
   private async takeBack(review: Review, now: Date): Promise<void> {
     // Another API process may have been faster. Only one of them records the end of the attempt.
     if (!(await retryOrFail(this.prisma, review, 0))) return;
-    const { id: reviewId, attempts: attempt, requestId, startedAt } = review;
+    const { id: reviewId, attempts: attempt, requestId } = review;
+    const startedAt = review.startedAt ?? now;
+    // The last sign of the worker. The time until the review continues counts from here.
+    const lostAt = (review.leaseExpiresAt ?? now).getTime() - LEASE_MS;
+    const finishedAt = new Date(Math.max(lostAt, startedAt.getTime()));
     const step = { reviewId, attempt, operation: 'attempt', outcome: 'failed', category: 'interrupted' } as const;
     await inContext({ requestId: requestId ?? undefined }, () =>
-      recordStep(this.prisma, { ...step, startedAt: startedAt ?? now, finishedAt: now }),
+      recordStep(this.prisma, { ...step, startedAt, finishedAt }),
     );
   }
 }

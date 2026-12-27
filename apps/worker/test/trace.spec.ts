@@ -11,6 +11,8 @@ import {
   traceStep,
 } from '@slopslap/backend';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CANDIDATE_PROMPT_VERSION } from '../src/pipeline/candidate-prompt.js';
+import { VERDICT_PROMPT_VERSION } from '../src/pipeline/verdict-prompt.js';
 import { ReviewExecution } from '../src/reviews/review-execution.js';
 import { ReviewProcessor } from '../src/reviews/review-processor.js';
 import { WorkerModule } from '../src/worker.module.js';
@@ -152,6 +154,11 @@ describe('NFR-OBS-001: trace a review', () => {
     // The log has the same steps, connected to the request that started the review.
     const events = lines.map((text) => JSON.parse(text)).filter(({ reviewId: id }) => id === reviewId);
     expect(events).toHaveLength(7);
+    const usage = await prisma.inferenceUsage.findMany({ where: { reviewId }, orderBy: { createdAt: 'asc' } });
+    expect(usage.map(({ stage, promptVersion }) => [stage, promptVersion])).toEqual([
+      ['candidates', CANDIDATE_PROMPT_VERSION],
+      ['verification', VERDICT_PROMPT_VERSION],
+    ]);
     for (const event of events) expect(event).toMatchObject({ requestId: 'request-1', attempt: 1, service: 'worker' });
   });
 

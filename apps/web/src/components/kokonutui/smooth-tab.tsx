@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 export interface SmoothTabItem {
   id: string;
   title: string;
-  count: number;
+  count?: number;
 }
 
 interface SmoothTabProps {
@@ -175,7 +175,9 @@ export default function SmoothTab({
               type="button"
             >
               {item.title}
-              <span className="tabular-nums opacity-60">{item.count}</span>
+              {item.count !== undefined && (
+                <span className="tabular-nums opacity-60">{item.count}</span>
+              )}
             </button>
           ))}
           {/* The same labels in the active color, clipped to the indicator. */}
@@ -188,7 +190,9 @@ export default function SmoothTab({
             {items.map((item) => (
               <span className={TAB} key={item.id}>
                 {item.title}
-                <span className="tabular-nums opacity-60">{item.count}</span>
+                {item.count !== undefined && (
+                  <span className="tabular-nums opacity-60">{item.count}</span>
+                )}
               </span>
             ))}
           </div>

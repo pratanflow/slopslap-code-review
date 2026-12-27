@@ -1,6 +1,8 @@
 export interface SignedInUser {
   id: string;
   name: string;
+  /** May see the operator pages. The API checks it again there. */
+  isOperator: boolean;
 }
 
 // The session cookie belongs to the API's origin, so every call must include credentials.

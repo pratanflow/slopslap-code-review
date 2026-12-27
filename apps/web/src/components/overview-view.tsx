@@ -5,7 +5,7 @@ import { SEVERITIES } from '@/components/severities';
 import { describeRate, type Overview, type TokenUsage } from '@/lib/overview';
 import { describeMs } from '@/lib/reports';
 
-const OUTCOMES = [
+export const OUTCOMES = [
   { id: 'completed', label: 'Completed', className: 'bg-emerald-500' },
   { id: 'partial', label: 'Incomplete', className: 'bg-amber-400' },
   { id: 'failed', label: 'Failed', className: 'bg-rose-500' },
