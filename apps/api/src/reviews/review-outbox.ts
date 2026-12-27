@@ -1,6 +1,6 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
-import { PrismaService, REVIEW_QUEUE } from '@slopslap/backend';
+import { inContext, PrismaService, recordStep, REVIEW_QUEUE } from '@slopslap/backend';
 import type { Queue } from 'bullmq';
 
 const BATCH_SIZE = 100;
@@ -28,11 +28,16 @@ export class ReviewOutbox {
       where: { dispatchedAt: null, dispatchAt: { lte: now }, review: { status: 'queued' } },
       orderBy: { dispatchAt: 'asc' },
       take: BATCH_SIZE,
+      include: { review: { select: { attempts: true, requestId: true } } },
     });
-    for (const { reviewId } of waiting) {
+    for (const { reviewId, dispatchAt, review } of waiting) {
       if (!(await this.enqueue(reviewId))) return;
       // A crash before this line queues the review again, which replaces its waiting job.
       await this.prisma.outboxEntry.updateMany({ where: { reviewId }, data: { dispatchedAt: now } });
+      const step = { reviewId, attempt: review.attempts + 1, operation: 'dispatch', outcome: 'succeeded' } as const;
+      await inContext({ requestId: review.requestId ?? undefined }, () =>
+        recordStep(this.prisma, { ...step, startedAt: dispatchAt, finishedAt: new Date() }),
+      );
     }
   }
 

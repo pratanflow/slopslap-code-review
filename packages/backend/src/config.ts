@@ -11,17 +11,18 @@ export interface BackendConfig {
 
 export const CONFIG = Symbol('CONFIG');
 
-// Errors never include the rejected value because it may contain a password.
+/** A setting is missing or wrong. The message never includes the rejected value, because it may be a password. */
+export class ConfigError extends Error {}
 
 export function requireValue(name: string, value: string | undefined): string {
-  if (!value) throw new Error(`${name} is required.`);
+  if (!value) throw new ConfigError(`${name} is required.`);
   return value;
 }
 
 export function parseDatabaseUrl(value: string | undefined): string {
   const url = requireValue('DATABASE_URL', value);
   if (!URL.canParse(url) || !/^postgres(ql)?:$/.test(new URL(url).protocol)) {
-    throw new Error('DATABASE_URL must be a PostgreSQL connection URL.');
+    throw new ConfigError('DATABASE_URL must be a PostgreSQL connection URL.');
   }
   return url;
 }
@@ -29,7 +30,7 @@ export function parseDatabaseUrl(value: string | undefined): string {
 export function parseRedisUrl(value: string | undefined): string {
   const url = requireValue('REDIS_URL', value);
   if (!URL.canParse(url) || !/^rediss?:$/.test(new URL(url).protocol)) {
-    throw new Error('REDIS_URL must be a Redis connection URL.');
+    throw new ConfigError('REDIS_URL must be a Redis connection URL.');
   }
   return url;
 }
@@ -38,7 +39,7 @@ export function parseRedisUrl(value: string | undefined): string {
 export function parseOrigin(name: string, value: string | undefined): string {
   const url = requireValue(name, value);
   if (!URL.canParse(url) || !/^https?:$/.test(new URL(url).protocol) || new URL(url).origin !== url) {
-    throw new Error(`${name} must be an http(s) origin without a path, such as http://localhost:3000.`);
+    throw new ConfigError(`${name} must be an http(s) origin without a path, such as http://localhost:3000.`);
   }
   return url;
 }
@@ -49,6 +50,6 @@ export function readPrivateKey(value: string | undefined): KeyObject {
   try {
     return createPrivateKey(readFileSync(path));
   } catch {
-    throw new Error('GITHUB_APP_PRIVATE_KEY_PATH must point to a readable PEM private key.');
+    throw new ConfigError('GITHUB_APP_PRIVATE_KEY_PATH must point to a readable PEM private key.');
   }
 }

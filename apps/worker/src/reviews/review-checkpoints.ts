@@ -12,6 +12,7 @@ import {
   type Review,
   type Prisma,
   type PrismaClient,
+  traceStep,
 } from '@slopslap/backend';
 import { hashContext } from '../context/context-hash.js';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
@@ -54,12 +55,16 @@ export class ReviewCheckpoints {
     private readonly attempt: Attempt & Pick<Review, 'pullRequestId'>,
   ) {}
 
-  /** Ask through the client and save what each answer used, even if the answer or the review is useless. */
+  /**
+   * Ask through the client, and record each question in the trace. Save what each answer used, even if the answer or
+   * the review is useless.
+   */
   meter(client: Pick<InferenceClient, 'ask'>, stage: InferenceStage): Pick<InferenceClient, 'ask'> {
     return {
       ask: async (question, signal) => {
+        const step = { reviewId: this.attempt.id, attempt: this.attempt.attempts, operation: stage };
         try {
-          const result = await client.ask(question, signal);
+          const result = await traceStep(this.prisma, step, signal, () => client.ask(question, signal));
           await this.saveUsage(result.usage, stage);
           return result;
         } catch (error) {

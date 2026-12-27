@@ -1,5 +1,6 @@
 import {
   type BackendConfig,
+  ConfigError,
   parseDatabaseUrl,
   parseOrigin,
   parseRedisUrl,
@@ -42,7 +43,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 function parsePort(value: string): number {
   const port = Number(value);
   if (!/^\d+$/.test(value) || port < 1 || port > 65535) {
-    throw new Error('PORT must be a whole number from 1 to 65535.');
+    throw new ConfigError('PORT must be a whole number from 1 to 65535.');
   }
   return port;
 }
@@ -51,7 +52,7 @@ function parsePort(value: string): number {
 function parseGithubIds(name: string, value = ''): string[] {
   const ids = value.split(',').map((id) => id.trim()).filter(Boolean);
   if (ids.some((id) => !/^\d+$/.test(id))) {
-    throw new Error(`${name} must be a comma-separated list of numeric GitHub user IDs.`);
+    throw new ConfigError(`${name} must be a comma-separated list of numeric GitHub user IDs.`);
   }
   return ids;
 }
@@ -59,6 +60,6 @@ function parseGithubIds(name: string, value = ''): string[] {
 // A short secret could be guessed, which would let an attacker forge what it signs.
 function parseSecret(name: string, value: string | undefined): string {
   const secret = requireValue(name, value);
-  if (secret.length < 32) throw new Error(`${name} must have at least 32 characters.`);
+  if (secret.length < 32) throw new ConfigError(`${name} must have at least 32 characters.`);
   return secret;
 }

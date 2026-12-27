@@ -1,6 +1,6 @@
 import { InjectQueue, OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger, type OnModuleDestroy } from '@nestjs/common';
-import { REVIEW_QUEUE } from '@slopslap/backend';
+import { describeError, REVIEW_QUEUE } from '@slopslap/backend';
 import type { Job, Queue } from 'bullmq';
 import { ReviewExecution } from './review-execution.js';
 
@@ -26,9 +26,9 @@ export class ReviewProcessor extends WorkerHost implements OnModuleDestroy {
     if (!id) return;
     try {
       await this.execution.execute(id);
-    } catch {
+    } catch (error) {
+      this.logger.warn({ operation: 'review', outcome: 'failed', reviewId: id, ...describeError(error) });
       // BullMQ stores the error in Redis, so leave out the original, which can contain repository content.
-      this.logger.warn(`Review ${id} did not finish.`);
       throw new Error('The review did not finish.');
     }
   }

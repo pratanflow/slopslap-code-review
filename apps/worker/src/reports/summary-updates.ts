@@ -1,5 +1,5 @@
 import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
-import { GitHubRejectedError, GitHubUnavailableError, PrismaService } from '@slopslap/backend';
+import { categorize, describeError, GitHubRejectedError, GitHubUnavailableError, PrismaService } from '@slopslap/backend';
 import { SummaryPublisher } from './summary-publisher.js';
 
 const INTERVAL_MS = 1000;
@@ -51,8 +51,8 @@ export class SummaryUpdates implements OnApplicationShutdown {
     try {
       if (await this.summaries.refresh(id)) await reschedule(claimedUntil, null);
     } catch (error) {
-      // Leave out the error, which can contain repository content.
-      this.logger.warn(`The summary of pull request ${id} was not updated.`);
+      const event = { operation: 'update summary', outcome: 'failed', category: categorize(error), pullRequestId: id };
+      this.logger.warn({ ...event, ...describeError(error) });
       if (error instanceof GitHubRejectedError) await reschedule(claimedUntil, null);
       if (error instanceof GitHubUnavailableError) {
         const delay = Math.max(UNAVAILABLE_DELAY_MS, error.retryAfterMs);
@@ -64,8 +64,8 @@ export class SummaryUpdates implements OnApplicationShutdown {
   private async loop(): Promise<void> {
     try {
       await this.run(new Date());
-    } catch {
-      this.logger.warn('Could not check for outdated summaries.');
+    } catch (error) {
+      this.logger.warn({ operation: 'find outdated summaries', outcome: 'failed', ...describeError(error) });
     }
     if (!this.isStopped) this.timer = setTimeout(() => void this.loop(), INTERVAL_MS);
   }

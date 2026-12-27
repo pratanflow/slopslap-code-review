@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   cancelReviews,
+  currentContext,
   GitHubApp,
   type Prisma,
   PrismaService,
@@ -78,6 +79,8 @@ export class ReviewSchedule {
       data: {
         scheduledSha: isScheduled ? decision.headSha : null,
         reviewDueAt: isScheduled ? decision.dueAt : null,
+        requestId: isScheduled ? currentContext().requestId ?? null : null,
+        triggeredAt: isScheduled ? new Date() : null,
         version: { increment: 1 },
       },
     });
