@@ -14,7 +14,7 @@ export class InlinePublisher {
   ) {}
 
   /**
-   * Comment on each defect that has no comment yet. The summary shows all of them, so one that the diff does not
+   * Comment on each defect that has no comment yet and was not dismissed. The summary shows all of them, so one that the diff does not
    * show needs nothing more. The caller has just checked that the pull request still needs the review.
    */
   async publish(attempt: Attempt, { bundles }: Pick<ReviewInput, 'bundles'>, signal: AbortSignal): Promise<void> {
@@ -24,7 +24,13 @@ export class InlinePublisher {
         pullRequest: { include: { repository: true } },
         bundles: {
           orderBy: { createdAt: 'asc' },
-          include: { findings: { where: { kind: 'defect', outcome: 'valid' }, orderBy: { position: 'asc' } } },
+          include: {
+            findings: {
+              where: { kind: 'defect', outcome: 'valid' },
+              orderBy: { position: 'asc' },
+              include: { dismissal: true },
+            },
+          },
         },
       },
     });
@@ -32,9 +38,9 @@ export class InlinePublisher {
 
     const diff = readDiffLines(bundles.flatMap(({ files }) => files));
     const findings = review.bundles.flatMap((bundle) => bundle.findings);
-    const defects = findings.flatMap(({ id, candidate: saved, evidence, inlineCommentId }) => {
+    const defects = findings.flatMap(({ id, candidate: saved, evidence, inlineCommentId, dismissal }) => {
       const candidate = defectCandidate.parse(saved);
-      if (inlineCommentId || !['critical', 'high'].includes(candidate.severity)) return [];
+      if (inlineCommentId || dismissal || !['critical', 'high'].includes(candidate.severity)) return [];
       const placed = place(candidate, (evidence ?? []) as unknown as Evidence[], diff);
       return placed ? [{ ...placed, id }] : [];
     });

@@ -1,8 +1,9 @@
-import { type Attempt, GitHubApp, GitHubUnavailableError, PrismaService } from '@slopslap/backend';
-import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { type Attempt, GitHubApp, GitHubRejectedError, GitHubUnavailableError, PrismaService } from '@slopslap/backend';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../src/config/config.js';
 import { SUMMARY_MARKER } from '../src/reports/summary.js';
 import { SummaryPublisher } from '../src/reports/summary-publisher.js';
+import { SummaryUpdates } from '../src/reports/summary-updates.js';
 import type { Coverage } from '../src/reviews/coverage.js';
 import { advisory, defect, divisionLine } from './fixtures/findings.js';
 
@@ -160,4 +161,141 @@ it.each([
 
   expect(await publish(attempt)).toBe(false);
   expect(writes).toEqual([]);
+});
+
+describe('FR-FEEDBACK-002: correct the summary after a dismissal', () => {
+  const now = new Date('2027-01-01T10:00:00Z');
+  const later = (seconds: number) => new Date(now.getTime() + seconds * 1000);
+  const both = [
+    { kind: 'defect', candidate: defect('high', 'First.'), outcome: 'valid', evidence },
+    { kind: 'defect', candidate: defect('medium', 'Second.'), outcome: 'valid', evidence },
+  ];
+  const publisher = () => new SummaryPublisher(prisma, new GitHubApp(config), config);
+  const update = (time = now, summaries = publisher()) => new SummaryUpdates(prisma, summaries).run(time);
+  const request = (summaryDueAt = now) => prisma.pullRequest.updateMany({ data: { summaryDueAt } });
+  const dueAt = async () => (await prisma.pullRequest.findFirstOrThrow()).summaryDueAt;
+
+  /** Save a review whose summary is on GitHub. */
+  async function publishReview(headSha: string, findings: object[]): Promise<string> {
+    const attempt = await startReview(headSha, findings);
+    await publish(attempt);
+    const end = { status: 'completed', outcome: 'completed', filesTotal: 1, filesReviewed: 1, gaps: [] } as const;
+    await prisma.review.update({ where: { id: attempt.id }, data: { ...end, analyzedAt: now, publishedAt: now } });
+    writes = [];
+    return attempt.id;
+  }
+  async function dismiss(claim: string): Promise<void> {
+    const { id: findingId } = await prisma.finding.findFirstOrThrow({ where: { candidate: { path: ['claim'], equals: claim } } });
+    await prisma.findingDismissal.create({ data: { findingId, note: 'Private.' } });
+    await request();
+  }
+
+  it('removes a dismissed finding from the counts, and adds it again after a reversal', async () => {
+    await publishReview('a', both);
+    await dismiss('First.');
+    await update();
+
+    expect(comments).toHaveLength(1);
+    expect(comments[0]!.body).toContain('**1 confirmed defect** (1 medium)');
+    expect(comments[0]!.body).not.toMatch(/First|Private/);
+    expect(await dueAt()).toBeNull();
+
+    await prisma.findingDismissal.deleteMany();
+    await request();
+    await update();
+    expect(comments[0]!.body).toContain('**2 confirmed defects** (1 high, 1 medium)');
+    expect(comments).toHaveLength(1);
+  });
+
+  it('changes nothing without a request, or while the repository is disconnected', async () => {
+    await publishReview('a', both);
+    await update();
+    await request();
+    await prisma.repository.updateMany({ data: { disconnectedAt: now } });
+    await update();
+
+    expect(writes).toEqual([]);
+    expect(await dueAt()).toEqual(now);
+  });
+
+  it('shows the latest published review, even if an older one was dismissed', async () => {
+    await publishReview('a', both);
+    await publishReview('b', both.slice(1));
+    await dismiss('First.');
+    await update();
+
+    expect(comments[0]!.body).toContain('`b`');
+    expect(comments[0]!.body).toContain('**1 confirmed defect**');
+  });
+
+  it('waits while a newer review publishes its own summary', async () => {
+    await publishReview('a', both);
+    const next = await startReview('b');
+    const result = { outcome: 'completed', filesTotal: 1, filesReviewed: 1, gaps: [] } as const;
+    await prisma.review.update({ where: { id: next.id }, data: { ...result, analyzedAt: now } });
+    await dismiss('First.');
+    await update();
+
+    expect(writes).toEqual([]);
+    expect(await dueAt()).toEqual(later(60));
+  });
+
+  it('does not bring back a summary that someone deleted', async () => {
+    await publishReview('a', both);
+    comments = [];
+    await dismiss('First.');
+    await update();
+
+    expect(comments).toEqual([]);
+    expect(await dueAt()).toBeNull();
+  });
+
+  it('writes again if a finding was dismissed during the write', async () => {
+    await publishReview('a', both);
+    await dismiss('First.');
+    const answer = globalThis.fetch;
+    let isFirst = true;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      const response = await answer(url, init);
+      if (init.method === 'PATCH' && isFirst) {
+        isFirst = false;
+        await dismiss('Second.');
+      }
+      return response;
+    });
+    await update();
+
+    expect(comments[0]!.body).toContain('**0 confirmed defects**');
+  });
+
+  it('keeps a request that arrives during the work', async () => {
+    await publishReview('a', both);
+    await request();
+    await update(now, { refresh: async () => (await request(later(5)), true) } as unknown as SummaryPublisher);
+
+    expect(await dueAt()).toEqual(later(5));
+  });
+
+  it.each([
+    ['tries again after an outage', new GitHubUnavailableError('Down'), later(300)],
+    ['waits as long as GitHub asks', new GitHubUnavailableError('Limit', { retryAfterMs: 1_800_000 }), later(1800)],
+    ['stops if GitHub refuses', new GitHubRejectedError('No'), null],
+    ['tries again after another failure', new Error('Bug'), later(60)],
+  ])('%s', async (_, error, expected) => {
+    await publishReview('a', both);
+    await request();
+    await update(now, { refresh: () => Promise.reject(error) } as unknown as SummaryPublisher);
+
+    expect(await dueAt()).toEqual(expected);
+  });
+
+  it('lets one of two workers do the work', async () => {
+    await publishReview('a', both);
+    await request();
+    const refresh = vi.fn(async () => true);
+    const summaries = { refresh } as unknown as SummaryPublisher;
+    await Promise.all([update(now, summaries), update(now, summaries)]);
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
 });

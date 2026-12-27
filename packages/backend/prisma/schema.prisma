@@ -41,11 +41,14 @@ model PullRequest {
   version          Int        @default(0)
   // GitHub's ID of the comment that holds the current summary. Null until the first one is published.
   summaryCommentId String?
+  // When a worker must write the summary again because a dismissal changed its counts. Null if it is up to date.
+  summaryDueAt     DateTime?
 
   reviews Review[]
 
   @@unique([repositoryId, number])
   @@index([reviewDueAt])
+  @@index([summaryDueAt])
 }
 
 // One review of one revision. A later review of the same revision gets its own row.
@@ -150,9 +153,22 @@ model Finding {
   question        String?
   promptVersion   String?
 
-  ratings FindingRating[]
+  ratings   FindingRating[]
+  dismissal FindingDismissal?
 
   @@unique([bundleId, position])
+}
+
+// A person said that the finding describes intended behavior (FR-FEEDBACK-002). It no longer counts as active, but its
+// outcome stays the same. Reversing the dismissal deletes this.
+model FindingDismissal {
+  finding   Finding  @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  findingId String   @id
+  // Null if the account no longer exists.
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId    String?
+  note      String?
+  createdAt DateTime @default(now())
 }
 
 // What one user currently thinks of a finding (FR-FEEDBACK-001). It never changes the outcome of the finding.
@@ -269,6 +285,7 @@ model User {
   sessions      Session[]
   accounts      Account[]
   ratings       FindingRating[]
+  dismissals    FindingDismissal[]
 }
 
 // The token is stored readable. A database copy alone cannot forge a session,

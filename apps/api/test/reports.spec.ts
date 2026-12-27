@@ -125,9 +125,9 @@ describe('FR-DASH-002: review history', () => {
           isCurrent: true,
           createdAt: '2027-01-01T10:01:00.000Z',
           finishedAt: '2027-01-01T10:01:30.000Z',
-          counts: { defects: 1, advisories: 1, unresolved: 1 },
+          counts: { defects: 1, advisories: 1, unresolved: 1, dismissed: 0 },
         },
-        expect.objectContaining({ id: old, isCurrent: false, counts: { defects: 0, advisories: 0, unresolved: 0 } }),
+        expect.objectContaining({ id: old, isCurrent: false, counts: { defects: 0, advisories: 0, unresolved: 0, dismissed: 0 } }),
       ],
       hasMore: false,
     });
@@ -214,7 +214,7 @@ describe('FR-DASH-002: one report', () => {
       isCurrent: false,
     });
     const feedback = { correct: 0, incorrect: 0, unsure: 0, own: null };
-    const shared = { feedback, id: expect.any(String), location: { path: 'src/pay.ts', startLine: 5, endLine: 5 }, category: 'edge-case', consequence: 'Fails.', evidence };
+    const shared = { feedback, dismissal: null, id: expect.any(String), location: { path: 'src/pay.ts', startLine: 5, endLine: 5 }, category: 'edge-case', consequence: 'Fails.', evidence };
     expect(body.report).toEqual({
       filesTotal: 2,
       filesReviewed: 1,
@@ -222,6 +222,7 @@ describe('FR-DASH-002: one report', () => {
       defects: [{ ...shared, kind: 'defect', severity: 'high', claim: 'Confirmed.', trigger: 'count is 0.', question: null }],
       advisories: [{ ...shared, kind: 'advisory', severity: null, claim: 'Advice.', trigger: null, question: null }],
       unresolved: [{ ...shared, kind: 'defect', severity: 'low', claim: 'Open.', trigger: 'count is 0.', question: 'Who calls this?' }],
+      dismissed: [],
     });
   });
 

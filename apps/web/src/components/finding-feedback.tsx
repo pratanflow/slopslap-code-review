@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import HelpfulRating, { type Answer, type Level, MiniFace } from '@/components/kokonutui/helpful-rating';
 import { Button } from '@/components/ui/button';
 import { type Feedback, type Flag, MAX_NOTE_LENGTH, type Rating, saveRating, type Verdict } from '@/lib/ratings';
-import type { Finding } from '@/lib/reports';
+import type { Finding, FindingTarget } from '@/lib/reports';
 import { describeError } from '@/lib/request';
 
 const VERDICTS: (Level & { id: Verdict })[] = [
@@ -18,15 +18,8 @@ const FLAGS: { id: Flag; label: string }[] = [
   { id: 'unnecessary', label: 'Unnecessary' },
 ];
 
-export interface RatingTarget {
-  apiUrl: string;
-  repositoryId: string;
-  /** Called after the user's rating has changed. */
-  onRated: () => void;
-}
-
 /** Shows the ratings of a finding, and lets users with write access rate it (FR-FEEDBACK-001). */
-export function FindingFeedback({ finding, target }: { finding: Finding; target?: RatingTarget }) {
+export function FindingFeedback({ finding, target }: { finding: Finding; target?: FindingTarget }) {
   // Used until the next refresh of the report brings the same.
   const [saved, setSaved] = useState<{ before: Feedback; feedback: Feedback }>();
   const [isEditing, setIsEditing] = useState(false);
@@ -41,12 +34,12 @@ export function FindingFeedback({ finding, target }: { finding: Finding; target?
     setBusy(true);
     setError('');
     try {
-      const { apiUrl, repositoryId, onRated } = target;
+      const { apiUrl, repositoryId, onChanged } = target;
       setSaved({ before: finding.feedback, feedback: await saveRating(apiUrl, repositoryId, finding.id, rating) });
       setIsEditing(false);
       // The button that had the focus is about to disappear.
       container.current?.focus();
-      onRated();
+      onChanged();
     } catch (cause) {
       setError(describeError(cause));
     } finally {

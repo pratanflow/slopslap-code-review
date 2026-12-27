@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   type Attempt,
   type Finding,
+  type FindingDismissal,
   type FindingRating,
   heldBy,
   type CoverageGap,
@@ -83,7 +84,7 @@ export class ReviewCheckpoints {
           key: { in: keys, notIn: known.map(({ key }) => key) },
           failure: null,
         },
-        include: { findings: { include: { ratings: true } } },
+        include: { findings: { include: { ratings: true, dismissal: true } } },
       });
       for (const { findings, id: _, createdAt, ...bundle } of finished) {
         await tx.reviewedBundle.create({
@@ -225,14 +226,17 @@ function keyOf({ files }: Bundle, baseSha: string): string {
 }
 
 /** Copy a claim without its failure, so that it is checked again. */
-/** Keep the ratings, because they are about the same claim. */
-function copyFinding({ id, bundleId, failure, ratings, ...finding }: Finding & { ratings: FindingRating[] }) {
+type FindingWithFeedback = Finding & { ratings: FindingRating[]; dismissal: FindingDismissal | null };
+
+/** Keep the ratings and the dismissal, because they are about the same claim. */
+function copyFinding({ id, bundleId, failure, ratings, dismissal, ...finding }: FindingWithFeedback) {
   return {
     ...finding,
     candidate: finding.candidate as Prisma.InputJsonValue,
     firstVerdict: finding.firstVerdict ?? undefined,
     evidence: finding.evidence ?? undefined,
     ratings: { create: ratings.map(({ findingId, ...rating }) => rating) },
+    ...(dismissal && { dismissal: { create: { ...dismissal, findingId: undefined } } }),
   };
 }
 

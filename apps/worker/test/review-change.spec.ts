@@ -356,7 +356,7 @@ describe('NFR-REL-002 and NFR-REL-003: recover a finished partial review', () =>
     expect(await reviewed()).toHaveLength(3);
   });
 
-  it('FR-FEEDBACK-001: keeps the ratings of the findings that it takes over', async () => {
+  it('FR-FEEDBACK-001: keeps the ratings and dismissals of the findings that it takes over', async () => {
     const original = await finishPartially();
     const user = { id: 'u1', name: 'alice', email: 'alice@example.com' };
     await prisma.user.deleteMany();
@@ -364,11 +364,15 @@ describe('NFR-REL-002 and NFR-REL-003: recover a finished partial review', () =>
     const [rated] = original.bundles.flatMap(({ findings }) => findings).filter(({ outcome }) => outcome === 'valid');
     const rating = { userId: user.id, verdict: 'incorrect' as const, flags: ['duplicate' as const], note: 'See #1.' };
     await prisma.findingRating.create({ data: { findingId: rated!.id, ...rating } });
+    await prisma.findingDismissal.create({ data: { findingId: rated!.id, userId: user.id, note: 'Intended.' } });
     await recover();
 
     const copies = await prisma.findingRating.findMany({ where: { finding: { bundle: { reviewId: review.id } } } });
     expect(copies).toMatchObject([rating]);
     expect(await prisma.findingRating.count()).toBe(2);
+    expect(await prisma.findingDismissal.findMany({ where: { finding: { bundle: { reviewId: review.id } } } })).toMatchObject([
+      { userId: user.id, note: 'Intended.' },
+    ]);
   });
 
   it('FR-VERIFY-002: counts the first assessment of the original review', async () => {

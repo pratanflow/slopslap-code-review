@@ -50,7 +50,7 @@ function Counts({ review }: { review: ListedReview }) {
   if (!review.counts) {
     return <span className="text-[13px] text-zinc-500">{isActive(review) ? 'No report yet' : 'No report'}</span>;
   }
-  const { defects, unresolved, advisories } = review.counts;
+  const { defects, unresolved, advisories, dismissed } = review.counts;
   // Only a complete review may look clean.
   const clean = review.status === 'completed' ? 'pass' : 'skip';
   return (
@@ -58,6 +58,7 @@ function Counts({ review }: { review: ListedReview }) {
       <Stat tone={defects > 0 ? 'fail' : clean}>{count(defects, 'confirmed defect')}</Stat>
       {unresolved > 0 && <Stat tone="warn">{count(unresolved, 'question')}</Stat>}
       {advisories > 0 && <Stat tone="skip">{count(advisories, 'advisory', 'advisories')}</Stat>}
+      {dismissed > 0 && <Stat tone="skip">{dismissed} dismissed</Stat>}
     </span>
   );
 }

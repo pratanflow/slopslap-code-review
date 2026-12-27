@@ -1,6 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { type FindingRating, PrismaService } from '@slopslap/backend';
-import { IN_REPORT, WITH_REPORT } from './published.js';
+import { requireFinding } from './published.js';
+
+const MAX_NOTE_LENGTH = 1000;
 
 export type Rating = Pick<FindingRating, 'verdict' | 'flags' | 'note'>;
 
@@ -11,7 +13,7 @@ export class Ratings {
 
   /** Save the only rating of this user. It replaces an earlier one. */
   async save(repositoryId: string, findingId: string, userId: string, rating: Rating) {
-    await this.requireFinding(repositoryId, findingId);
+    await requireFinding(this.prisma, repositoryId, findingId);
     await this.prisma.findingRating.upsert({
       where: { findingId_userId: { findingId, userId } },
       create: { findingId, userId, ...rating },
@@ -21,7 +23,7 @@ export class Ratings {
   }
 
   async withdraw(repositoryId: string, findingId: string, userId: string) {
-    await this.requireFinding(repositoryId, findingId);
+    await requireFinding(this.prisma, repositoryId, findingId);
     await this.prisma.findingRating.deleteMany({ where: { findingId, userId } });
     return this.show(findingId, userId);
   }
@@ -29,19 +31,16 @@ export class Ratings {
   private async show(findingId: string, userId: string) {
     return presentFeedback(await this.prisma.findingRating.findMany({ where: { findingId } }), userId);
   }
+}
 
-  /** Accept only findings that a report shows, so a reply never reveals that a hidden one exists. */
-  private async requireFinding(repositoryId: string, id: string): Promise<void> {
-    const found = await this.prisma.finding.findFirst({
-      where: {
-        id,
-        ...IN_REPORT,
-        bundle: { review: { ...WITH_REPORT, pullRequest: { repositoryId } } },
-      },
-      select: { id: true },
-    });
-    if (!found) throw new NotFoundException();
+/** Read an optional explanation from a request. */
+export function parseNote(note: unknown): string | null {
+  if (note === undefined || note === null) return null;
+  // PostgreSQL cannot store the character 0.
+  if (typeof note !== 'string' || note.length > MAX_NOTE_LENGTH || note.includes('\0')) {
+    throw new BadRequestException(`The note must be a text of at most ${MAX_NOTE_LENGTH} characters.`);
   }
+  return note.trim() || null;
 }
 
 /** Show how many users chose each answer, and only the user's own rating in full. */
