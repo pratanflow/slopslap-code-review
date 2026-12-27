@@ -4,5 +4,6 @@ export { DatabaseModule } from './database/database.module.js';
 export { PrismaService } from './database/prisma.service.js';
 export * from './generated/prisma/client.js';
 export * from './github/github-app.js';
+export * from './report-findings.js';
 export { REVIEW_QUEUE } from './review-queue.js';
 export * from './review-state.js';

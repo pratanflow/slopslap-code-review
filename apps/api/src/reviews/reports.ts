@@ -1,0 +1,147 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  type Finding,
+  groupFindings,
+  type Prisma,
+  PrismaService,
+  type PullRequest,
+  type Review,
+  type ReviewStatus,
+} from '@slopslap/backend';
+
+const PAGE_SIZE = 50;
+
+/** A review that ended with a result, even if that result is that nothing could be reviewed. */
+const WITH_REPORT = {
+  status: { in: ['completed', 'partial', 'failed'] satisfies ReviewStatus[] },
+  filesTotal: { not: null },
+} satisfies Prisma.ReviewWhereInput;
+
+/** The claim as the worker saved it. */
+interface SavedClaim {
+  location: { path: string; startLine: number; endLine: number };
+  category: string;
+  severity?: string;
+  claim: string;
+  trigger?: string;
+  consequence: string;
+}
+
+type ListedReview = Review & { pullRequest: PullRequest };
+
+/** Reads reviews for the dashboard. The caller has checked access to the repository. */
+@Injectable()
+export class Reports {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(repositoryId: string, after: unknown) {
+    const where = { pullRequest: { repositoryId } };
+    if (after !== undefined) {
+      // Check it, so an ID from another repository reveals nothing.
+      const last = typeof after === 'string' && (await this.prisma.review.findFirst({ where: { ...where, id: after } }));
+      if (!last) throw new BadRequestException('The review to continue after was not found.');
+    }
+    const found = await this.prisma.review.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      ...(after !== undefined && { cursor: { id: after as string }, skip: 1 }),
+      // One more than a page, to learn whether there are others.
+      take: PAGE_SIZE + 1,
+      include: {
+        pullRequest: true,
+        bundles: { select: { findings: { select: { kind: true, outcome: true } } } },
+      },
+    });
+    const page = found.slice(0, PAGE_SIZE);
+    const current = await this.findCurrent(page);
+    return {
+      reviews: page.map(({ bundles, ...review }) => {
+        const { defects, advisories, unresolved } = groupFindings(bundles.flatMap(({ findings }) => findings));
+        const counts = { defects: defects.length, advisories: advisories.length, unresolved: unresolved.length };
+        // Without a report, zero would look like a clean result.
+        return { ...present(review, current), counts: hasReport(review) ? counts : null };
+      }),
+      hasMore: found.length > PAGE_SIZE,
+    };
+  }
+
+  async show(repositoryId: string, reviewId: string) {
+    const review = await this.prisma.review.findFirst({
+      where: { id: reviewId, pullRequest: { repositoryId } },
+      include: {
+        pullRequest: true,
+        bundles: {
+          orderBy: { createdAt: 'asc' },
+          include: { findings: { orderBy: { position: 'asc' } } },
+        },
+      },
+    });
+    // The same reply as for a repository that the user may not see.
+    if (!review) throw new NotFoundException();
+
+    const { defects, advisories, unresolved } = groupFindings(review.bundles.flatMap(({ findings }) => findings));
+    const report = {
+      filesTotal: review.filesTotal,
+      filesReviewed: review.filesReviewed,
+      gaps: review.gaps ?? [],
+      defects: defects.map(presentFinding),
+      advisories: advisories.map(presentFinding),
+      unresolved: unresolved.map(presentFinding),
+    };
+    return {
+      ...present(review, await this.findCurrent([review])),
+      report: hasReport(review) ? report : null,
+    };
+  }
+
+  /**
+   * Find the reviews that describe their pull requests as they are now: the last report, if it is about the revision
+   * that was scheduled last. A pull request that needs no reviews, such as a closed one, has none.
+   */
+  private async findCurrent(reviews: ListedReview[]): Promise<Set<string>> {
+    const latest = await this.prisma.review.findMany({
+      where: { pullRequestId: { in: reviews.map(({ pullRequestId }) => pullRequestId) }, ...WITH_REPORT },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      distinct: ['pullRequestId'],
+      select: { id: true, headSha: true, pullRequest: { select: { scheduledSha: true } } },
+    });
+    return new Set(latest.filter(({ headSha, pullRequest }) => headSha === pullRequest.scheduledSha).map(({ id }) => id));
+  }
+}
+
+function hasReport({ status, filesTotal }: Review): boolean {
+  return filesTotal !== null && WITH_REPORT.status.in.some((finished) => finished === status);
+}
+
+// Name every field that leaves the API. Costs, models, and prompts stay internal (FR-DASH-004).
+
+function present(review: ListedReview, current: Set<string>) {
+  const { id, pullRequest, headSha, status, createdAt, finishedAt, analyzedAt } = review;
+  return {
+    id,
+    pullRequest: pullRequest.number,
+    headSha,
+    status,
+    /** The result exists, and only waits until GitHub accepts it. */
+    isPublishing: analyzedAt !== null && (status === 'queued' || status === 'running'),
+    isCurrent: current.has(id),
+    createdAt,
+    finishedAt,
+  };
+}
+
+function presentFinding({ id, kind, candidate, evidence, question }: Finding) {
+  const { location, category, severity, claim, trigger, consequence } = candidate as unknown as SavedClaim;
+  return {
+    id,
+    kind,
+    category,
+    severity: severity ?? null,
+    location,
+    claim,
+    trigger: trigger ?? null,
+    consequence,
+    evidence: evidence ?? [],
+    question,
+  };
+}
