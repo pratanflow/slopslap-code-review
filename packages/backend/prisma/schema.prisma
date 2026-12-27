@@ -51,14 +51,14 @@ model PullRequest {
 // One review of one revision. A later review of the same revision gets its own row.
 model Review {
   // Also the job ID in the queue.
-  id             String       @id @default(uuid())
-  pullRequest    PullRequest  @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  id             String        @id @default(uuid())
+  pullRequest    PullRequest   @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
   pullRequestId  String
   headSha        String
-  status         ReviewStatus @default(queued)
-  createdAt      DateTime     @default(now())
+  status         ReviewStatus  @default(queued)
+  createdAt      DateTime      @default(now())
   // How often a worker has started it. Also tells the current attempt apart from an earlier one.
-  attempts       Int          @default(0)
+  attempts       Int           @default(0)
   // While running: when to give the review to another worker, unless this one reports before then.
   leaseExpiresAt DateTime?
   startedAt      DateTime?
@@ -68,6 +68,9 @@ model Review {
   filesReviewed  Int?
   // What the review did not see or finish (NFR-REL-001).
   gaps           Json?
+  // How the review ends once its result is published. Set when the analysis is finished, which is never repeated.
+  outcome        ReviewStatus?
+  analyzedAt     DateTime?
   // When its summary reached GitHub. Null if the result was never published.
   publishedAt    DateTime?
 

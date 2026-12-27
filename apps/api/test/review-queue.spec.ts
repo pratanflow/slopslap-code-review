@@ -223,6 +223,25 @@ describe('NFR-REL-007: recover interrupted reviews', () => {
 
     expect(await review()).toMatchObject({ status: 'failed', finishedAt: expect.any(Date) });
   });
+
+  it('queues a review again that was interrupted while it published, even on its third attempt', async () => {
+    await acceptReview();
+    await prisma.review.updateMany({ data: { outcome: 'partial', analyzedAt: new Date() } });
+    await start(3);
+    await recover(120);
+
+    expect(await review()).toMatchObject({ status: 'queued', attempts: 3, outcome: 'partial' });
+  });
+
+  it('keeps the result if it could not be published for a day', async () => {
+    const analyzedAt = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    await acceptReview();
+    await prisma.review.updateMany({ data: { outcome: 'partial', analyzedAt } });
+    await start(3);
+    await recover(120);
+
+    expect(await review()).toMatchObject({ status: 'partial', publishedAt: null });
+  });
 });
 
 describe('FR-PR-003: cancel accepted reviews that became obsolete', () => {
