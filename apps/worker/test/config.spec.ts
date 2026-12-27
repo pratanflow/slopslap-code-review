@@ -18,11 +18,17 @@ describe('loadConfig', () => {
       databaseUrl: env.DATABASE_URL,
       redisUrl: env.REDIS_URL,
       webUrl: env.WEB_URL,
+      apiUrl: null,
       githubAppId: '1',
       githubAppPrivateKey: expect.objectContaining({ type: 'private' }),
       openRouterApiKey: 'key',
       reviewModel: 'lab/model',
     });
+  });
+
+  it('reads where the API is', () => {
+    expect(loadConfig({ ...env, API_URL: 'http://localhost:3000' }).apiUrl).toBe('http://localhost:3000');
+    expect(() => loadConfig({ ...env, API_URL: 'localhost' })).toThrow(/API_URL/);
   });
 
   it.each(Object.keys(env))('requires %s', (name) => {

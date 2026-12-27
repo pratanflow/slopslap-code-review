@@ -30,7 +30,26 @@ describe('loadConfig', () => {
       githubAppPrivateKey: expect.objectContaining({ type: 'private' }),
       githubWebhookSecret: env.GITHUB_WEBHOOK_SECRET,
       operatorGithubIds: [],
+      alertEmail: null,
     });
+  });
+
+  const email = { RESEND_API_KEY: 're_hunter2', ALERT_EMAIL_FROM: 'Slopslap <a@example.com>', ALERT_EMAIL_TO: 'b@example.com, c@example.com' };
+
+  it('reads where alerts go', () => {
+    expect(loadConfig({ ...env, ...email }).alertEmail).toEqual({
+      resendApiKey: 're_hunter2',
+      from: 'Slopslap <a@example.com>',
+      to: ['b@example.com', 'c@example.com'],
+    });
+  });
+
+  it.each(Object.keys(email))('requires %s if the others are set', (name) => {
+    expect(() => loadConfig({ ...env, ...email, [name]: '' })).toThrow(`${name} is required`);
+  });
+
+  it.each(['nobody', 'a@example.com,', 'a@b@c', '<a@example.com'])('rejects the address %j', (ALERT_EMAIL_TO) => {
+    expect(() => loadConfig({ ...env, ...email, ALERT_EMAIL_TO })).toThrow(/^ALERT_EMAIL_TO must contain/);
   });
 
   it.each(['abc', '', '0', '65536', '3000.5', '-1'])('rejects PORT=%j', (PORT) => {

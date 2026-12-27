@@ -3,6 +3,7 @@
 import { ArrowUpRight, Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useCallback, useState } from 'react';
+import { AlertList } from '@/components/alert-list';
 import SmoothTab from '@/components/kokonutui/smooth-tab';
 import { LoadStatus } from '@/components/load-status';
 import { OperationsView } from '@/components/operations-view';
@@ -35,6 +36,7 @@ export function OperationsPanel({ apiUrl }: { apiUrl: string }) {
         </Button>
       </div>
       <TraceSearch />
+      {data && <AlertList apiUrl={apiUrl} alerts={data.alerts} />}
       <SmoothTab label="Period" items={PERIODS} value={period} onValueChange={setPeriod}>
         {status}
         {data && <OperationsView operations={data} />}

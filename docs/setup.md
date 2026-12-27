@@ -83,6 +83,9 @@ The API reads `apps/api/.env` and the worker reads `apps/worker/.env`, both crea
 | `OPENROUTER_API_KEY` | Worker | None, required | Pays for the requests to the model. Set a spending limit for the key. |
 | `REVIEW_MODEL` | Worker | None, required | Model that finds and verifies claims, as named by OpenRouter. If none of its endpoints meets the [privacy rules](requirements.md#nfr-sec-006--protect-repository-content-during-external-inference), reviews fail and no code is sent. |
 | `OPERATOR_GITHUB_IDS` | API | Empty, so nobody | Numeric GitHub user IDs, separated by commas, of the people who may open the queue monitor at `/operations/queues` and [follow reviews](#follow-a-review). This gives no access to repositories. |
+| `RESEND_API_KEY` | API | Empty, so no emails | Sends [alerts](#get-alerts-by-email) with Resend. Set it together with the next two. |
+| `ALERT_EMAIL_FROM` | API | Empty | Sender of the alerts, such as `Slopslap <alerts@example.com>`. |
+| `ALERT_EMAIL_TO` | API | Empty | Addresses that get the alerts, separated by commas. |
 
 The worker writes comments on every pull request that it reviews, so connect only repositories where that is welcome. The GitHub App needs write access to pull requests for this.
 
@@ -103,8 +106,24 @@ An operator who is signed in to the dashboard can open these addresses of the AP
 | `/operations/reviews` | The last 20 reviews in which a step failed |
 | `/operations/metrics?days=30` | Outcomes, times, failures, tokens, and charges of up to 90 days |
 | `/operations/pull-requests?days=30` | Totals of each pull request that had a review in this time |
+| `/operations/alerts` | The last 20 alerts |
+| `/operations/availability` | Availability of the current month |
 
 The dashboard shows the same data at <http://localhost:3001/operations>. Only operators have a link to it in the account menu. Days are in UTC.
+
+### Get alerts by email
+
+The API creates an alert if no provider of the model meets the privacy rules, or if an interrupted review did not continue or end within five minutes. Alerts appear on the operations page. To get them by email as well:
+
+1. Sign up at [Resend](https://resend.com) and create an API key with the permission "Sending access".
+2. Set `RESEND_API_KEY`, `ALERT_EMAIL_FROM`, and `ALERT_EMAIL_TO` in `apps/api/.env`. The sender needs a domain that you verified at Resend. To try it without one, use `onboarding@resend.dev`, which only reaches the address of your Resend account.
+3. Restart the API, open the operations page, and choose **Send a test email**.
+
+The first alert is sent within about a minute. Later ones are collected and sent at most every 15 minutes. An email holds the time, the step, the reason, and a link to the review, but no repository, code, or finding.
+
+### Measure the availability
+
+Set `API_URL` in `apps/worker/.env`. Once a minute, the worker opens the dashboard and calls `/health/ready` of the API, which reads a session and a review, and saves a review request that it undoes. `/health/ready` needs no sign-in and replies with 503 if something fails, so an outside monitor can use it too.
 
 ## 5. Run the Docker images
 

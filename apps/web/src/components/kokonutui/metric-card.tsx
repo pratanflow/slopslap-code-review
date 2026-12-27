@@ -8,6 +8,7 @@
  * Local changes: only the value and its breakdown, with a color per part, or a note. The chart and its controls are gone.
  */
 
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Panel } from "./ai-test-results";
 
@@ -16,7 +17,7 @@ interface MetricCardProps {
   /** Null means that there is nothing to measure. */
   value: number | string | null;
   parts?: { label: string; value: number; className: string }[];
-  note?: string;
+  note?: ReactNode;
 }
 
 export default function MetricCard({ label, value, parts, note }: MetricCardProps) {

@@ -1,11 +1,9 @@
 import { BadRequestException, Controller, Get, Header, Query } from '@nestjs/common';
+import { RECOVERY_TARGET_MS } from './alerts.js';
 import { DAY_MS, type DayMetrics, mergeDays, percentile } from './day-metrics.js';
 import { MAX_DAYS, MetricDays } from './metric-days.js';
 import { PullRequestMetrics } from './pull-request-metrics.js';
 import { OPERATIONS_PATH } from './require-operator.js';
-
-/** An interrupted review must continue within this time (NFR-REL-007). */
-const RECOVERY_TARGET_MS = 300 * 1000;
 
 /** Shows operators how Slopslap and its models perform (FR-DASH-004). configureApp lets only operators reach it. */
 @Controller(OPERATIONS_PATH)

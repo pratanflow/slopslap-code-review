@@ -115,7 +115,39 @@ export interface Trace extends TracedReview {
   steps: TraceStep[];
 }
 
+export interface Alert {
+  id: string;
+  /** No provider meets the privacy rules, or an interrupted review did not continue in time. */
+  kind: 'blockedRoute' | 'lateRecovery';
+  reviewId: string;
+  attempt: number;
+  operation: Operation;
+  category: Category;
+  occurredAt: string;
+  /** Null if no email about it was sent. */
+  emailedAt: string | null;
+}
+
+export interface Alerts {
+  isEmailEnabled: boolean;
+  /** The latest first. */
+  alerts: Alert[];
+}
+
+/** Of the current month, in minutes. */
+export interface Availability {
+  /** Null if nothing was measured. */
+  since: string | null;
+  available: number;
+  unavailable: number;
+  unobserved: number;
+  /** Null if it depends on the minutes that nobody checked. */
+  isOnTarget: boolean | null;
+}
+
 export interface Operations {
+  alerts: Alerts;
+  availability: Availability;
   metrics: Metrics;
   pullRequests: PullRequestMetrics[];
   failedReviews: FailedReview[];
@@ -138,13 +170,23 @@ async function explainDenial(apiUrl: string): Promise<AccessError> {
 }
 
 export async function fetchOperations(apiUrl: string, days: number): Promise<Operations> {
-  const [metrics, pullRequests, failed] = await Promise.all([
+  const [alerts, availability, metrics, pullRequests, failed] = await Promise.all([
+    load<Alerts>(`${apiUrl}/operations/alerts`),
+    load<Availability>(`${apiUrl}/operations/availability`),
     load<Metrics>(`${apiUrl}/operations/metrics?days=${days}`),
     load<{ pullRequests: PullRequestMetrics[] }>(`${apiUrl}/operations/pull-requests?days=${days}`),
     load<{ reviews: FailedReview[] }>(`${apiUrl}/operations/reviews`),
   ]);
-  if (!metrics || !pullRequests || !failed) throw await explainDenial(apiUrl);
-  return { metrics, pullRequests: pullRequests.pullRequests, failedReviews: failed.reviews };
+  if (!alerts || !availability || !metrics || !pullRequests || !failed) throw await explainDenial(apiUrl);
+  return { alerts, availability, metrics, pullRequests: pullRequests.pullRequests, failedReviews: failed.reviews };
+}
+
+/** Send an email that shows whether alerts arrive. */
+export async function sendTestEmail(apiUrl: string): Promise<void> {
+  const response = await send(`${apiUrl}/operations/alerts/test`, { method: 'POST' });
+  if (response.ok) return;
+  const { reason } = await response.json().catch(() => ({ reason: undefined }));
+  throw new RequestError(reason ? `Resend did not accept the email (${reason}).` : 'The email could not be sent.');
 }
 
 /** Load the review with this ID, or all reviews that the request with this ID led to. */
@@ -178,6 +220,11 @@ export const CATEGORIES: Record<Category, string> = {
   rejected: 'OpenRouter refused the request',
   interrupted: 'The worker stopped',
   unexpected: 'Unexpected error',
+};
+
+export const ALERTS: Record<Alert['kind'], string> = {
+  blockedRoute: 'No provider meets the privacy rules',
+  lateRecovery: 'An interrupted review did not continue within 5 minutes',
 };
 
 /** Small amounts need more digits. Otherwise a cheap review looks free. */

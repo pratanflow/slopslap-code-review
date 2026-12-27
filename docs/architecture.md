@@ -418,7 +418,11 @@ The API saves the numbers of each finished UTC day in `MetricDay`, one hour afte
 
 Operators see totals for each pull request under its ID in Slopslap, without its repository or number. A finding counts as repeated if an earlier review reported the same kind and category in the same file and the code that it depends on is unchanged. A review counts as duplicate if an event, not a person, started it for a revision that already had a result.
 
-Alert operators when a compliant route is unavailable or recovery misses its deadline. Audit sign-in attempts, access denials, connection changes, and blocked routes. Keep raw content, reports, feedback, repository configuration, and credentials out of operational data.
+The worker checks the availability once a minute, so it also notices when the API is down. Each check asks the dashboard for a page and the API for `/health/ready`, which reads a session and a review, and saves a review request that it undoes. A minute without a check counts as not observed, not as available. The check does not cover GitHub sign-in or the signature of a webhook.
+
+The API alerts operators when a compliant route is unavailable or recovery misses its deadline. It searches the traces once a minute, saves each event once, and emails new alerts with [Resend](adr/0017-alert-emails.md). Alerts hold a review ID, the step, the category, and the time. Because the API sends them, an outage of the API itself needs a monitor outside Slopslap.
+
+Audit sign-in attempts, access denials, connection changes, and blocked routes. Keep raw content, reports, feedback, repository configuration, and credentials out of operational data.
 
 | Record | Expire after | Clock starts at |
 | --- | --- | --- |
@@ -502,6 +506,7 @@ The decision records explain the alternatives considered and when to revisit eac
 | Sign-in and sessions | Use Better Auth with GitHub sign-in and PostgreSQL sessions. | [0014](adr/0014-use-better-auth-for-sign-in.md) |
 | Live review retrieval | Read the diff and selected files by commit through the GitHub API. Keep them in memory. | [0015](adr/0015-selective-retrieval-for-live-reviews.md) |
 | Operational records | Keep review traces in PostgreSQL. Write logs as JSON lines without error messages. | [0016](adr/0016-operational-records.md) |
+| Alerts | Save alerts in PostgreSQL and email them with Resend. | [0017](adr/0017-alert-emails.md) |
 
 ## 18. Trade-offs and Limitations
 
