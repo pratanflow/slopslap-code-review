@@ -84,6 +84,10 @@ describe('FR-DASH-001: overview', () => {
 
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.body).toEqual({
+      repositories: [
+        { id: a, owner: 'acme', name: 'repo-1', permission: 'read' },
+        { id: b, owner: 'acme', name: 'repo-2', permission: 'read' },
+      ],
       reviews: { completed: 0, partial: 0, failed: 0, cancelled: 0 },
       completionRate: null,
       averageDurationMs: null,
@@ -98,7 +102,7 @@ describe('FR-DASH-001: overview', () => {
     await save(a, { findings: [defect('high')] });
     stubRepositoryAccess({ installed: [1, 2] });
 
-    expect((await get()).body).toMatchObject({ reviews: { completed: 0 }, completionRate: null, tokenUsage: [] });
+    expect((await get()).body).toMatchObject({ repositories: [], reviews: { completed: 0 }, completionRate: null, tokenUsage: [] });
   });
 
   it('counts outcomes, and leaves cancelled reviews and recoveries out of the completion rate', async () => {

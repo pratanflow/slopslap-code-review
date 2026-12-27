@@ -170,6 +170,48 @@ describe('FR-REPO-002: list repositories', () => {
     expect((await list()).body.repositories).toHaveLength(23);
   });
 
+  it('asks GitHub only about repositories that the user can see there', async () => {
+    const github = stubRepositoryAccess(ADMIN);
+    await connect('repo-1');
+    await connect('repo-2');
+    github.invisible = [2];
+    const answer = fetch;
+    const paths: string[] = [];
+    vi.stubGlobal('fetch', (input: string, init: RequestInit) => {
+      paths.push(`${new URL(input).pathname} ${init.body ?? ''}`);
+      return answer(input, init);
+    });
+
+    expect((await list()).body).toMatchObject({ repositories: [{ name: 'repo-1' }], incomplete: false });
+    expect(paths.join('\n')).not.toMatch(/repo-2|repositories\/2|\[2\]/);
+  });
+
+  it('notices new and lost access in the next list', async () => {
+    const github = stubRepositoryAccess(ADMIN);
+    await connect('repo-1');
+    await connect('repo-2');
+    const names = async () => (await list()).body.repositories.map(({ name }: { name: string }) => name);
+
+    github.invisible = [2];
+    expect(await names()).toEqual(['repo-1']);
+    github.invisible = [1];
+    expect(await names()).toEqual(['repo-2']);
+    github.invisible = [];
+    github.withoutGrant = [2];
+    expect(await names()).toEqual(['repo-1']);
+  });
+
+  it('says that the list is incomplete during an outage or a suspension', async () => {
+    const github = stubRepositoryAccess(ADMIN);
+    await connect('repo-1');
+
+    github.suspended = true;
+    expect((await list()).body).toEqual({ repositories: [], incomplete: true });
+    github.suspended = false;
+    github.outage = 500;
+    expect((await list()).body).toEqual({ repositories: [], incomplete: true });
+  });
+
   it('denies a repository whose access was revoked after listing', async () => {
     const github = stubRepositoryAccess(ADMIN);
     const { id } = (await connect()).body;

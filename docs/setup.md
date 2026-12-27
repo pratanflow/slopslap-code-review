@@ -445,3 +445,85 @@ The failed run published correctly. The model did not confirm the defect this ti
 - In that case the check reports that the model rated no defect as severe, although it only did not confirm it.
 - The last run needed one retry although no answer was dropped. The check does not print the cause, so it is unknown. The retry left no duplicate.
 - The check starts reviews itself. It does not cover the way from a GitHub webhook through the queue.
+
+## 15. M08 evidence
+
+Results recorded for [M08](roadmap.md#m08--reviewers-can-inspect-reports-and-manage-repositories) on 2026-12-27. The links require access to the repository. All checks used a simulated GitHub and made-up reviews.
+
+### Automated checks
+
+The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/actions/runs/52067010341) covers these results, except the ones marked as new, which were added afterwards.
+
+| Result | Tests |
+| --- | --- |
+| Of two revisions, only the latest report is current | `apps/api/test/reports.spec.ts` |
+| A report cannot be opened through another repository or after a disconnection | `apps/api/test/reports.spec.ts` |
+| The overview contains nothing from a repository that the user cannot access | `apps/api/test/overview.spec.ts` |
+| Only administrators see token usage and settings, until they lose that role | `apps/api/test/overview.spec.ts` |
+| The API reveals no costs, models, or prompts | `apps/api/test/reports.spec.ts`, `apps/api/test/overview.spec.ts` |
+| The summary on GitHub links to the report of the same review | `apps/worker/test/summary-publisher.spec.ts` |
+| GitHub is asked only about repositories that the user can see there (new) | `apps/api/test/repository-connections.spec.ts` |
+
+### Checks in a browser
+
+These checks used Chromium with the real API and dashboard.
+
+| View | Result |
+| --- | --- |
+| Empty | A repository without reviews and a user without repositories each get an explanation. |
+| Active | A running review shows its status and updates without a reload. |
+| Completed, partial, and failed | Each has its own label. Partial reviews name what was not reviewed. Failed reviews without a report say so. |
+| Two revisions | The older report says that it is not current and keeps its own findings. |
+| Signed out | A saved link shows only the sign-in button, and opens the same report after signing in. |
+| Access revoked | An open report disappeared. The saved link showed no data, and a direct API request returned 404. |
+| Settings | An administrator disconnected and restored a repository. A user with write access could not open the settings or disconnect it. |
+
+### Response times
+
+Run this to repeat the measurement. It needs the local PostgreSQL and Redis and takes about two minutes. It is not part of `pnpm test` or CI.
+
+```sh
+pnpm --filter @slopslap/api measure
+```
+
+| Condition | Value |
+| --- | --- |
+| Data (NFR-SCALE-001) | 100 users, 200 repositories in 40 organizations, and 15,000 reviews, which is 30 days at 500 per day |
+| Access | 90 users with 5 repositories and 10 users with 20, all through teams |
+| GitHub | Simulated. Each answer took 80 ms or more, 110 ms on average. Small requests from the same container to `api.github.com` took about 100 ms. |
+| Load | 5 requests in progress at any time, for random users: 20% overview, 10% repository list, 40% history, 20% report, 10% settings |
+| Environment | Development container with 4 cores, Node.js 26, and PostgreSQL 16. The clients ran in the same process as the API. |
+
+The target for each read is a P95 of at most 500 ms (NFR-PERF-002). Times are in milliseconds. There were no errors.
+
+| Read | Samples | Median | P95 | Target | First visit: median | First visit: P95 |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| Overview | 200 | 322 | 520 | **Not met** | 813 | 988 |
+| Repository list | 100 | 345 | 508 | **Not met** | 761 | 906 |
+| History | 400 | 244 | 396 | Met | 495 | 618 |
+| Report | 200 | 224 | 319 | Met | 443 | 562 |
+| Settings | 100 | 231 | 348 | Met | 461 | 603 |
+
+A first visit is the first request of a user after the API has started, with 20 samples per read. It takes longer because the API does not know the names that GitHub's permission requests need. These visits are not part of the P95 for the target.
+
+The first measurement found a defect. The API checked every connected repository for every user, so one overview took 6 to 11 seconds and 1,600 requests to GitHub. Now GitHub first lists what the user can see, and only those repositories are checked. An overview takes 46 requests for 5 repositories and 181 for 20.
+
+Most of the remaining time is spent waiting for GitHub. The database queries of the overview took less than 10 ms each. Faster answers would need stored permissions, which could show data after access was revoked (FR-AUTH-002).
+
+### Status updates
+
+A script changed the status of six reviews at random moments and measured the time until the open page showed it. The target is a P95 of at most 5 seconds (NFR-PERF-005).
+
+| View | Samples | Median | P95 | Longest | Target |
+| --- | ---: | ---: | ---: | ---: | --- |
+| History | 42 | 2.3 s | 3.8 s | 3.8 s | Met |
+| Report | 40 | 2.3 s | 3.8 s | 3.8 s | Met |
+
+### Limits
+
+- Repeat the measurements against GitHub in the deployment environment. Its response times and limits decide the result.
+- Fast updates apply while a review on the page is waiting or running. Otherwise the history and reports refresh every minute, so a new review can take that long to appear.
+- The overview refreshes every five minutes, because each refresh checks all of the user's repositories. It shows only finished reviews.
+- GitHub limits how many requests an installation can make per hour. Many users with many repositories could reach that limit.
+- The API makes at most 80 requests to GitHub at once, because GitHub allows 100. The limit applies to each process, so several API processes could exceed it together.
+- The link in the summary was not checked on a real pull request.

@@ -10,7 +10,8 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=.env dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "measure": "vitest run --config vitest.measure.config.ts"
   },
   "dependencies": {
     "@bull-board/api": "9.14.0",

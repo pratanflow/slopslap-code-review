@@ -22,6 +22,8 @@ export class OverviewController {
       this.overview.countTokens(administered.map(({ repository }) => repository.id)),
     ]);
     return {
+      // The home page also lists them. One answer means one round of checks with GitHub.
+      repositories: repositories.map(({ repository: { id, owner, name }, permission }) => ({ id, owner, name, permission })),
       ...summary,
       // One entry per repository and no total, so nobody can work out the usage of a repository that is left out.
       tokenUsage: administered.map(({ repository: { id, owner, name } }) => ({

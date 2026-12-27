@@ -1,9 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OverviewView } from '../src/components/overview-view.js';
-import { describeRate, type Overview } from '../src/lib/overview.js';
+import { describeRate, fetchOverview, type Overview } from '../src/lib/overview.js';
 
 const overview: Overview = {
+  repositories: [],
   reviews: { completed: 8, partial: 1, failed: 1, cancelled: 2 },
   completionRate: 0.8,
   averageDurationMs: 74_000,
@@ -19,7 +20,14 @@ const show = (changes: Partial<Overview> = {}) =>
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ');
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('FR-DASH-001: overview', () => {
+  it('does not show an empty overview when loading fails', async () => {
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 500 }));
+    await expect(fetchOverview('http://api.test')).rejects.toThrow(/could not load/);
+  });
+
   it('shows the totals with their parts', () => {
     const text = show();
     expect(text).toContain('Finished reviews 12 Completed 8 Incomplete 1 Failed 1 Cancelled 2');

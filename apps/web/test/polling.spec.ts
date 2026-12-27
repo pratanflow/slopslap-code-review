@@ -37,6 +37,15 @@ describe('NFR-PERF-005: keep the status fresh', () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it('can ask even less often', async () => {
+    const load = vi.fn(async () => 'completed');
+    poll({ load, isActive: () => false, onData: vi.fn(), onError: vi.fn(), idleMs: IDLE_INTERVAL_MS * 5 });
+    await wait(IDLE_INTERVAL_MS * 5 - 1);
+    expect(load).toHaveBeenCalledTimes(1);
+    await wait(1);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it('asks rarely when a review has not moved for long', async () => {
     const { load } = start(async () => 'running');
     await wait(STALLED_AFTER_MS + ACTIVE_INTERVAL_MS);
