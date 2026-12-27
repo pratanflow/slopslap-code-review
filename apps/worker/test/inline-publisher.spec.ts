@@ -232,7 +232,7 @@ it('shows hostile text as text', async () => {
 it('FR-FEEDBACK-002: adds no comment for a dismissed defect', async () => {
   const attempt = await startReview([valid(at(5, 5)), valid(at(20, 20))]);
   const { id: findingId } = await prisma.finding.findFirstOrThrow({ where: { position: 0 } });
-  await prisma.findingDismissal.create({ data: { findingId } });
+  await prisma.findingDismissal.create({ data: { findingId, originId: findingId } });
   await publish(attempt);
 
   expect(await savedIds(attempt.id)).toEqual([null, expect.any(String)]);

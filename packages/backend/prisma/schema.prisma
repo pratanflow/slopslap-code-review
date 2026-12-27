@@ -116,6 +116,8 @@ model ReviewedBundle {
   // How many claims were dropped because they cite code that the model did not see.
   unsupported   Int
   promptVersion String
+  // Identifies the code that the claims depend on. Null if a change of it could go unnoticed (FR-FEEDBACK-002).
+  contextHash   String?
   // Set instead of findings if asking again would fail the same way.
   failure       InferenceFailure?
   // Copied from the review that this one recovers, and needed no further work.
@@ -160,15 +162,20 @@ model Finding {
 }
 
 // A person said that the finding describes intended behavior (FR-FEEDBACK-002). It no longer counts as active, but its
-// outcome stays the same. Reversing the dismissal deletes this.
+// outcome stays the same. Later reviews of the pull request copy it to the same finding if nothing relevant changed.
+// Reversing the dismissal deletes it and all its copies.
 model FindingDismissal {
   finding   Finding  @relation(fields: [findingId], references: [id], onDelete: Cascade)
   findingId String   @id
+  // The finding that the person dismissed. The copies share it.
+  originId  String
   // Null if the account no longer exists.
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   userId    String?
   note      String?
   createdAt DateTime @default(now())
+
+  @@index([originId])
 }
 
 // What one user currently thinks of a finding (FR-FEEDBACK-001). It never changes the outcome of the finding.
@@ -248,6 +255,8 @@ model InferenceUsage {
 enum InferenceStage {
   candidates
   verification
+  // Compares a finding with dismissed ones.
+  comparison
 }
 
 // A review that must reach the queue. It is saved together with the review, so neither exists alone.

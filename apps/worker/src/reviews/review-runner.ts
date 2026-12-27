@@ -2,7 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { CONFIG, MAX_ATTEMPTS, PrismaService, type Review } from '@slopslap/backend';
 import type { WorkerConfig } from '../config/config.js';
 import type { ReviewInput } from '../context/review-input.js';
-import { InferenceClient } from '../inference/inference-client.js';
+import { InferenceClient, type TransientInferenceError } from '../inference/inference-client.js';
+import { carryDismissals } from './carry-dismissals.js';
 import type { Coverage } from './coverage.js';
 import { reviewChange } from './review-change.js';
 import { ReviewCheckpoints } from './review-checkpoints.js';
@@ -31,11 +32,16 @@ export class ReviewRunner {
   async run(review: Review, input: ReviewInput, signal: AbortSignal): Promise<Coverage> {
     const checkpoints = new ReviewCheckpoints(this.prisma, review);
     if (review.recoversId) await checkpoints.reuse(review.recoversId, input);
-    const failures = await reviewChange(input, this.config.reviewModel, this.client, checkpoints, signal);
-    // The last attempt keeps what succeeded instead of failing the whole review.
-    if (failures.length > 0 && review.attempts < MAX_ATTEMPTS) {
-      throw new TransientReviewError(Math.max(...failures.map(({ retryAfterMs }) => retryAfterMs)));
-    }
+    const work = [input, this.config.reviewModel, this.client, checkpoints, signal] as const;
+    retryIfUseful(review, await reviewChange(...work));
+    // Last, so that it also sees what people dismissed while the review ran.
+    retryIfUseful(review, await carryDismissals(...work));
     return checkpoints.measure(input);
   }
+}
+
+/** Stop here if a retry can still help. The last attempt keeps what succeeded instead of failing the whole review. */
+function retryIfUseful({ attempts }: Review, failures: TransientInferenceError[]): void {
+  if (failures.length === 0 || attempts >= MAX_ATTEMPTS) return;
+  throw new TransientReviewError(Math.max(...failures.map(({ retryAfterMs }) => retryAfterMs)));
 }

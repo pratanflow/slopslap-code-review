@@ -45,7 +45,7 @@ async function reviewBundle(
   if (!findings) {
     try {
       const candidates = await findCandidates(bundle, input, model, reviewer, signal);
-      findings = await checkpoints.saveCandidates(bundle, input.baseSha, candidates);
+      findings = await checkpoints.saveCandidates(bundle, input, candidates);
     } catch (error) {
       await checkpoints.saveBundleFailure(bundle, input.baseSha, requirePermanent(error));
       return [];

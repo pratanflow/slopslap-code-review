@@ -25,6 +25,8 @@ export interface Dismissal {
   by: string | null;
   at: string;
   note: string | null;
+  /** The dismissal is from another review of the pull request. */
+  isCarried: boolean;
 }
 
 export const MAX_NOTE_LENGTH = 1000;

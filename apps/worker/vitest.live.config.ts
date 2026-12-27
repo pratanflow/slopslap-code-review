@@ -9,6 +9,8 @@ export default defineConfig({
     env: { REDIS_URL: 'redis://localhost:6379/2', GITHUB_APP_ID: '1' },
     globalSetup: ['test/setup-database.ts'],
     include: ['live/**/*.live.ts'],
+    // The checks share one database.
+    fileParallelism: false,
     testTimeout: 10 * 60 * 1000,
     retry: 0,
     // Some reporters hide the output of checks that pass, but it is the result here.

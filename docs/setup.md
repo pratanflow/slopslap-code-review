@@ -133,7 +133,7 @@ This check is not part of `pnpm test` or CI. It sends synthetic code to the mode
 pnpm --filter @slopslap/worker check:live
 ```
 
-The check fails if a privacy rule, the assessment limit, or the recorded cost is wrong, or if the model confirms a planted false claim. Other judgments of the model can vary. They are printed with `asExpected` and do not fail the check. Behind a proxy, also set `NODE_USE_ENV_PROXY=1`.
+The check fails if a privacy rule, the assessment limit, or the recorded cost is wrong, if the model confirms a planted false claim, or if it takes a different problem for one that was dismissed. Other judgments of the model can vary. They are printed with `asExpected` and do not fail the check. Behind a proxy, also set `NODE_USE_ENV_PROXY=1`.
 
 ### Check with a real pull request
 

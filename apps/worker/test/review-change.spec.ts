@@ -108,9 +108,9 @@ const client = {
 };
 
 const start = (input: ReviewInput, attempts = 1, signal = new AbortController().signal) =>
-  reviewChange(input, 'lab/model', client, new ReviewCheckpoints(prisma, { id: review.id, attempts }), signal);
+  reviewChange(input, 'lab/model', client, new ReviewCheckpoints(prisma, { ...review, attempts }), signal);
 const measure = (input: ReviewInput, attempts = 1) =>
-  new ReviewCheckpoints(prisma, { id: review.id, attempts }).measure(input);
+  new ReviewCheckpoints(prisma, { ...review, attempts }).measure(input);
 /** Let another attempt take over, as after a retry. */
 const takeOver = (attempts: number) => prisma.review.updateMany({ data: { status: 'running', attempts } });
 const findings = () => prisma.finding.findMany({ orderBy: [{ bundle: { createdAt: 'asc' } }, { position: 'asc' }] });
@@ -364,14 +364,14 @@ describe('NFR-REL-002 and NFR-REL-003: recover a finished partial review', () =>
     const [rated] = original.bundles.flatMap(({ findings }) => findings).filter(({ outcome }) => outcome === 'valid');
     const rating = { userId: user.id, verdict: 'incorrect' as const, flags: ['duplicate' as const], note: 'See #1.' };
     await prisma.findingRating.create({ data: { findingId: rated!.id, ...rating } });
-    await prisma.findingDismissal.create({ data: { findingId: rated!.id, userId: user.id, note: 'Intended.' } });
+    await prisma.findingDismissal.create({ data: { findingId: rated!.id, originId: rated!.id, userId: user.id, note: 'Intended.' } });
     await recover();
 
     const copies = await prisma.findingRating.findMany({ where: { finding: { bundle: { reviewId: review.id } } } });
     expect(copies).toMatchObject([rating]);
     expect(await prisma.findingRating.count()).toBe(2);
     expect(await prisma.findingDismissal.findMany({ where: { finding: { bundle: { reviewId: review.id } } } })).toMatchObject([
-      { userId: user.id, note: 'Intended.' },
+      { originId: rated!.id, userId: user.id, note: 'Intended.' },
     ]);
   });
 
@@ -413,7 +413,7 @@ describe('NFR-REL-007: accept results only from the worker that holds the review
       },
     };
     answers = { 'find a.ts': { defects: [defect('a.ts', 'D1')], advisories: [] } };
-    const checkpoints = new ReviewCheckpoints(prisma, { id: review.id, attempts: 1 });
+    const checkpoints = new ReviewCheckpoints(prisma, { ...review, attempts: 1 });
     const { signal } = new AbortController();
     await expect(reviewChange(inputOf(['a.ts']), 'lab/model', losing, checkpoints, signal)).rejects.toThrow(
       'cancelled or given to another worker',

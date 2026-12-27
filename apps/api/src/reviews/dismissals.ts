@@ -14,19 +14,23 @@ export class Dismissals {
   async dismiss(repositoryId: string, findingId: string, userId: string, note: string | null) {
     await requireFinding(this.prisma, repositoryId, findingId);
     await this.prisma.$transaction(async (tx) => {
-      const data = { findingId, userId, note };
+      const data = { findingId, originId: findingId, userId, note };
       const { count } = await tx.findingDismissal.createMany({ data, skipDuplicates: true });
       if (count > 0) await this.requestSummary(tx, findingId);
     });
     return this.show(findingId);
   }
 
-  /** Make the finding active again. */
+  /** Make the finding active again, in every review that shares the dismissal. */
   async restore(repositoryId: string, findingId: string) {
     await requireFinding(this.prisma, repositoryId, findingId);
     await this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.findingDismissal.deleteMany({ where: { findingId } });
-      if (count > 0) await this.requestSummary(tx, findingId);
+      const dismissal = await tx.findingDismissal.findUnique({ where: { findingId } });
+      if (!dismissal) return;
+      const { originId } = dismissal;
+      // Delete until nothing is left. A review may have added a copy while the first deletion waited for it.
+      while ((await tx.findingDismissal.deleteMany({ where: { originId } })).count > 0);
+      await this.requestSummary(tx, findingId);
     });
     return this.show(findingId);
   }
@@ -49,5 +53,8 @@ export class Dismissals {
 }
 
 export function presentDismissal(dismissal: DismissalWithAuthor | null) {
-  return dismissal && { by: dismissal.user?.name ?? null, at: dismissal.createdAt, note: dismissal.note };
+  if (!dismissal) return null;
+  const { user, createdAt, note, findingId, originId } = dismissal;
+  /** isCarried: the person dismissed the finding in another review, and nothing relevant has changed since. */
+  return { by: user?.name ?? null, at: createdAt, note, isCarried: findingId !== originId };
 }

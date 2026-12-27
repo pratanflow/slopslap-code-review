@@ -291,6 +291,13 @@ Update one summary per pull request. Include the revision, coverage, verified de
 
 A rating changes feedback metrics. A dismissal changes active counts and remains visible in the dashboard. Carry a dismissal forward only within the same pull request when the behavior, relevant code, callers, and applicable requirements remain equivalent. A changed guard or uncertain match requires reassessment even when the line number stays the same (FR-FEEDBACK-001, FR-FEEDBACK-002).
 
+A later review checks every claim as usual. Before it publishes, it compares its active findings with the dismissed ones:
+
+1. **Same code.** Each reviewed group of files has a hash of the base commit and the diffs that its claims depend on: its own files, changed files that it imports or that import it, directly or through one unchanged file, and every changed file whose imports Slopslap does not follow, such as a document. The hash must be equal. If part of the change could not be read, there is no hash and nothing carries over. The hash reveals no source code, so it can be stored.
+2. **Same claim.** A model compares the kind, claim, trigger, evidence, and consequence. It must be certain that both claims say the same.
+
+If both hold, the new finding gets a copy of the dismissal. In every other case, it stays active. Reversing a dismissal deletes all its copies in the pull request.
+
 ## 10. AI Review Pipeline
 
 The worker and evaluation CLI share the following decision path. Production uses LLM verification through [OpenRouter](adr/0002-use-openrouter-for-mvp-inference.md). The [research configurations](research.md#81-configurations) evaluate alternatives separately.

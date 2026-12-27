@@ -3,11 +3,13 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { loadConfig } from '../src/config/config.js';
 import type { ReviewInput } from '../src/context/review-input.js';
 import { InferenceClient, TransientInferenceError } from '../src/inference/inference-client.js';
+import { carryDismissals } from '../src/reviews/carry-dismissals.js';
 import { reviewChange } from '../src/reviews/review-change.js';
 import { ReviewCheckpoints } from '../src/reviews/review-checkpoints.js';
 import { ReviewRunner, TransientReviewError } from '../src/reviews/review-runner.js';
 
 vi.mock('../src/reviews/review-change.js');
+vi.mock('../src/reviews/carry-dismissals.js');
 
 const partial = { status: 'partial' as const, filesTotal: 2, filesReviewed: 1, gaps: [] };
 const input = {} as ReviewInput;
@@ -18,6 +20,7 @@ const run = (attempts: number, recoversId: string | null = null) =>
 beforeEach(() => {
   vi.spyOn(ReviewCheckpoints.prototype, 'measure').mockResolvedValue(partial);
   vi.mocked(reviewChange).mockResolvedValue([]);
+  vi.mocked(carryDismissals).mockReset().mockResolvedValue([]);
 });
 
 it('uses the configured model', async () => {
@@ -50,5 +53,16 @@ it('NFR-REL-006: tries again after the longest delay, but keeps the partial resu
     expect(error).toBeInstanceOf(TransientReviewError);
     expect(error).toMatchObject({ retryAfterMs: 5000 });
   }
+  expect(await run(3)).toBe(partial);
+});
+
+it('FR-FEEDBACK-002: compares with dismissed findings once the review is finished', async () => {
+  vi.mocked(reviewChange).mockResolvedValue([new TransientInferenceError('Timeout')]);
+  await expect(run(1)).rejects.toBeInstanceOf(TransientReviewError);
+  expect(carryDismissals).not.toHaveBeenCalled();
+
+  vi.mocked(reviewChange).mockResolvedValue([]);
+  vi.mocked(carryDismissals).mockResolvedValue([new TransientInferenceError('Busy', 5000)]);
+  await expect(run(1)).rejects.toMatchObject({ retryAfterMs: 5000 });
   expect(await run(3)).toBe(partial);
 });
