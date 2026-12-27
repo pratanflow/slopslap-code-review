@@ -67,8 +67,8 @@ export class RepositoryController {
   @HttpCode(204)
   @UseGuards(RepositoryGuard)
   @RequirePermission('admin')
-  async disconnect(@Req() { repository }: RepositoryRequest): Promise<void> {
-    await this.connections.disconnect(repository.id);
+  async disconnect(@Req() { user, repository }: RepositoryRequest): Promise<void> {
+    await this.connections.disconnect(user.id, repository.id);
   }
 }
 

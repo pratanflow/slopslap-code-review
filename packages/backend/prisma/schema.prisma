@@ -331,6 +331,44 @@ enum AlertKind {
   lateRecovery
 }
 
+// A security event (NFR-SEC-008). It names people and things only by ID and has no relations, so it stays when they are
+// deleted and holds nothing about them.
+model AuditEvent {
+  id           String       @id @default(uuid())
+  action       AuditAction
+  outcome      AuditOutcome
+  // The user of Slopslap. Null if nobody was signed in or Slopslap did it by itself.
+  actorId      String?
+  repositoryId String?
+  reviewId     String?
+  // The HTTP request that led to it. The log shows more about it.
+  requestId    String?
+  occurredAt   DateTime     @default(now())
+
+  @@index([occurredAt])
+}
+
+enum AuditAction {
+  signIn
+  // Reading or changing something that needs a permission.
+  access
+  // Opening the operator pages.
+  operate
+  // A webhook delivery, which GitHub must sign.
+  deliver
+  connect
+  disconnect
+  // Deleting a repository at the end of its recovery window.
+  delete
+  // Asking a model. Denied if no provider meets the privacy rules.
+  infer
+}
+
+enum AuditOutcome {
+  succeeded
+  denied
+}
+
 // Whether Slopslap worked in this minute (NFR-REL-004). A minute without a row was not observed.
 model AvailabilityCheck {
   minute    DateTime @id

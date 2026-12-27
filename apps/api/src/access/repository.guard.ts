@@ -7,6 +7,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { PrismaService, type Repository } from '@slopslap/backend';
 import type { SignedInRequest } from '../auth/session.guard.js';
+import { AccessDenials } from '../operations/access-denials.js';
 import type { Permission } from './decide-access.js';
 import { RepositoryAccess } from './repository-access.js';
 
@@ -29,6 +30,7 @@ export class RepositoryGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,
     private readonly access: RepositoryAccess,
+    private readonly denials: AccessDenials,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -42,10 +44,13 @@ export class RepositoryGuard implements CanActivate {
     const id = String(request.params.repositoryId);
     const repository = await this.prisma.repository.findUnique({ where: { id } });
     // Use the same reply for a missing, disconnected, or forbidden repository, so none reveals the others.
-    if (!repository || repository.disconnectedAt) throw new NotFoundException();
-
-    const permission = await this.access.check(request.user.id, repository);
-    if (permission === 'none' || RANK[permission] < RANK[required]) throw new NotFoundException();
+    const isConnected = repository !== null && !repository.disconnectedAt;
+    const permission = isConnected ? await this.access.check(request.user.id, repository) : 'none';
+    if (!repository || permission === 'none' || RANK[permission] < RANK[required]) {
+      // Without a repository, the ID is any text that the client sent.
+      await this.denials.record({ action: 'access', actorId: request.user.id, repositoryId: repository?.id });
+      throw new NotFoundException();
+    }
     request.repository = repository;
     request.permission = permission;
     return true;

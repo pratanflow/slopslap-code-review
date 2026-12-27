@@ -4,6 +4,7 @@ import {
   parseOrigin,
   parseRedisUrl,
   readPrivateKey,
+  requireCertificateChecks,
   requireValue,
 } from '@slopslap/backend';
 
@@ -19,6 +20,7 @@ export interface WorkerConfig extends BackendConfig {
 
 // Reads the environment once at startup, so a bad value stops the process instead of failing a job.
 export function loadConfig(env: NodeJS.ProcessEnv): WorkerConfig {
+  requireCertificateChecks(env);
   return {
     databaseUrl: parseDatabaseUrl(env.DATABASE_URL),
     redisUrl: parseRedisUrl(env.REDIS_URL),

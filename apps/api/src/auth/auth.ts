@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { describeError, type PrismaClient } from '@slopslap/backend';
+import { describeError, type PrismaClient, recordSecurityEvent } from '@slopslap/backend';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import type { Config } from '../config/config.js';
@@ -24,6 +24,13 @@ export function createAuth(config: Config, prisma: PrismaClient) {
       encryptOAuthTokens: true,
       // GitHub accounts are separate identities, even when they share an email address.
       accountLinking: { enabled: false },
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          after: ({ userId }) => recordSecurityEvent(prisma, { action: 'signIn', outcome: 'succeeded', actorId: userId }),
+        },
+      },
     },
     session: {
       // Read every session from the database, so sign-out takes effect on the next request.

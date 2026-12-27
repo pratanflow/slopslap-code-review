@@ -15,7 +15,10 @@
     "typecheck": "pnpm build && tsc -p tsconfig.json --noEmit",
     "test": "pnpm build",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "db:backup-keys": "node dist/backup/cli.js keys",
+    "db:backup": "node dist/backup/cli.js create",
+    "db:restore": "node dist/backup/cli.js restore"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",

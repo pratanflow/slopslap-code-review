@@ -5,6 +5,7 @@ import {
   parseOrigin,
   parseRedisUrl,
   readPrivateKey,
+  requireCertificateChecks,
   requireValue,
 } from '@slopslap/backend';
 
@@ -33,6 +34,7 @@ export interface AlertEmail {
 // instead of failing a later request. Errors never include the rejected value
 // because it may contain a password.
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
+  requireCertificateChecks(env);
   return {
     port: parsePort(env.PORT ?? '3000'),
     databaseUrl: parseDatabaseUrl(env.DATABASE_URL),

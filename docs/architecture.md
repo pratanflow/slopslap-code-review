@@ -354,6 +354,8 @@ Verify provider terms and settings, disable optional sharing and content logging
 
 Keep service credentials out of browser assets, review content, and telemetry. Use user authorization for actions performed on a user's behalf and installation credentials for automated work. Validate encrypted transport and server certificates. Encrypt persisted private records, credentials, and backups at rest. Separate key access from storage access. Test rotation by verifying that a revoked credential cannot authorize a new operation (NFR-SEC-001 through NFR-SEC-008).
 
+The API and the worker refuse to start if a public address has no HTTPS, if a database or Redis on another network has no verified TLS, or if certificate checks are off. [Backups](adr/0018-encrypted-backups.md) are encrypted with a public key. The live database relies on encrypted storage of the deployment.
+
 ## 12. Error Handling and Reliability
 
 ### 12.1 Decide whether to resume
@@ -422,7 +424,9 @@ The worker checks the availability once a minute, so it also notices when the AP
 
 The API alerts operators when a compliant route is unavailable or recovery misses its deadline. It searches the traces once a minute, saves each event once, and emails new alerts with [Resend](adr/0017-alert-emails.md). Alerts hold a review ID, the step, the category, and the time. Because the API sends them, an outage of the API itself needs a monitor outside Slopslap.
 
-Audit sign-in attempts, access denials, connection changes, and blocked routes. Keep raw content, reports, feedback, repository configuration, and credentials out of operational data.
+Security events are saved in `AuditEvent`: sign-ins, refused access, connection changes, deletions, and blocked routes. An event names the user, repository, review, and request only by ID and has no text field. At most 100 refusals a minute are saved for each API process, so nobody can fill the database with them.
+
+Keep raw content, reports, feedback, repository configuration, and credentials out of operational data.
 
 | Record | Expire after | Clock starts at |
 | --- | --- | --- |
@@ -430,6 +434,8 @@ Audit sign-in attempts, access denials, connection changes, and blocked routes. 
 | Trace | 14 days | Trace completion |
 | Aggregate metric | 90 days | End of aggregation interval |
 | Security audit event | 90 days | Event time |
+
+The API deletes expired records once a minute. A trace is only deleted after the numbers of its day are saved. Alerts expire with their traces, and availability checks with the metrics. The deployment must expire the logs.
 
 Reads and reprocessing never extend retention. Aggregates must remain useful after trace expiry without reconstructing deleted repository content (NFR-OBS-001 through NFR-OBS-005).
 
@@ -507,6 +513,7 @@ The decision records explain the alternatives considered and when to revisit eac
 | Live review retrieval | Read the diff and selected files by commit through the GitHub API. Keep them in memory. | [0015](adr/0015-selective-retrieval-for-live-reviews.md) |
 | Operational records | Keep review traces in PostgreSQL. Write logs as JSON lines without error messages. | [0016](adr/0016-operational-records.md) |
 | Alerts | Save alerts in PostgreSQL and email them with Resend. | [0017](adr/0017-alert-emails.md) |
+| Backups | Encrypt each dump with a public key. Keep it for 14 days. | [0018](adr/0018-encrypted-backups.md) |
 
 ## 18. Trade-offs and Limitations
 

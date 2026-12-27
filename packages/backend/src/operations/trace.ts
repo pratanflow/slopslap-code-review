@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { FailureCategory, PrismaClient, TraceEvent, TraceOutcome } from '../generated/prisma/client.js';
 import { GitHubRejectedError, GitHubUnavailableError } from '../github/github-app.js';
+import { recordSecurityEvent } from './audit.js';
 import { inContext } from './context.js';
 
 /** A step of a review that has ended. It has no field for text, so it cannot hold repository content (NFR-OBS-004). */
@@ -26,6 +27,7 @@ export async function recordStep(prisma: PrismaClient, step: Step): Promise<void
     } catch (error) {
       logger.error(error);
     }
+    if (category === 'unroutable') await recordSecurityEvent(prisma, { action: 'infer', outcome: 'denied', reviewId });
   });
 }
 

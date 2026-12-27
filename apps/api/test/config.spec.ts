@@ -79,6 +79,32 @@ describe('loadConfig', () => {
     },
   );
 
+  it.each([
+    ['DATABASE_URL', 'postgresql://user:hunter2@db.example.com/db', false],
+    ['DATABASE_URL', 'postgresql://user:hunter2@db.example.com/db?sslmode=require', false],
+    ['DATABASE_URL', 'postgresql://user:hunter2@db.example.com/db?sslmode=verify-full', true],
+    ['DATABASE_URL', 'postgresql://user:hunter2@10.0.0.5/db', false],
+    ['DATABASE_URL', 'postgresql://user:hunter2@postgres/db', true],
+    ['DATABASE_URL', 'postgresql://user:hunter2@db.beta.svc.cluster.local/db', true],
+    ['DATABASE_URL', 'postgresql://user:hunter2@db.svc.cluster.local.example.com/db', false],
+    ['REDIS_URL', 'redis://:hunter2@cache.example.com', false],
+    ['REDIS_URL', 'rediss://:hunter2@cache.example.com', true],
+    ['REDIS_URL', 'redis://127.0.0.1:6379', true],
+    ['REDIS_URL', 'redis://[::1]:6379', true],
+    ['API_URL', 'http://slopslap.example.com', false],
+    ['API_URL', 'https://slopslap.example.com', true],
+    ['WEB_URL', 'http://slopslap.example.com', false],
+  ])('NFR-SEC-003: decides whether %s=%s is safe: %s', (name, value, isSafe) => {
+    const load = () => loadConfig({ ...env, [name]: value });
+    if (isSafe) return expect(load).not.toThrow();
+    expect(load).toThrow(new RegExp(`^${name} must .*(verify-full|rediss:|https:)`));
+    expect(load).not.toThrow(/hunter2/);
+  });
+
+  it('NFR-SEC-003: refuses to run without certificate checks', () => {
+    expect(() => loadConfig({ ...env, NODE_TLS_REJECT_UNAUTHORIZED: '0' })).toThrow(/certificate checks/);
+  });
+
   it('rejects a private key path that does not contain a key', () => {
     const load = () => loadConfig({ ...env, GITHUB_APP_PRIVATE_KEY_PATH: 'package.json' });
     expect(load).toThrow(/PEM private key/);

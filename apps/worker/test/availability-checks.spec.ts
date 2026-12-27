@@ -19,7 +19,7 @@ let checks: AvailabilityChecks;
 beforeAll(async () => {
   const moduleRef = await Test.createTestingModule({ imports: [WorkerModule] })
     .overrideProvider(CONFIG)
-    .useValue(loadConfig({ ...process.env, API_URL: 'http://api.test', WEB_URL: 'http://web.test' }))
+    .useValue(loadConfig({ ...process.env, API_URL: 'https://api.test', WEB_URL: 'https://web.test' }))
     .compile();
   app = await moduleRef.init();
   prisma = app.get(PrismaService);
@@ -38,7 +38,7 @@ afterAll(() => app.close());
 
 type Reply = () => Response;
 function stub(ready: Reply = () => Response.json(both), page: Reply = () => new Response('page')) {
-  const answer = vi.fn(async (url: string) => (url === 'http://web.test' ? page() : ready()));
+  const answer = vi.fn(async (url: string) => (url === 'https://web.test' ? page() : ready()));
   vi.stubGlobal('fetch', answer);
   return answer;
 }
@@ -60,7 +60,7 @@ describe('NFR-REL-004: check the availability', () => {
     const answer = stub(ready, page);
     await checks.run(NOW);
     expect(await saved()).toEqual([{ minute: minute(), dashboard, reviews }]);
-    expect(answer).toHaveBeenCalledWith('http://api.test/health/ready', expect.anything());
+    expect(answer).toHaveBeenCalledWith('https://api.test/health/ready', expect.anything());
   });
 
   it('counts the first check of a minute if several workers run', async () => {

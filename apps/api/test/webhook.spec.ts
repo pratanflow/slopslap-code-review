@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { createHmac } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { PrismaService } from '@slopslap/backend';
+import { CONFIG, PrismaService } from '@slopslap/backend';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
@@ -98,6 +98,19 @@ describe('POST /webhooks/github', () => {
     await deliver({ 'X-GitHub-Delivery': 'delivery-2' });
 
     expect(await prisma.webhookDelivery.count()).toBe(2);
+  });
+
+  it('NFR-SEC-004: rejects a signature with the previous secret after a rotation', async () => {
+    const config = app.get<{ githubWebhookSecret: string }>(CONFIG);
+    const previous = config.githubWebhookSecret;
+    config.githubWebhookSecret = 'the-new-webhook-secret-is-long-enough';
+    try {
+      expect((await deliver()).status).toBe(401);
+      expect(await prisma.webhookDelivery.count()).toBe(0);
+    } finally {
+      config.githubWebhookSecret = previous;
+    }
+    expect((await deliver()).status).toBe(200);
   });
 
   it('accepts a body larger than the usual 100 kB limit', async () => {

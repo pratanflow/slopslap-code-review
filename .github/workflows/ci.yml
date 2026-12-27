@@ -57,6 +57,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+        env:
+          # Its pg_dump has the version of the server. The one on the runner is older.
+          BACKUP_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
       - run: pnpm build
 
   images:

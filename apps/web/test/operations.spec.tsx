@@ -1,10 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AlertList } from '../src/components/alert-list.js';
+import { AuditList } from '../src/components/audit-list.js';
 import { OperationsView } from '../src/components/operations-view.js';
 import { TraceView } from '../src/components/review-trace.js';
 import {
   type Alerts,
+  type AuditEvent,
   describeCost,
   fetchOperations,
   fetchTraces,
@@ -62,7 +64,7 @@ const pullRequest = {
 
 const alerts: Alerts = { isEmailEnabled: true, alerts: [] };
 const availability = { since: '2027-01-01T00:00:00Z', available: 997, unavailable: 3, unobserved: 0, isOnTarget: true };
-const rest = { alerts, availability, pullRequests: [], failedReviews: [] };
+const rest = { alerts, availability, pullRequests: [], failedReviews: [], audit: { events: [], hasMore: false } };
 
 /** The text that a reader sees, without markup. */
 const read = (element: React.ReactElement) =>
@@ -181,6 +183,28 @@ describe('NFR-OBS-004: alerts', () => {
     vi.stubGlobal('fetch', reply);
     await expect(sendTestEmail('http://api.test')).rejects.toThrow('invalid_from_address');
     expect(reply).toHaveBeenCalledWith('http://api.test/operations/alerts/test', { method: 'POST', credentials: 'include' });
+  });
+});
+
+describe('NFR-SEC-008: security events', () => {
+  const event: AuditEvent = {
+    ...{ id: 'e1', action: 'connect', outcome: 'succeeded', occurredAt: '2027-01-31T10:00:00Z' },
+    ...{ actorId: 'user-aaaa-bbbb', repositoryId: 'repo-cccc-dddd', reviewId: null, requestId: null },
+  };
+  const list = (events: AuditEvent[], hasMore = false) => read(<AuditList apiUrl="" first={{ events, hasMore }} />);
+
+  it('names what happened, and the IDs that are known', () => {
+    const text = list([event, { ...event, id: 'e2', action: 'signIn', outcome: 'denied', actorId: null, repositoryId: null }]);
+    expect(text).toMatch(/Connected a repository .* · User user-aaa · Repository repo-ccc Sign-in failed/);
+    expect(text).not.toMatch(/Request|older events/);
+  });
+
+  it('offers older events', () => {
+    expect(list([event], true)).toContain('Show older events');
+    const many = list(Array.from({ length: 9 }, (_, index) => ({ ...event, id: String(index) })));
+    expect(many.match(/Connected a repository/g)).toHaveLength(8);
+    expect(many).toContain('Show older events');
+    expect(list([])).toContain('Nothing was recorded yet.');
   });
 });
 

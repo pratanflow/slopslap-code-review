@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { describeError, type Prisma, PrismaService } from '@slopslap/backend';
+import { isDayExpired } from './expired-records.js';
 import { DAY_MS, type DayMetrics, measureDay } from './day-metrics.js';
 
 const INTERVAL_MS = 10 * 60 * 1000;
@@ -33,7 +34,8 @@ export class MetricDays implements OnApplicationBootstrap, OnApplicationShutdown
   async close(now: Date): Promise<void> {
     const end = startOfDay(now.getTime() - SETTLING_MS);
     for (const { day, saved } of await this.list(new Date(end.getTime() - MAX_DAYS * DAY_MS), end)) {
-      if (saved !== null) continue;
+      // An expired day must not come back, least of all without its deleted traces.
+      if (saved !== null || isDayExpired(day, now)) continue;
       const data = (await measureDay(this.prisma, day)) as unknown as Prisma.InputJsonValue;
       await this.prisma.metricDay.createMany({ data: { day, data }, skipDuplicates: true });
     }

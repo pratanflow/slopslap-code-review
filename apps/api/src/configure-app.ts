@@ -9,6 +9,7 @@ import { AUTH_PATH, type Auth } from './auth/auth.js';
 import { AUTH } from './auth/auth.token.js';
 import type { Config } from './config/config.js';
 import { CONFIG } from './config/config.module.js';
+import { AccessDenials } from './operations/access-denials.js';
 import { createQueueBoard, QUEUE_BOARD_PATH } from './operations/queue-board.js';
 import { logRequests } from './operations/request-log.js';
 import { OPERATIONS_PATH, requireOperator } from './operations/require-operator.js';
@@ -27,10 +28,18 @@ export function configureApp(app: INestApplication): void {
   app.use(logRequests([AUTH_PATH, QUEUE_BOARD_PATH]));
   app.enableCors({ origin: config.webUrl, credentials: true });
 
+  const prisma = app.get(PrismaService, { strict: false });
+  const denials = app.get(AccessDenials, { strict: false });
   const handleAuth = toNodeHandler(app.get<Auth>(AUTH));
   app.use(AUTH_PATH, (request: Request, response: Response, next: NextFunction) => {
     if (!AUTH_ENDPOINTS.has(request.path)) return next();
-    handleAuth(request, response).catch(next);
+    handleAuth(request, response)
+      .then(async () => {
+        // A successful sign-in has a user, so Better Auth reports it where it starts the session.
+        const hasFailed = response.statusCode >= 400 || /[?&]error=/.test(String(response.getHeader('location')));
+        if (request.path === '/callback/github' && hasFailed) await denials.record({ action: 'signIn' });
+      })
+      .catch(next);
   });
 
   // GitHub signs the exact bytes it sends, so keep them unparsed. 25 MB is the largest webhook it sends.
@@ -38,16 +47,12 @@ export function configureApp(app: INestApplication): void {
   (app as NestExpressApplication).useBodyParser('raw', { type: isWebhook, limit: '25mb', inflate: false });
 
   // GitHub proves itself with a signature instead of an origin.
-  const checkOrigin = requireDashboardOrigin(config.webUrl);
+  const checkOrigin = requireDashboardOrigin(config.webUrl, denials);
   app.use((request: Request, response: Response, next: NextFunction) =>
     isWebhook(request) ? next() : checkOrigin(request, response, next),
   );
 
-  const isOperator = requireOperator(
-    app.get<Auth>(AUTH),
-    app.get(PrismaService, { strict: false }),
-    config.operatorGithubIds,
-  );
+  const isOperator = requireOperator(app.get<Auth>(AUTH), prisma, config.operatorGithubIds, denials);
   const queue = app.get<Queue>(getQueueToken(REVIEW_QUEUE), { strict: false });
   app.use(OPERATIONS_PATH, isOperator);
   app.use(QUEUE_BOARD_PATH, createQueueBoard(queue));

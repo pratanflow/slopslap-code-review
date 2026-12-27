@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { GitHubApp, GitHubUnavailableError, PrismaService, type Repository } from '@slopslap/backend';
+import { GitHubApp, GitHubUnavailableError, PrismaService, type Repository, saveSecurityEvent } from '@slopslap/backend';
 import { type PullRequestPayload, ReviewSchedule, ScheduleConflictError } from '../reviews/review-schedule.js';
 import { decideRemoval } from './decide-removal.js';
 
@@ -48,10 +48,11 @@ export class WebhookEvents {
 
       for (const { id, updatedAt } of removed) {
         // A changed updatedAt means that someone reconnected the repository during the check.
-        await tx.repository.updateMany({
+        const { count } = await tx.repository.updateMany({
           where: { id, updatedAt, disconnectedAt: null },
           data: { disconnectedAt: new Date() },
         });
+        if (count > 0) await saveSecurityEvent(tx, { action: 'disconnect', outcome: 'succeeded', repositoryId: id });
       }
       if (change) await this.schedule.apply(tx, change);
       return true;
