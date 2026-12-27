@@ -243,7 +243,7 @@ pnpm --filter @slopslap/api measure:system
 
 With a simulated model, it takes about six minutes and costs nothing. It measures one day of the early beta and checks that no code reaches another repository.
 
-With a real model, it only measures 20 reviews of 1,000 changed lines, five at a time. This sends made-up code and costs an estimated $0.40 with Claude Haiku 5.5. Set `MEASURE_MODEL` to the name of the model and `OPENROUTER_API_KEY` to a working key.
+With a real model, it only measures 20 reviews of 1,000 changed lines, five at a time. This sends made-up code. A run with Claude Haiku 5.5 took four and a half minutes and cost $0.90. Set `MEASURE_MODEL` to the name of the model and `OPENROUTER_API_KEY` to a working key.
 
 These rules come from [NFR-MAINT-001](requirements.md#nfr-maint-001--keep-requirements-and-tests-traceable) and [NFR-MAINT-002](requirements.md#nfr-maint-002--make-behavior-repeatable-without-live-services).
 
@@ -746,11 +746,30 @@ In a separate run, a browser watched the history of a repository while its revie
 
 ### Reviews of 1,000 changed lines
 
-**Not measured yet with a real model.** With a simulated model, 20 reviews took 6.2 seconds in the median and 7.6 seconds at P95, five at a time. About 1.6 seconds of that were spent on GitHub. This says nothing about the target of 180 seconds (NFR-PERF-001), because the model needs most of the time.
+The same command measured 20 pull requests with made-up code and `anthropic/claude-haiku-5.5`, served by Google. Each had exactly 1,000 added and removed lines in 18 files. GitHub was simulated as above. Times are in seconds, from the event that opened the pull request to the end of the publication.
+
+| Reviews | At the same time | Median | P95 | Longest | Target for P95 | |
+| ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 20 | 5 | 63.4 | 71.4 | 72.5 | 180 | Met (NFR-PERF-001) |
+
+All 20 completed at the first attempt and covered every file. None was partial, failed, or cancelled.
+
+| Step | Samples | Median | P95 |
+| --- | ---: | ---: | ---: |
+| Wait for a worker | 20 | 0.2 | 0.3 |
+| Read the change from GitHub | 20 | 0.6 | 0.7 |
+| Find candidates, for each question | 140 | 13.7 | 18.1 |
+| Verify a claim, for each question | 623 | 4.0 | 7.3 |
+| Publish the summary | 20 | 0.2 | 0.3 |
+| Publish the inline comments | 20 | 1.2 | 2.0 |
+
+The 763 questions used 4.9 million input and 0.8 million output tokens and cost $0.90, or about $0.045 for each review. Most of them checked claims, about 31 for each review. The code had many planted defects, so a usual change should need fewer.
 
 ### Limits
 
-- GitHub and the model were simulated. Repeat the measurements in the deployment environment (M12).
+- GitHub was simulated in both measurements. Repeat them in the deployment environment (M12).
+- Twenty reviews on one afternoon with one model and one provider do not show how much the time varies. With 20 samples, P95 is the second longest review.
+- The made-up code repeats the same patterns. Whether the findings are correct was not checked. The quality of reviews follows in M11.
 - The day was compressed, so reviews waited up to 74 seconds for one of the five places. This is not the wait of a normal day.
 - The overview and the repository list miss their target by a few milliseconds, and first visits by more. Almost all of that time is spent waiting for GitHub. Faster answers would need stored permissions, which could show data after access was revoked (FR-AUTH-002).
 - The availability of a calendar month is pending until Slopslap has run for a whole month (NFR-REL-004).
