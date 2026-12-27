@@ -9,6 +9,7 @@ import { Panel } from '@/components/kokonutui/ai-test-results';
 import InlineAlert from '@/components/kokonutui/inline-alert';
 import Loader from '@/components/kokonutui/loader';
 import StackedEmptyState from '@/components/kokonutui/stacked-empty-state';
+import { LoadStatus } from '@/components/load-status';
 import { OverviewPlaceholder, OverviewView } from '@/components/overview-view';
 import { Button } from '@/components/ui/button';
 import { usePolled } from '@/hooks/use-polled';
@@ -16,91 +17,60 @@ import { fetchOverview } from '@/lib/overview';
 import {
   connectRepository,
   fetchAvailableRepositories,
-  fetchRepositories,
-  type RepositoryList,
   type RepositoryName,
 } from '@/lib/repositories';
 import { describeError } from '@/lib/request';
 
-/** Where a message belongs, so that it appears next to the control that caused it. */
-type Place = 'list' | 'form';
-
-interface Status {
-  place: Place;
-  /** Describes the running action. Buttons stay disabled while it is set. */
-  progress?: string;
-  error?: string;
-}
-
-/** The overview shows only finished reviews, so it needs no fast updates. */
+/** The overview shows only finished reviews. Each refresh makes Slopslap check every repository with GitHub. */
+const REFRESH_INTERVAL_MS = 5 * 60_000;
 const isActive = () => false;
 
 export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
-  // undefined means that the list has not loaded.
-  const [list, setList] = useState<RepositoryList>();
+  const load = useCallback(() => fetchOverview(apiUrl), [apiUrl]);
+  const { data: overview, error, refresh } = usePolled(load, isActive, REFRESH_INTERVAL_MS);
   // undefined means that the choices have not loaded.
   const [available, setAvailable] = useState<RepositoryName[]>();
   const [availableError, setAvailableError] = useState('');
   const [selected, setSelected] = useState<RepositoryName>();
-  const [status, setStatus] = useState<Status>({ place: 'list', progress: 'Loading your repositories…' });
-  const loadOverview = useCallback(() => fetchOverview(apiUrl), [apiUrl]);
-  const { data: overview, error: overviewError, refresh: refreshOverview } = usePolled(loadOverview, isActive);
-
-  const run = useCallback(
-    async (place: Place, progress: string, action?: () => Promise<void>) => {
-      setStatus({ place, progress });
-      try {
-        await action?.();
-        setList(await fetchRepositories(apiUrl));
-        setStatus({ place });
-      } catch (cause) {
-        setStatus({ place, error: describeError(cause) });
-      }
-    },
-    [apiUrl],
-  );
+  const [connecting, setConnecting] = useState<{ progress?: string; error?: string }>({});
 
   useEffect(() => {
-    void run('list', 'Loading your repositories…');
     fetchAvailableRepositories(apiUrl).then(setAvailable, (cause) => setAvailableError(describeError(cause)));
-  }, [run, apiUrl]);
+  }, [apiUrl]);
 
-  function handleConnect({ owner, name }: RepositoryName) {
-    void run('form', `Connecting ${owner}/${name}…`, async () => {
+  async function handleConnect({ owner, name }: RepositoryName) {
+    setConnecting({ progress: `Connecting ${owner}/${name}…` });
+    try {
       await connectRepository(apiUrl, owner, name);
       setSelected(undefined);
-      refreshOverview();
-    });
+      setConnecting({});
+      refresh();
+    } catch (cause) {
+      setConnecting({ error: describeError(cause) });
+    }
   }
 
-  const isEmpty = list?.repositories.length === 0;
+  const repositories = overview?.repositories;
+  const isEmpty = repositories?.length === 0;
+  // Without repositories, the empty list says all there is to say.
+  const showsOverview = !isEmpty && (overview !== undefined || error === undefined);
   // The page always needs one main heading.
-  const ListTitle = isEmpty ? 'h1' : 'h2';
-  const busy = status.progress !== undefined;
-  const connected = new Set(list?.repositories.map(fullName));
+  const ListTitle = showsOverview ? 'h2' : 'h1';
+  const connected = new Set(repositories?.map(fullName));
   const choices = available?.filter((repository) => !connected.has(fullName(repository)));
 
   return (
     <div className="flex w-full flex-col gap-12">
-      {/* Without repositories, the empty list says all there is to say. */}
-      {!isEmpty && (
+      {error !== undefined && (
+        <LoadStatus apiUrl={apiUrl} subject="your repositories" isLoaded={overview !== undefined} error={error} />
+      )}
+      {showsOverview && (
         <section aria-labelledby="overview-title">
           <h1 id="overview-title" className="text-3xl font-semibold tracking-tight">
             Overview
           </h1>
           <p className="mt-1 mb-6 text-zinc-600">All reviews of the repositories that you can access.</p>
-          {overviewError !== undefined && (
-            <InlineAlert
-              role="alert"
-              className="mb-4"
-              tone={overview ? 'warning' : 'error'}
-              title={describeError(overviewError)}
-            >
-              {overview && 'These numbers may be out of date.'}
-            </InlineAlert>
-          )}
-          {overview && <OverviewView overview={overview} />}
-          {!overview && overviewError === undefined && <OverviewPlaceholder />}
+          {overview ? <OverviewView overview={overview} /> : <OverviewPlaceholder />}
         </section>
       )}
 
@@ -110,8 +80,10 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
         </ListTitle>
         <p className="mt-1 text-zinc-600">Open a repository to see its reviews and reports.</p>
         <div className="mt-6">
-          {!list && !status.error && <Loader size="sm" title="Loading your repositories…" className="min-h-64" />}
-          {list?.repositories.length === 0 && !list.incomplete && (
+          {!overview && error === undefined && (
+            <Loader size="sm" title="Loading your repositories…" className="min-h-64" />
+          )}
+          {isEmpty && !overview?.incomplete && (
             <StackedEmptyState
               className="py-10"
               icon={FolderGit2}
@@ -119,10 +91,10 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
               description="Connect one below, and Slopslap reviews its pull requests."
             />
           )}
-          {list && list.repositories.length > 0 && (
+          {repositories && repositories.length > 0 && (
             <Panel>
               <ul className="p-1.5">
-                {list.repositories.map((repository) => (
+                {repositories.map((repository) => (
                   <li key={repository.id}>
                     <div className="group relative flex items-center gap-3 rounded-xl px-3 py-3 transition-colors duration-150 hover:bg-zinc-50">
                       <span
@@ -162,12 +134,12 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
               </ul>
             </Panel>
           )}
-          {list?.incomplete && (
+          {overview?.incomplete && (
             <InlineAlert className="mt-4" tone="warning" title="Some repositories may be missing">
-              GitHub could not confirm access to every repository. Reload the page to try again.
+              GitHub could not confirm access to every repository. Reload the page to try again. If that does not help, sign out
+              and sign in again.
             </InlineAlert>
           )}
-          <StatusMessage place="list" status={list ? status : { ...status, progress: undefined }} />
         </div>
       </section>
 
@@ -198,7 +170,7 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
               }))}
               onSelect={({ id }) => {
                 setSelected(choices.find((repository) => fullName(repository) === id));
-                setStatus((current) => (current.progress ? current : { place: 'form' }));
+                setConnecting((current) => (current.progress ? current : {}));
               }}
             />
           )}
@@ -209,12 +181,12 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
                 Selected: <span className="font-medium">{fullName(selected)}</span>
               </p>
               <DataDisclosure />
-              <Button className="self-start" disabled={busy} onClick={() => handleConnect(selected)}>
+              <Button className="self-start" disabled={connecting.progress !== undefined} onClick={() => void handleConnect(selected)}>
                 Connect {fullName(selected)}
               </Button>
             </Panel>
           )}
-          <StatusMessage place="form" status={status} />
+          <StatusMessage {...connecting} />
         </div>
       </section>
     </div>
@@ -225,8 +197,7 @@ function fullName({ owner, name }: RepositoryName): string {
   return `${owner}/${name}`;
 }
 
-function StatusMessage({ place, status }: { place: Place; status: Status }) {
-  const { progress, error } = status.place === place ? status : {};
+function StatusMessage({ progress, error }: { progress?: string; error?: string }) {
   // The live region stays on the page while empty, because screen readers announce only changes to it.
   return (
     <div className="text-sm">

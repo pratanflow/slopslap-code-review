@@ -19,6 +19,8 @@ export interface GitHubState {
   withoutGrant: number[];
   /** Repositories that Alice administers, for the list that GitHub returns to her own token. */
   administered: number[];
+  /** Repositories that Alice cannot even see on GitHub. */
+  invisible: number[];
   /** GitHub has suspended the installation. */
   suspended: boolean;
   /** Pull requests by repository and number, such as "1/7". */
@@ -44,6 +46,7 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
     failing: [],
     withoutGrant: [],
     administered: [],
+    invisible: [],
     suspended: false,
     pullRequests: {},
     appPermissions: {
@@ -77,7 +80,8 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
           installations: page([{ id: 555, suspended_at: state.suspended ? '2026-01-01T00:00:00Z' : null }], url),
         });
       }
-      const repositories = state.installed.map((id) => ({
+      const repositories = state.installed.filter((id) => !state.invisible.includes(id)).map((id) => ({
+        id,
         name: `repo-${id}`,
         owner: { login: ORG },
         permissions: { admin: state.administered.includes(id) },

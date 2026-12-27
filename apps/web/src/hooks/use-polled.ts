@@ -9,7 +9,7 @@ interface Polled<T> {
 }
 
 /** Load data and keep it fresh while the page is visible. Both functions must stay the same between renders. */
-export function usePolled<T>(load: () => Promise<T>, isActive: (data: T) => boolean) {
+export function usePolled<T>(load: () => Promise<T>, isActive: (data: T) => boolean, idleMs?: number) {
   const [state, setState] = useState<Polled<T>>({});
   const polling = useRef<ReturnType<typeof poll<T>>>(undefined);
 
@@ -18,6 +18,7 @@ export function usePolled<T>(load: () => Promise<T>, isActive: (data: T) => bool
     const current = poll<T>({
       load,
       isActive,
+      idleMs,
       onData: (data) => setState({ data }),
       // Remove everything once access ends. After other failures, the last data stays with a warning.
       onError: (error) => setState(({ data }) => (error instanceof AccessError ? { error } : { data, error })),
@@ -30,7 +31,7 @@ export function usePolled<T>(load: () => Promise<T>, isActive: (data: T) => bool
       document.removeEventListener('visibilitychange', update);
       current.stop();
     };
-  }, [load, isActive]);
+  }, [load, isActive, idleMs]);
 
   return { ...state, refresh: useCallback(() => polling.current?.refresh(), []) };
 }

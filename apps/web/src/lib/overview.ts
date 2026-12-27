@@ -1,4 +1,4 @@
-import type { RepositoryName } from './repositories';
+import type { ConnectedRepository, RepositoryName } from './repositories';
 import { RequestError, send } from './request';
 
 export interface TokenUsage {
@@ -10,6 +10,7 @@ export interface TokenUsage {
 }
 
 export interface Overview {
+  repositories: ConnectedRepository[];
   reviews: { completed: number; partial: number; failed: number; cancelled: number };
   /** Between 0 and 1. Null means that there is nothing to measure, here and below. */
   completionRate: number | null;

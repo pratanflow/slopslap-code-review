@@ -14,10 +14,12 @@ export interface PollOptions<T> {
   isActive: (data: T) => boolean;
   onData: (data: T) => void;
   onError: (cause: unknown) => void;
+  /** How long to wait when nothing is in progress. */
+  idleMs?: number;
 }
 
 /** Load now and keep the data fresh. It stops when access ends, and pauses while the page is hidden. */
-export function poll<T>({ load, isActive, onData, onError }: PollOptions<T>) {
+export function poll<T>({ load, isActive, onData, onError, idleMs = IDLE_INTERVAL_MS }: PollOptions<T>) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Increases with every refresh, so a late answer to an earlier one is ignored. */
   let latest = 0;
@@ -37,7 +39,7 @@ export function poll<T>({ load, isActive, onData, onError }: PollOptions<T>) {
       const text = JSON.stringify(data);
       if (text !== last) [last, changedAt] = [text, Date.now()];
       const isMoving = isActive(data) && Date.now() - changedAt < STALLED_AFTER_MS;
-      delay = isMoving ? ACTIVE_INTERVAL_MS : IDLE_INTERVAL_MS;
+      delay = isMoving ? ACTIVE_INTERVAL_MS : idleMs;
       onData(data);
     } catch (cause) {
       if (current !== latest) return;

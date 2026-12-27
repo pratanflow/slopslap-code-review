@@ -10,18 +10,6 @@ export interface ConnectedRepository extends RepositoryName {
   permission: 'read' | 'write' | 'admin';
 }
 
-export interface RepositoryList {
-  repositories: ConnectedRepository[];
-  /** GitHub could not confirm access to some repositories, so the API left them out. */
-  incomplete: boolean;
-}
-
-export async function fetchRepositories(apiUrl: string): Promise<RepositoryList> {
-  const response = await send(`${apiUrl}/repositories`, {});
-  if (!response.ok) throw new RequestError('Slopslap could not load your repositories. Try again later.');
-  return response.json();
-}
-
 /** List the repositories that the user could connect. Some may be connected already. */
 export async function fetchAvailableRepositories(apiUrl: string): Promise<RepositoryName[]> {
   const response = await send(`${apiUrl}/repositories/available`, {});

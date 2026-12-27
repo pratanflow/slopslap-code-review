@@ -2,7 +2,7 @@ import { ConflictException, Inject, Injectable, NotFoundException } from '@nestj
 import {
   GitHubApp,
   GitHubUnavailableError,
-  listAdministeredRepositories,
+  listUserRepositories,
   PrismaService,
   type Repository,
 } from '@slopslap/backend';
@@ -16,7 +16,7 @@ import { RepositoryAccess } from './repository-access.js';
 const REVIEW_PERMISSIONS = { contents: 'read', pull_requests: 'write' } as const;
 
 /** How many repositories to check at once, so a long list does not flood GitHub. */
-const CHECKS_AT_ONCE = 10;
+const CHECKS_AT_ONCE = 20;
 
 export interface RepositoryList {
   repositories: { repository: Repository; permission: Permission }[];
@@ -26,6 +26,9 @@ export interface RepositoryList {
 
 @Injectable()
 export class RepositoryConnections {
+  /** The repositories in the last list of each user. It only decides what to check first. */
+  private readonly lastSeen = new Map<string, Set<string>>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly github: GitHubApp,
@@ -40,16 +43,52 @@ export class RepositoryConnections {
       orderBy: [{ owner: 'asc' }, { name: 'asc' }],
     });
     const list: RepositoryList = { repositories: [], incomplete: false };
-    for (let start = 0; start < connected.length; start += CHECKS_AT_ONCE) {
-      const batch = connected.slice(start, start + CHECKS_AT_ONCE);
-      const permissions = await Promise.all(batch.map((repository) => this.tryCheck(userId, repository)));
+    if (connected.length === 0) return list;
+
+    const checks = new Map<string, Promise<Permission | undefined>>();
+    const check = (repository: Repository) => {
+      const started = checks.get(repository.id) ?? this.tryCheck(userId, repository);
+      checks.set(repository.id, started);
+      return started;
+    };
+    // To save time, check what the user saw last while GitHub lists what they can see now.
+    const lastSeen = this.lastSeen.get(userId);
+    const early = connected.filter(({ id }) => lastSeen?.has(id)).slice(0, CHECKS_AT_ONCE);
+    const [visible] = await Promise.all([this.findVisible(userId, connected), ...early.map(check)]);
+    if (!visible) return { repositories: [], incomplete: true };
+
+    for (let start = 0; start < visible.repositories.length; start += CHECKS_AT_ONCE) {
+      const batch = visible.repositories.slice(start, start + CHECKS_AT_ONCE);
+      const permissions = await Promise.all(batch.map(check));
       batch.forEach((repository, index) => {
         const permission = permissions[index];
         if (permission === undefined) list.incomplete = true;
         else if (permission !== 'none') list.repositories.push({ repository, permission });
       });
     }
-    return list;
+    this.lastSeen.set(userId, new Set(list.repositories.map(({ repository }) => repository.id)));
+    return { ...list, incomplete: list.incomplete || visible.incomplete };
+  }
+
+  /**
+   * Leave out the repositories that the user cannot see on GitHub, because checking all of them would take too long and
+   * exceed GitHub's limit. The others still need a check. Return undefined if GitHub does not answer.
+   */
+  private async findVisible(
+    userId: string,
+    connected: Repository[],
+  ): Promise<{ repositories: Repository[]; incomplete: boolean } | undefined> {
+    try {
+      const { repositories, suspendedInstallations } = await listUserRepositories(await this.getUserToken(userId));
+      const ids = new Set(repositories.map(({ githubId }) => githubId));
+      return {
+        repositories: connected.filter(({ githubId }) => ids.has(githubId)),
+        incomplete: connected.some(({ installationId }) => suspendedInstallations.includes(installationId)),
+      };
+    } catch (error) {
+      if (error instanceof GitHubUnavailableError) return undefined;
+      throw error;
+    }
   }
 
   /** Return undefined if GitHub cannot confirm access, so one failure does not hide the whole list. */
@@ -67,8 +106,11 @@ export class RepositoryConnections {
    * This only helps the user choose: connect() still checks the choice.
    */
   async listAvailable(userId: string): Promise<{ owner: string; name: string }[]> {
-    const repositories = await listAdministeredRepositories(await this.getUserToken(userId));
-    return repositories.sort((a, b) => `${a.owner}/${a.name}`.localeCompare(`${b.owner}/${b.name}`));
+    const { repositories } = await listUserRepositories(await this.getUserToken(userId));
+    return repositories
+      .filter(({ isAdministered }) => isAdministered)
+      .map(({ owner, name }) => ({ owner, name }))
+      .sort((a, b) => `${a.owner}/${a.name}`.localeCompare(`${b.owner}/${b.name}`));
   }
 
   /** Return the user's GitHub token. Better Auth renews it if it has expired. */

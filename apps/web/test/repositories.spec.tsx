@@ -6,7 +6,6 @@ import {
   connectRepository,
   disconnectRepository,
   fetchAvailableRepositories,
-  fetchRepositories,
   fetchSettings,
 } from '../src/lib/repositories.js';
 import { AccessError } from '../src/lib/request.js';
@@ -72,8 +71,6 @@ describe('repository requests', () => {
     stubFetch(500);
 
     await expect(fetchAvailableRepositories(api)).rejects.toThrow(/could not load/);
-
-    await expect(fetchRepositories(api)).rejects.toThrow(/could not load/);
   });
 });
 

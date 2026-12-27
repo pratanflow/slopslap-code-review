@@ -2,6 +2,7 @@ import { type KeyObject, sign } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { type BackendConfig, CONFIG } from '../config.js';
 import type { Repository } from '../generated/prisma/client.js';
+import { createLimiter } from './limiter.js';
 
 const API = 'https://api.github.com';
 const TIMEOUT_MS = 10_000;
@@ -375,13 +376,20 @@ export class GitHubApp {
   }
 }
 
+export interface UserRepository {
+  githubId: string;
+  owner: string;
+  name: string;
+  isAdministered: boolean;
+}
+
 /**
- * List the repositories that a user administers and that the App is installed on. The user's own
- * token makes GitHub leave out everything that this user cannot see.
+ * List the repositories that a user can see and that the App is installed on. The user's own token makes GitHub leave
+ * out everything else. This does not tell whether the user has the grant that Slopslap requires (FR-AUTH-002).
  */
-export async function listAdministeredRepositories(
+export async function listUserRepositories(
   userToken: string,
-): Promise<{ owner: string; name: string }[]> {
+): Promise<{ repositories: UserRepository[]; suspendedInstallations: string[] }> {
   const installations = await listWithUserToken<{ id: number; suspended_at: string | null }>(
     '/user/installations',
     'installations',
@@ -391,17 +399,22 @@ export async function listAdministeredRepositories(
     installations
       .filter((installation) => !installation.suspended_at)
       .map(({ id }) =>
-        listWithUserToken<{ name: string; owner: { login: string }; permissions?: { admin: boolean } }>(
+        listWithUserToken<{ id: number; name: string; owner: { login: string }; permissions?: { admin: boolean } }>(
           `/user/installations/${id}/repositories`,
           'repositories',
           userToken,
         ),
       ),
   );
-  return repositories
-    .flat()
-    .filter(({ permissions }) => permissions?.admin)
-    .map(({ owner, name }) => ({ owner: owner.login, name }));
+  return {
+    repositories: repositories.flat().map(({ id, owner, name, permissions }) => ({
+      githubId: String(id),
+      owner: owner.login,
+      name,
+      isAdministered: permissions?.admin ?? false,
+    })),
+    suspendedInstallations: installations.filter((one) => one.suspended_at).map(({ id }) => String(id)),
+  };
 }
 
 /** Read every page of a list that GitHub wraps in an object under the given key. */
@@ -429,28 +442,33 @@ function signAppJwt(appId: string, key: KeyObject): string {
   return `${content}.${sign('RSA-SHA256', Buffer.from(content), key).toString('base64url')}`;
 }
 
+/** GitHub refuses more than 100 requests at once. Leave some for the other processes, such as the worker. */
+const limitRequests = createLimiter(80);
+
 async function request<T>(
   method: string,
   path: string,
   token: string,
   body?: object,
 ): Promise<GitHubResponse<T>> {
-  try {
-    const response = await fetch(API + path, {
-      method,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: {
-        accept: 'application/vnd.github+json',
-        authorization: `Bearer ${token}`,
-        'user-agent': 'slopslap',
-        'x-github-api-version': '2022-11-28',
-      },
-      ...(body && { body: JSON.stringify(body) }),
-    });
-    return { status: response.status, body: (await response.json()) as T, rateLimitMs: readRateLimit(response) };
-  } catch (cause) {
-    throw new GitHubUnavailableError(`${method} ${path} failed.`, { cause });
-  }
+  return limitRequests(async () => {
+    try {
+      const response = await fetch(API + path, {
+        method,
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        headers: {
+          accept: 'application/vnd.github+json',
+          authorization: `Bearer ${token}`,
+          'user-agent': 'slopslap',
+          'x-github-api-version': '2022-11-28',
+        },
+        ...(body && { body: JSON.stringify(body) }),
+      });
+      return { status: response.status, body: (await response.json()) as T, rateLimitMs: readRateLimit(response) };
+    } catch (cause) {
+      throw new GitHubUnavailableError(`${method} ${path} failed.`, { cause });
+    }
+  });
 }
 
 /** GitHub also answers 403 if there were too many requests, so the status alone does not tell. */
