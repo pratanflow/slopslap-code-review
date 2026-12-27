@@ -16,7 +16,20 @@ export interface Overview {
   completionRate: number | null;
   averageDurationMs: number | null;
   activeDefects: { critical: number; high: number; medium: number; low: number };
+  /** The share of correct findings among those on which the ratings agree. */
   acceptanceRate: number | null;
+  feedback: {
+    /** These count findings. */
+    published: number;
+    rated: number;
+    accepted: number;
+    rejected: number;
+    disputed: number;
+    /** These count ratings. */
+    correct: number;
+    incorrect: number;
+    unsure: number;
+  };
   /** Only the repositories that the user administers. */
   tokenUsage: TokenUsage[];
   /** GitHub could not confirm access to some repositories, so the API left them out. */

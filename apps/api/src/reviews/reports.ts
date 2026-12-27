@@ -3,6 +3,7 @@ import {
   type CoverageGap,
   describeGap,
   type Finding,
+  type FindingRating,
   groupFindings,
   type Prisma,
   PrismaService,
@@ -10,14 +11,10 @@ import {
   type Review,
   type ReviewStatus,
 } from '@slopslap/backend';
+import { WITH_REPORT } from './published.js';
+import { presentFeedback } from './ratings.js';
 
 const PAGE_SIZE = 50;
-
-/** A review that ended with a result, even if that result is that nothing could be reviewed. */
-const WITH_REPORT = {
-  status: { in: ['completed', 'partial', 'failed'] satisfies ReviewStatus[] },
-  filesTotal: { not: null },
-} satisfies Prisma.ReviewWhereInput;
 
 /** The claim as the worker saved it. */
 interface SavedClaim {
@@ -30,6 +27,7 @@ interface SavedClaim {
   openQuestion: string | null;
 }
 
+type RatedFinding = Finding & { ratings: FindingRating[] };
 type ListedReview = Review & { pullRequest: PullRequest };
 
 /** Reads reviews for the dashboard. The caller has checked access to the repository. */
@@ -68,14 +66,14 @@ export class Reports {
     };
   }
 
-  async show(repositoryId: string, reviewId: string) {
+  async show(repositoryId: string, reviewId: string, userId: string) {
     const review = await this.prisma.review.findFirst({
       where: { id: reviewId, pullRequest: { repositoryId } },
       include: {
         pullRequest: true,
         bundles: {
           orderBy: { createdAt: 'asc' },
-          include: { findings: { orderBy: { position: 'asc' } } },
+          include: { findings: { orderBy: { position: 'asc' }, include: { ratings: true } } },
         },
       },
     });
@@ -83,13 +81,14 @@ export class Reports {
     if (!review) throw new NotFoundException();
 
     const { defects, advisories, unresolved } = groupFindings(review.bundles.flatMap(({ findings }) => findings));
+    const presentOne = (finding: RatedFinding) => presentFinding(finding, userId);
     const report = {
       filesTotal: review.filesTotal,
       filesReviewed: review.filesReviewed,
       gaps: ((review.gaps ?? []) as unknown as CoverageGap[]).map(describeGap),
-      defects: defects.map(presentFinding),
-      advisories: advisories.map(presentFinding),
-      unresolved: unresolved.map(presentFinding),
+      defects: defects.map(presentOne),
+      advisories: advisories.map(presentOne),
+      unresolved: unresolved.map(presentOne),
     };
     return {
       ...present(review, await this.findCurrent([review])),
@@ -157,7 +156,7 @@ function present(review: ListedReview, current: Set<string>) {
   };
 }
 
-function presentFinding({ id, kind, candidate, outcome, evidence, question }: Finding) {
+function presentFinding({ id, kind, candidate, outcome, evidence, question, ratings }: RatedFinding, userId: string) {
   const { location, category, severity, claim, trigger, consequence, openQuestion } = candidate as unknown as SavedClaim;
   return {
     id,
@@ -171,5 +170,6 @@ function presentFinding({ id, kind, candidate, outcome, evidence, question }: Fi
     evidence: evidence ?? [],
     /** What a person must find out, if the checks could not decide. */
     question: outcome === 'unresolved' ? (question ?? openQuestion) : null,
+    feedback: presentFeedback(ratings, userId),
   };
 }

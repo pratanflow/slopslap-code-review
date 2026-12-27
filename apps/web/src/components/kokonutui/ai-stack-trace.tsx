@@ -64,6 +64,8 @@ interface StackTraceProps {
   children: ReactNode;
   framesTitle: string;
   frames: Frame[];
+  /** Below the frames. */
+  footer?: ReactNode;
 }
 
 export default function AIStackTrace({
@@ -75,6 +77,7 @@ export default function AIStackTrace({
   children,
   framesTitle,
   frames,
+  footer,
 }: StackTraceProps) {
   const look = TONES[tone];
   return (
@@ -117,6 +120,7 @@ export default function AIStackTrace({
             </ol>
           </div>
         )}
+        {footer}
       </Panel>
     </MotionConfig>
   );

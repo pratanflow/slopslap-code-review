@@ -20,8 +20,8 @@ export class ReportController {
 
   @Get(':reviewId')
   @Header('Cache-Control', 'no-store')
-  async show(@Req() { repository }: RepositoryRequest, @Param('reviewId') reviewId: string) {
+  async show(@Req() { repository, permission, user }: RepositoryRequest, @Param('reviewId') reviewId: string) {
     const { owner, name } = repository;
-    return { repository: { owner, name }, ...(await this.reports.show(repository.id, reviewId)) };
+    return { repository: { owner, name, permission }, ...(await this.reports.show(repository.id, reviewId, user.id)) };
   }
 }

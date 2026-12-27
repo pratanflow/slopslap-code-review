@@ -12,11 +12,17 @@ const OUTCOMES = [
   { id: 'cancelled', label: 'Cancelled', className: 'bg-zinc-300' },
 ] as const;
 
+const VERDICTS = [
+  { id: 'correct', label: 'Correct', className: 'bg-emerald-600' },
+  { id: 'incorrect', label: 'Incorrect', className: 'bg-rose-600' },
+  { id: 'unsure', label: 'Unsure', className: 'bg-zinc-400' },
+] as const;
+
 const sum = (values: Record<string, number>) => Object.values(values).reduce((total, value) => total + value, 0);
 
 /** Summarizes the reviews of all repositories that the user can see. */
 export function OverviewView({ overview }: { overview: Overview }) {
-  const { reviews, activeDefects, completionRate, averageDurationMs, acceptanceRate, tokenUsage } = overview;
+  const { reviews, activeDefects, completionRate, averageDurationMs, acceptanceRate, feedback, tokenUsage } = overview;
   const used = tokenUsage.filter(({ inputTokens, outputTokens, isIncomplete }) => inputTokens + outputTokens > 0 || isIncomplete);
   return (
     <div className="flex flex-col gap-4">
@@ -57,14 +63,30 @@ export function OverviewView({ overview }: { overview: Overview }) {
             <MetricCard
               label="Acceptance rate"
               value={acceptanceRate === null ? null : describeRate(acceptanceRate)}
-              note={acceptanceRate === null ? 'No finding has a rating yet.' : 'Findings that people rated as correct.'}
+              note={describeAcceptance(overview)}
             />
           </div>
+          {feedback.rated > 0 && (
+            <MetricCard
+              label="Rated findings"
+              value={`${feedback.rated} of ${feedback.published}`}
+              note="How many ratings of each kind people gave:"
+              parts={VERDICTS.map(({ id, ...look }) => ({ ...look, value: feedback[id] }))}
+            />
+          )}
         </>
       )}
       {used.length > 0 && <TokenTable usage={used} />}
     </div>
   );
+}
+
+function describeAcceptance({ acceptanceRate, feedback: { rated, accepted, rejected, disputed } }: Overview): string {
+  if (rated === 0) return 'No finding has a rating yet.';
+  const left = [disputed > 0 && `${disputed} disputed`, rated > accepted + rejected + disputed && `${rated - accepted - rejected - disputed} undecided`];
+  const notCounted = left.filter(Boolean).join(', ');
+  const basis = acceptanceRate === null ? 'No clear answers yet.' : `${accepted} of ${accepted + rejected} rated as correct.`;
+  return notCounted ? `${basis} Not counted: ${notCounted}.` : basis;
 }
 
 function TokenTable({ usage }: { usage: TokenUsage[] }) {

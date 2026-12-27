@@ -207,13 +207,14 @@ describe('FR-DASH-002: one report', () => {
 
     expect(status).toBe(200);
     expect(body).toMatchObject({
-      repository: { owner: 'acme', name: 'repo-1' },
+      repository: { owner: 'acme', name: 'repo-1', permission: 'read' },
       id,
       headSha: 'a',
       status: 'partial',
       isCurrent: false,
     });
-    const shared = { id: expect.any(String), location: { path: 'src/pay.ts', startLine: 5, endLine: 5 }, category: 'edge-case', consequence: 'Fails.', evidence };
+    const feedback = { correct: 0, incorrect: 0, unsure: 0, own: null };
+    const shared = { feedback, id: expect.any(String), location: { path: 'src/pay.ts', startLine: 5, endLine: 5 }, category: 'edge-case', consequence: 'Fails.', evidence };
     expect(body.report).toEqual({
       filesTotal: 2,
       filesReviewed: 1,

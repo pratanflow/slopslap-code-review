@@ -10,6 +10,7 @@ const overview: Overview = {
   averageDurationMs: 74_000,
   activeDefects: { critical: 0, high: 2, medium: 1, low: 0 },
   acceptanceRate: null,
+  feedback: { published: 0, rated: 0, accepted: 0, rejected: 0, disputed: 0, correct: 0, incorrect: 0, unsure: 0 },
   tokenUsage: [],
   incomplete: false,
 };
@@ -40,6 +41,18 @@ describe('FR-DASH-001: overview', () => {
     expect(show()).toContain('Acceptance rate Not available No finding has a rating yet.');
     expect(show({ completionRate: null })).toContain('Completion rate Not available');
     expect(show({ completionRate: 0, acceptanceRate: 0 })).not.toContain('Not available');
+  });
+
+  it('FR-EVAL-002: separates the ratings, and says what the acceptance rate leaves out', () => {
+    const feedback = { published: 9, rated: 5, accepted: 2, rejected: 1, disputed: 1, correct: 4, incorrect: 2, unsure: 1 };
+    const text = show({ acceptanceRate: 2 / 3, feedback });
+    expect(text).toContain('Acceptance rate 66.6% 2 of 3 rated as correct. Not counted: 1 disputed, 1 undecided.');
+    expect(text).toContain('Rated findings 5 of 9');
+    expect(text).toContain('Correct 4 Incorrect 2 Unsure 1');
+
+    const unsure = { ...feedback, rated: 1, accepted: 0, rejected: 0, disputed: 0, correct: 0, incorrect: 0 };
+    expect(show({ feedback: unsure })).toContain('Acceptance rate Not available No clear answers yet. Not counted: 1 undecided.');
+    expect(show()).not.toContain('Rated findings');
   });
 
   it('shows an empty state before the first review has finished', () => {
