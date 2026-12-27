@@ -8,5 +8,6 @@
     "emitDecoratorMetadata": true,
     "types": ["node"]
   },
-  "include": ["src", "test", "live", "vitest.config.ts", "vitest.live.config.ts"]
+  "include": ["src", "test", "live", "vitest.config.ts", "vitest.live.config.ts", "vitest.github.config.ts"],
+  "exclude": ["live/pull-request"]
 }
