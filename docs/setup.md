@@ -84,6 +84,8 @@ The API reads `apps/api/.env` and the worker reads `apps/worker/.env`, both crea
 | `REVIEW_MODEL` | Worker | None, required | Model that finds and verifies claims, as named by OpenRouter. If none of its endpoints meets the [privacy rules](requirements.md#nfr-sec-006--protect-repository-content-during-external-inference), reviews fail and no code is sent. |
 | `OPERATOR_GITHUB_IDS` | API | Empty, so nobody | Numeric GitHub user IDs, separated by commas, of the people who may open the queue monitor at `/operations/queues`. This gives no access to repositories. |
 
+The worker writes a comment on every pull request that it reviews, so connect only repositories where that is welcome. The GitHub App needs write access to pull requests for this.
+
 A variable set in the shell overrides the file. Git and Docker builds ignore `.env` files. Never put a real secret in `.env.example`.
 
 ## 5. Run the Docker images

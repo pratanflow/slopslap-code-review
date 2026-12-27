@@ -28,17 +28,19 @@ model Repository {
 
 // A pull request and its next automatic review.
 model PullRequest {
-  id           String     @id @default(uuid())
-  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
-  repositoryId String
+  id               String     @id @default(uuid())
+  repository       Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  repositoryId     String
   // Unique only within its repository.
-  number       Int
+  number           Int
   // The last revision that was scheduled. It stays after the review starts, so a repeated event is ignored.
-  scheduledSha String?
+  scheduledSha     String?
   // When to request the review. Null if none is waiting.
-  reviewDueAt  DateTime?
+  reviewDueAt      DateTime?
   // Increases with every change, to detect that another event changed the row first.
-  version      Int        @default(0)
+  version          Int        @default(0)
+  // GitHub's ID of the comment that holds the current summary. Null until the first one is published.
+  summaryCommentId String?
 
   reviews Review[]
 
@@ -66,6 +68,8 @@ model Review {
   filesReviewed  Int?
   // What the review did not see or finish (NFR-REL-001).
   gaps           Json?
+  // When its summary reached GitHub. Null if the result was never published.
+  publishedAt    DateTime?
 
   // The unfinished review of the same revision that this one continues. The other keeps its own result (NFR-REL-003).
   recovers   Review?  @relation("Recovery", fields: [recoversId], references: [id], onDelete: SetNull)
@@ -94,8 +98,8 @@ enum ReviewStatus {
 
 // A group of changed files whose candidates are saved. A retry does not look for them again (NFR-REL-006).
 model ReviewedBundle {
-  id            String   @id @default(uuid())
-  review        Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  id            String            @id @default(uuid())
+  review        Review            @relation(fields: [reviewId], references: [id], onDelete: Cascade)
   reviewId      String
   // Identifies the base revision and the changed files.
   key           String
@@ -109,8 +113,8 @@ model ReviewedBundle {
   // Set instead of findings if asking again would fail the same way.
   failure       InferenceFailure?
   // Copied from the review that this one recovers, and needed no further work.
-  reused        Boolean  @default(false)
-  createdAt     DateTime @default(now())
+  reused        Boolean           @default(false)
+  createdAt     DateTime          @default(now())
 
   findings Finding[]
 
@@ -119,8 +123,8 @@ model ReviewedBundle {
 
 // A claim about the change. Never show it as confirmed unless its outcome is "valid" (FR-VERIFY-001).
 model Finding {
-  id            String          @id @default(uuid())
-  bundle        ReviewedBundle  @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  id            String            @id @default(uuid())
+  bundle        ReviewedBundle    @relation(fields: [bundleId], references: [id], onDelete: Cascade)
   bundleId      String
   // The order in which the model named it.
   position      Int
@@ -130,7 +134,7 @@ model Finding {
   // Null until the checks are finished.
   outcome       FindingOutcome?
   // At most two per review (FR-VERIFY-002).
-  assessments   Int             @default(0)
+  assessments   Int               @default(0)
   // The first answer if it was uncertain, so that a retry continues with the second assessment.
   firstVerdict  Json?
   // Set instead of an outcome if asking again would fail the same way.

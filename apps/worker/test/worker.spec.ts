@@ -13,6 +13,7 @@ import {
 } from '@slopslap/backend';
 import { Queue } from 'bullmq';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SummaryPublisher } from '../src/reports/summary-publisher.js';
 import type { Coverage } from '../src/reviews/coverage.js';
 import { ReviewExecution } from '../src/reviews/review-execution.js';
 import { ReviewProcessor } from '../src/reviews/review-processor.js';
@@ -24,6 +25,7 @@ const run = vi.fn<ReviewRunner['run']>();
 const readPullRequest = vi.fn<() => Promise<CurrentPullRequest>>();
 const compare = vi.fn<GitHubApp['compare']>();
 const listFiles = vi.fn<GitHubApp['listFiles']>();
+const publish = vi.fn<SummaryPublisher['publish']>();
 const queue = new Queue(REVIEW_QUEUE, { connection: { url: process.env.REDIS_URL! } });
 
 const comparison: Comparison = {
@@ -42,6 +44,8 @@ async function startWorker(): Promise<INestApplicationContext> {
   const moduleRef = await Test.createTestingModule({ imports: [WorkerModule] })
     .overrideProvider(ReviewRunner)
     .useValue({ run })
+    .overrideProvider(SummaryPublisher)
+    .useValue({ publish })
     .overrideProvider(GitHubApp)
     .useValue({ readPullRequest, compare, listFiles })
     .compile();
@@ -58,6 +62,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   run.mockResolvedValue(complete);
+  publish.mockResolvedValue(true);
   readPullRequest.mockResolvedValue({ headSha: 'a', baseSha: 'main-tip', isEligible: true });
   compare.mockResolvedValue(comparison);
   listFiles.mockResolvedValue(openFixture({ files: { 'src/pay.ts': 'return total / count;' } }));
@@ -80,6 +85,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
   run.mockReset();
+  publish.mockReset();
 });
 
 afterAll(async () => {
@@ -256,6 +262,65 @@ describe('NFR-REL-001: record how much was reviewed', () => {
     await execute(0);
 
     expect(await review()).toMatchObject({ status: 'completed', gaps: [{ specifier: './a' }] });
+  });
+});
+
+describe('FR-REPORT-001: publish the result before the review ends', () => {
+  it.each(['completed', 'partial', 'failed'] as const)('publishes a %s result', async (status) => {
+    const coverage = { ...complete, status };
+    run.mockResolvedValue(coverage);
+    publish.mockImplementation(async () => {
+      expect((await review()).status).toBe('running');
+      return true;
+    });
+    await execute(0);
+
+    expect(publish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: reviewId, attempts: 1 }), coverage);
+    expect(await review()).toMatchObject({ status, publishedAt: expect.any(Date) });
+  });
+
+  it.each([
+    ['has a newer revision', { headSha: 'b', baseSha: 'main-tip', isEligible: true }],
+    ['was closed', { headSha: 'a', baseSha: 'main-tip', isEligible: false }],
+  ])('FR-PR-003: withholds the result when the pull request %s', async (_, current) => {
+    run.mockImplementation(async () => {
+      readPullRequest.mockResolvedValue(current);
+      return complete;
+    });
+    await execute(0);
+
+    expect(publish).not.toHaveBeenCalled();
+    expect(await review()).toMatchObject({ status: 'cancelled', publishedAt: null });
+    expect((await prisma.pullRequest.findFirstOrThrow()).reviewDueAt).toEqual(expect.any(Date));
+  });
+
+  it('FR-PR-003: withholds the result when the repository was disconnected', async () => {
+    run.mockImplementation(async () => {
+      await prisma.repository.updateMany({ data: { disconnectedAt: new Date() } });
+      return complete;
+    });
+    await execute(0);
+
+    expect(publish).not.toHaveBeenCalled();
+    expect((await review()).status).toBe('cancelled');
+  });
+
+  it.each([
+    ['the pull request cannot be checked', () => readPullRequest.mockRejectedValue(new GitHubUnavailableError()), 0],
+    ['the comment cannot be written', () => publish.mockRejectedValue(new GitHubUnavailableError()), 1],
+  ])('tries again when %s, and keeps the result after the last attempt', async (_, breakGitHub, calls) => {
+    run.mockImplementation(async () => {
+      breakGitHub();
+      return complete;
+    });
+    await expect(execute(0)).rejects.toThrow();
+    expect(await review()).toMatchObject({ status: 'queued', attempts: 1, publishedAt: null });
+    expect(publish).toHaveBeenCalledTimes(calls);
+
+    readPullRequest.mockResolvedValue({ headSha: 'a', baseSha: 'main-tip', isEligible: true });
+    await prisma.review.updateMany({ data: { attempts: 2 } });
+    await execute(1);
+    expect(await review()).toMatchObject({ status: 'completed', attempts: 3, publishedAt: null, filesReviewed: 1 });
   });
 });
 

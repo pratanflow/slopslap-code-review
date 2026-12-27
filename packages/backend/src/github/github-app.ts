@@ -94,6 +94,16 @@ export class RepositoryClient {
     return body;
   }
 
+  /** Create or change one resource, or return null if GitHub reports that it does not exist. */
+  async send<T>(method: 'POST' | 'PATCH', path: string, content: object): Promise<T | null> {
+    const { status, body } = await request<T>(method, path, this.token, content);
+    if (status === 404) return null;
+    if (status !== 200 && status !== 201) {
+      throw new GitHubUnavailableError(`${method} ${path} returned HTTP ${status}.`);
+    }
+    return body;
+  }
+
   /** Read every page of a list, so a grant on a later page is not missed. */
   async list<T>(path: string): Promise<T[]> {
     const items: T[] = [];
@@ -241,6 +251,43 @@ export class GitHubApp {
       `/repositories/${repository.githubId}/pulls?state=open`,
     );
     return (open ?? []).filter(({ draft }) => !draft).map(({ number, title }) => ({ number, title }));
+  }
+
+  /** Find a comment that this App wrote on a pull request. Anyone can copy the marker, so the author counts too. */
+  async findComment(repository: RepositoryIdentity, number: number, marker: string): Promise<string | null> {
+    const client = await this.requireRepository(repository);
+    const comments = await client.list<{
+      id: number;
+      body?: string;
+      performed_via_github_app?: { id: number } | null;
+    }>(`/repositories/${repository.githubId}/issues/${number}/comments`);
+    const found = comments.find(
+      ({ body, performed_via_github_app: app }) =>
+        String(app?.id) === this.config.githubAppId && body?.startsWith(marker),
+    );
+    return found ? String(found.id) : null;
+  }
+
+  /** Comment on a pull request, and return the ID of the comment. */
+  async createComment(repository: RepositoryIdentity, number: number, body: string): Promise<string> {
+    const client = await this.requireRepository(repository);
+    const path = `/repositories/${repository.githubId}/issues/${number}/comments`;
+    const created = await client.send<{ id: number }>('POST', path, { body });
+    if (!created) throw new GitHubUnavailableError(`POST ${path} returned HTTP 404.`);
+    return String(created.id);
+  }
+
+  /** Replace the text of a comment. Return false if the comment no longer exists. */
+  async updateComment(repository: RepositoryIdentity, commentId: string, body: string): Promise<boolean> {
+    const client = await this.requireRepository(repository);
+    const path = `/repositories/${repository.githubId}/issues/comments/${commentId}`;
+    return (await client.send('PATCH', path, { body })) !== null;
+  }
+
+  private async requireRepository(repository: RepositoryIdentity): Promise<RepositoryClient> {
+    const client = await this.reuseRepository(repository);
+    if (!client) throw new GitHubUnavailableError('The App can no longer access the repository.');
+    return client;
   }
 
   private createJwt(): string {
