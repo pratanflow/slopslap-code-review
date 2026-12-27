@@ -37,6 +37,9 @@ model PullRequest {
   scheduledSha     String?
   // When to request the review. Null if none is waiting.
   reviewDueAt      DateTime?
+  // The event that set this time last, and when it arrived. For the trace of the review.
+  requestId        String?
+  triggeredAt      DateTime?
   // Increases with every change, to detect that another event changed the row first.
   version          Int        @default(0)
   // GitHub's ID of the comment that holds the current summary. Null until the first one is published.
@@ -60,6 +63,8 @@ model Review {
   headSha        String
   status         ReviewStatus  @default(queued)
   createdAt      DateTime      @default(now())
+  // The HTTP request that led to this review, such as a webhook. Null if Slopslap noticed the change by itself.
+  requestId      String?
   // How often a worker has started it. Also tells the current attempt apart from an earlier one.
   attempts       Int           @default(0)
   // While running: when to give the review to another worker, unless this one reports before then.
@@ -85,8 +90,10 @@ model Review {
   outboxEntry OutboxEntry?
   bundles     ReviewedBundle[]
   usage       InferenceUsage[]
+  trace       TraceEvent[]
 
   @@index([pullRequestId])
+  @@index([requestId])
   @@index([status, leaseExpiresAt])
 }
 
@@ -257,6 +264,63 @@ enum InferenceStage {
   verification
   // Compares a finding with dismissed ones.
   comparison
+}
+
+// A step of a review that has ended (NFR-OBS-001). Only operators see it, so it must not hold repository content.
+model TraceEvent {
+  id         String           @id @default(uuid())
+  review     Review           @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reviewId   String
+  // Zero for what happened before the first attempt.
+  attempt    Int
+  operation  TraceOperation
+  outcome    TraceOutcome
+  // Only if it failed.
+  category   FailureCategory?
+  startedAt  DateTime
+  finishedAt DateTime
+
+  @@index([reviewId, startedAt])
+}
+
+enum TraceOperation {
+  // From the last push until the review was requested.
+  debounce
+  // From when the review could be queued until Redis had it.
+  dispatch
+  // From then until a worker took it.
+  queue
+  // Reading the change and the code around it from GitHub.
+  context
+  // One question to a model each.
+  candidates
+  verification
+  comparison
+  // Writing the summary and the inline comments on GitHub.
+  summary
+  inlineComments
+  // Everything that one worker did for the review.
+  attempt
+}
+
+enum TraceOutcome {
+  succeeded
+  failed
+  cancelled
+}
+
+enum FailureCategory {
+  githubUnavailable
+  githubRejected
+  // The provider did not answer, or was too busy.
+  inferenceUnavailable
+  // The same meaning as in InferenceFailure.
+  unroutable
+  unusable
+  rejected
+  // The worker stopped without a sign.
+  interrupted
+  unexpected
 }
 
 // A review that must reach the queue. It is saved together with the review, so neither exists alone.

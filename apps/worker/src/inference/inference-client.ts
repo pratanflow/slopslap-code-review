@@ -1,6 +1,7 @@
 import { OpenRouter } from '@openrouter/sdk';
 import type { ChatResult } from '@openrouter/sdk/models';
 import { ConnectionError, OpenRouterError, RequestTimeoutError } from '@openrouter/sdk/models/errors';
+import type { CategorizedError, FailureCategory } from '@slopslap/backend';
 import { z } from 'zod';
 import { PrivateEndpoints } from './private-endpoints.js';
 
@@ -11,10 +12,14 @@ const MAX_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
 // These messages never include what the provider answered, because it can repeat repository content.
 
 /** The request failed, and sending it again would fail the same way. */
-export class InferenceError extends Error {}
+export class InferenceError extends Error implements CategorizedError {
+  readonly category: FailureCategory = 'rejected';
+}
 
 /** A failure that may pass by itself, such as a rate limit. */
 export class TransientInferenceError extends InferenceError {
+  override readonly category = 'inferenceUnavailable';
+
   constructor(
     message: string,
     /** How long the provider asks to wait. Zero if it does not say. */
@@ -25,10 +30,14 @@ export class TransientInferenceError extends InferenceError {
 }
 
 /** No provider meets the privacy rules, so the code was not processed. */
-export class NoPrivateRouteError extends InferenceError {}
+export class NoPrivateRouteError extends InferenceError {
+  override readonly category = 'unroutable';
+}
 
 /** The model answered in the wrong form. The answer still cost something. */
 export class UnusableAnswerError extends InferenceError {
+  override readonly category = 'unusable';
+
   constructor(readonly usage: Usage) {
     super('The model did not answer in the requested form.');
   }

@@ -1,9 +1,12 @@
-import type { PrismaClient } from '@slopslap/backend';
+import { Logger } from '@nestjs/common';
+import { describeError, type PrismaClient } from '@slopslap/backend';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import type { Config } from '../config/config.js';
 
 export const AUTH_PATH = '/api/auth';
+
+const logger = new Logger('Auth');
 
 export type Auth = ReturnType<typeof createAuth>;
 
@@ -30,6 +33,11 @@ export function createAuth(config: Config, prisma: PrismaClient) {
     },
     // Better Auth skips origin checks when NODE_ENV is "test". Keep them on everywhere.
     advanced: { disableOriginCheck: false, disableCSRFCheck: false },
+    // It would otherwise print raw errors, which can hold an email address or a token.
+    logger: {
+      log: (_level, _message, ...details) =>
+        logger.warn({ operation: 'sign-in', outcome: 'failed', ...describeError(details.find((one) => one instanceof Error)) }),
+    },
     // Send a failed sign-in back to the dashboard, which offers a retry.
     onAPIError: { errorURL: config.webUrl },
   });

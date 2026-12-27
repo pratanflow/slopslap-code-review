@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
+import { describeError } from '@slopslap/backend';
 import { DueReviews } from './due-reviews.js';
 import { ReviewOutbox } from './review-outbox.js';
 import { ReviewRecovery } from './review-recovery.js';
@@ -48,9 +49,9 @@ export class ReviewLoop implements OnApplicationShutdown {
   private async attempt(name: string, step: () => Promise<void>): Promise<void> {
     try {
       await step();
-    } catch {
-      // The next run tries again. Leave out the error, which can contain connection details.
-      this.logger.warn(`Could not ${name}.`);
+    } catch (error) {
+      // The next run tries again.
+      this.logger.warn({ operation: name, outcome: 'failed', ...describeError(error) });
     }
   }
 }

@@ -3,8 +3,10 @@ import {
   cancelReviews,
   GitHubApp,
   GitHubUnavailableError,
+  inContext,
   PrismaService,
   type PullRequest,
+  recordStep,
   type Repository,
 } from '@slopslap/backend';
 import { decideSchedule } from './decide-schedule.js';
@@ -59,16 +61,21 @@ export class DueReviews {
   }
 
   /** Create the review and its outbox entry together, so a crash cannot keep one without the other. */
-  private async accept({ id, version }: PullRequest, headSha: string): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
+  private async accept({ id, version, requestId, triggeredAt }: PullRequest, headSha: string): Promise<void> {
+    const review = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.pullRequest.updateMany({
         where: { id, version },
         data: { reviewDueAt: null, version: { increment: 1 } },
       });
       // Another API process accepted it, or an event changed it.
       if (count === 0) return;
-      await tx.review.create({ data: { pullRequestId: id, headSha, outboxEntry: { create: {} } } });
+      return tx.review.create({ data: { pullRequestId: id, headSha, requestId, outboxEntry: { create: {} } } });
     });
+    if (!review || !triggeredAt) return;
+    const step = { reviewId: review.id, attempt: 0, operation: 'debounce', outcome: 'succeeded' } as const;
+    await inContext({ requestId: requestId ?? undefined }, () =>
+      recordStep(this.prisma, { ...step, startedAt: triggeredAt, finishedAt: review.createdAt }),
+    );
   }
 
   /** Move the pull request back in line, so it cannot hold up the others. */

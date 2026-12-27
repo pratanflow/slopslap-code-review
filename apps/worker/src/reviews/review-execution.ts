@@ -1,19 +1,27 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   type Attempt,
   cancelReviews,
+  categorize,
   type CurrentPullRequest,
   dispatchAgain,
+  type FailureCategory,
   finish,
   GitHubApp,
   GitHubUnavailableError,
   heldBy,
+  inContext,
   leaseEnd,
   PrismaService,
+  type OutboxEntry,
   type PullRequest,
+  recordStep,
   type Repository,
   retryOrFail,
   type Review,
+  type TraceOperation,
+  type TraceOutcome,
+  traceStep,
 } from '@slopslap/backend';
 import type { ReviewInput } from '../context/review-input.js';
 import { ReviewInputReader } from '../context/review-input-reader.js';
@@ -35,6 +43,8 @@ type ReviewTarget = Review & { pullRequest: PullRequest & { repository: Reposito
 /** Runs an accepted review once, even if the queue delivers its job several times (ADR 0008). */
 @Injectable()
 export class ReviewExecution {
+  private readonly logger = new Logger(ReviewExecution.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly github: GitHubApp,
@@ -47,17 +57,28 @@ export class ReviewExecution {
   async execute(reviewId: string): Promise<void> {
     const target = await this.prisma.review.findFirst({
       where: { id: reviewId, status: 'queued' },
-      include: { pullRequest: { include: { repository: true } } },
+      include: { pullRequest: { include: { repository: true } }, outboxEntry: true },
     });
     if (!target) return;
+    await inContext({ reviewId, requestId: target.requestId ?? undefined }, () => this.start(target));
+  }
 
+  private async start(target: ReviewTarget & { outboxEntry: OutboxEntry | null }): Promise<void> {
+    const reviewId = target.id;
     // Check before claiming, so a GitHub outage does not use up an attempt.
     const current = await this.checkTarget(target);
-    if (current === 'unknown') return dispatchAgain(this.prisma, reviewId, UNCONFIRMED_DELAY_MS);
+    if (current === 'unknown') {
+      this.logger.warn({ operation: 'check pull request', outcome: 'failed', category: 'githubUnavailable' });
+      return dispatchAgain(this.prisma, reviewId, UNCONFIRMED_DELAY_MS);
+    }
     if (current === 'obsolete') return this.drop(target);
 
     const review = await this.claim(reviewId);
     if (!review) return;
+    const claimedAt = review.startedAt!;
+    // Missing if this worker was faster than the API, which saves the time after Redis has the job.
+    const queuedAt = target.outboxEntry?.dispatchedAt ?? claimedAt;
+    await this.record(review, 'queue', 'succeeded', { startedAt: queuedAt, finishedAt: claimedAt });
     const { repository } = target.pullRequest;
     await this.run(review, (signal) => this.inputs.read(repository, current.baseSha, review.headSha, signal));
   }
@@ -101,25 +122,48 @@ export class ReviewExecution {
     readInput: (signal: AbortSignal) => Promise<ReviewInput>,
   ): Promise<void> {
     const abort = new AbortController();
+    const trace = <T>(operation: TraceOperation, work: () => Promise<T>) =>
+      traceStep(this.prisma, { reviewId: review.id, attempt: review.attempts, operation }, abort.signal, work);
     const heartbeat = setInterval(() => void this.renew(review, abort), HEARTBEAT_MS);
     try {
-      const input = await readInput(abort.signal);
+      const input = await trace('context', () => readInput(abort.signal));
       // The review may have been cancelled while GitHub answered.
       abort.signal.throwIfAborted();
       const coverage = readCoverage(review) ?? (await this.analyze(review, input, abort.signal));
       abort.signal.throwIfAborted();
-      await this.publish(review, input, coverage, abort.signal);
+      await this.publish(review, input, coverage, trace, abort.signal);
     } catch (error) {
-      // The review no longer belongs to this worker, so there is nothing to record.
-      if (abort.signal.aborted) return;
+      // The review no longer belongs to this worker, so there is nothing to save.
+      if (abort.signal.aborted) return this.recordEnd(review, false);
       if (error instanceof TransientReviewError || error instanceof GitHubUnavailableError) {
-        await retryOrFail(this.prisma, review, retryDelay(review, error));
-      } else await finish(this.prisma, review);
+        await this.recordEnd(review, await retryOrFail(this.prisma, review, retryDelay(review, error)), error);
+      } else await this.recordEnd(review, await finish(this.prisma, review), error);
       throw error;
     } finally {
       clearInterval(heartbeat);
     }
-    await finish(this.prisma, review);
+    await this.recordEnd(review, await finish(this.prisma, review));
+  }
+
+  /** Record how the attempt ended, unless another worker has the review. Then the API already recorded it. */
+  private async recordEnd(review: Review, isHeld: boolean, error?: unknown): Promise<void> {
+    const times = { startedAt: review.startedAt!, finishedAt: new Date() };
+    if (isHeld) {
+      if (error === undefined) return this.record(review, 'attempt', 'succeeded', times);
+      return this.record(review, 'attempt', 'failed', times, categorize(error));
+    }
+    const current = await this.prisma.review.findUnique({ where: { id: review.id }, select: { status: true } });
+    if (current?.status === 'cancelled') await this.record(review, 'attempt', 'cancelled', times);
+  }
+
+  private record(
+    { id: reviewId, attempts: attempt }: Attempt,
+    operation: TraceOperation,
+    outcome: TraceOutcome,
+    times: { startedAt: Date; finishedAt: Date },
+    category?: FailureCategory,
+  ): Promise<void> {
+    return recordStep(this.prisma, { reviewId, attempt, operation, outcome, category, ...times });
   }
 
   /** Review the change, and save the result before anything is published. A retry then only has to publish it. */
@@ -133,7 +177,13 @@ export class ReviewExecution {
   }
 
   /** Publish the result if the pull request still needs it (FR-PR-003). */
-  private async publish(review: Review, input: ReviewInput, coverage: Coverage, signal: AbortSignal): Promise<void> {
+  private async publish(
+    review: Review,
+    input: ReviewInput,
+    coverage: Coverage,
+    trace: <T>(operation: TraceOperation, work: () => Promise<T>) => Promise<T>,
+    signal: AbortSignal,
+  ): Promise<void> {
     // The repository may have been disconnected, and the pull request changed, while the review ran.
     const target = await this.prisma.review.findFirst({
       where: heldBy(review),
@@ -144,9 +194,9 @@ export class ReviewExecution {
     if (current === 'unknown') throw new GitHubUnavailableError('The pull request could not be checked.');
     if (current === 'obsolete') return this.drop(target);
 
-    if (!(await this.summaries.publish(review, coverage))) return;
+    if (!(await trace('summary', () => this.summaries.publish(review, coverage)))) return;
     await this.prisma.review.updateMany({ where: heldBy(review), data: { publishedAt: new Date() } });
-    await this.inlineComments.publish(review, input, signal);
+    await trace('inlineComments', () => this.inlineComments.publish(review, input, signal));
   }
 
   /** Show that this worker is alive, or stop the work if the review was taken away. */

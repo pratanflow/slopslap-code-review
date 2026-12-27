@@ -1,5 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { cancelReviews, GitHubApp, PrismaService, type Repository, type Review } from '@slopslap/backend';
+import { cancelReviews, currentContext, GitHubApp, PrismaService, type Repository, type Review } from '@slopslap/backend';
 import { ReviewSchedule, ScheduleConflictError } from './review-schedule.js';
 
 /** How often to decide again when other changes to the same pull request get in between. */
@@ -71,7 +71,13 @@ export class ManualReviews {
       });
       const recoversId = last && isRecoverable(last) ? last.id : null;
       const review = await tx.review.create({
-        data: { pullRequestId: id, headSha, recoversId, outboxEntry: { create: {} } },
+        data: {
+          pullRequestId: id,
+          headSha,
+          recoversId,
+          requestId: currentContext().requestId,
+          outboxEntry: { create: {} },
+        },
       });
       return { review, isNew: true };
     });

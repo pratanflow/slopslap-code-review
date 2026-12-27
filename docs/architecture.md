@@ -391,6 +391,18 @@ Record the 1,000-line case separately at five concurrent reviews. Count addition
 
 Correlate request, review, and attempt identifiers from acceptance through publication. Record timestamps, severity, operation, outcome, and failure category. Separate debounce, dispatch, queue delay, retrieval, inference, verification, and publication durations.
 
+[ADR 0016](adr/0016-operational-records.md) keeps these steps in PostgreSQL, without any text. Each HTTP request gets an ID, which follows its review through the queue into the worker:
+
+| Step | Starts | Ends |
+| --- | --- | --- |
+| `debounce` | The last push or other event arrives | The review is requested |
+| `dispatch` | The review may be queued. A retry waits before this. | Redis has the job |
+| `queue` | Redis has the job | A worker takes it |
+| `context` | The worker reads the change and related files | Everything is read |
+| `candidates`, `verification`, `comparison` | A question goes to a model | Its answer arrives. Each question is a separate step. |
+| `summary`, `inlineComments` | Publication starts | GitHub has accepted it |
+| `attempt` | A worker takes the review | The attempt ends, also if its worker stopped |
+
 | Indicator | Early beta target | Measurement |
 | --- | --- | --- |
 | Service availability | ≥ 99.5% per calendar month | Probe authenticated dashboard reads and eligible submissions. Count overlapping downtime once and report missing observations. |
@@ -485,6 +497,7 @@ The decision records explain the alternatives considered and when to revisit eac
 | Early beta | Orchestrate application workloads on Kubernetes. | [0010](adr/0010-kubernetes-for-early-beta.md) |
 | Sign-in and sessions | Use Better Auth with GitHub sign-in and PostgreSQL sessions. | [0014](adr/0014-use-better-auth-for-sign-in.md) |
 | Live review retrieval | Read the diff and selected files by commit through the GitHub API. Keep them in memory. | [0015](adr/0015-selective-retrieval-for-live-reviews.md) |
+| Operational records | Keep review traces in PostgreSQL. Write logs as JSON lines without error messages. | [0016](adr/0016-operational-records.md) |
 
 ## 18. Trade-offs and Limitations
 
@@ -510,7 +523,7 @@ The [requirements register](requirements.md#9-open-questions) tracks cross-docum
 | Scheduling and recovery | Choose the dispatcher process, claim expiry, and reconciliation interval. Prove recovery within 300 seconds under interruption. |
 | Dashboard updates | Compare refresh traffic and end-to-end freshness against the five-second target. |
 | Storage | Validate indexes, pool sizes, backup restoration, and deletion enforcement against representative data. |
-| Beta operations | Choose cluster provider and management model, database and Redis placement, secret storage, and telemetry destination. Document cost and recovery responsibilities. |
+| Beta operations | Choose cluster provider and management model, database and Redis placement, secret storage, and the collection of logs. Document cost and recovery responsibilities. |
 | Inference and quality (OQ-03, OQ-04) | Select eligible models, budgets, independent datasets, and evaluation thresholds before final testing. |
 | Performance and human effort (OQ-05, OQ-06) | Define larger workloads and a comparable baseline for observed review sessions. |
 | Training policy (OQ-07) | Keep user data excluded. Any future consent proposal requires separate review. |

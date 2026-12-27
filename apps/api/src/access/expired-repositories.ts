@@ -4,7 +4,7 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { PrismaService } from '@slopslap/backend';
+import { describeError, PrismaService } from '@slopslap/backend';
 import { RECOVERY_WINDOW_MS } from './recovery-window.js';
 
 const INTERVAL_MS = 10 * 60 * 1000;
@@ -43,9 +43,9 @@ export class ExpiredRepositories implements OnApplicationBootstrap, OnApplicatio
     try {
       const count = await this.deleteExpired(new Date());
       if (count > 0) this.logger.log(`Deleted the data of ${count} expired repositories.`);
-    } catch {
-      // The next run tries again. Leave out the error, which can contain connection details.
-      this.logger.warn('Could not delete expired repositories.');
+    } catch (error) {
+      // The next run tries again.
+      this.logger.warn({ operation: 'delete expired repositories', outcome: 'failed', ...describeError(error) });
     }
   }
 }

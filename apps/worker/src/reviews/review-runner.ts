@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { CONFIG, MAX_ATTEMPTS, PrismaService, type Review } from '@slopslap/backend';
+import { type CategorizedError, CONFIG, MAX_ATTEMPTS, PrismaService, type Review } from '@slopslap/backend';
 import type { WorkerConfig } from '../config/config.js';
 import type { ReviewInput } from '../context/review-input.js';
 import { InferenceClient, type TransientInferenceError } from '../inference/inference-client.js';
@@ -9,7 +9,9 @@ import { reviewChange } from './review-change.js';
 import { ReviewCheckpoints } from './review-checkpoints.js';
 
 /** A failure that may pass by itself, such as a timeout. Any other error fails the review at once. */
-export class TransientReviewError extends Error {
+export class TransientReviewError extends Error implements CategorizedError {
+  readonly category = 'inferenceUnavailable';
+
   /** The provider can ask for a longer delay than usual. */
   constructor(readonly retryAfterMs = 0) {
     super('The review can continue later.');

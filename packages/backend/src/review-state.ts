@@ -23,31 +23,37 @@ export function leaseEnd(): Date {
 /**
  * End an unfinished attempt, and queue the review again after the delay. If no attempts remain, fail it. A finished
  * result only waits for its publication, which costs nothing to repeat, so it gets time instead of attempts.
+ * Return false if the attempt no longer held the review.
  */
-export async function retryOrFail(prisma: PrismaClient, attempt: Attempt, delayMs: number): Promise<void> {
+export async function retryOrFail(prisma: PrismaClient, attempt: Attempt, delayMs: number): Promise<boolean> {
   const review = await prisma.review.findFirst({ where: heldBy(attempt) });
-  if (!review) return;
+  if (!review) return false;
   const canRetry = review.analyzedAt
     ? Date.now() - review.analyzedAt.getTime() < PUBLICATION_WINDOW_MS
     : review.attempts < MAX_ATTEMPTS;
   if (!canRetry) return finish(prisma, attempt);
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     const { count } = await tx.review.updateMany({
       where: heldBy(attempt),
       data: { status: 'queued', leaseExpiresAt: null },
     });
     if (count > 0) await dispatchAgain(tx, attempt.id, delayMs);
+    return count > 0;
   });
 }
 
-/** End the review with the result of its analysis, published or not. Without a result, it failed. */
-export async function finish(prisma: PrismaClient, attempt: Attempt): Promise<void> {
+/**
+ * End the review with the result of its analysis, published or not. Without a result, it failed. Return false if
+ * the attempt no longer held the review.
+ */
+export async function finish(prisma: PrismaClient, attempt: Attempt): Promise<boolean> {
   // The outcome never changes once it is set, so it is safe to read it first.
   const review = await prisma.review.findFirst({ where: heldBy(attempt), select: { outcome: true } });
-  await prisma.review.updateMany({
+  const { count } = await prisma.review.updateMany({
     where: heldBy(attempt),
     data: { status: review?.outcome ?? 'failed', leaseExpiresAt: null, finishedAt: new Date() },
   });
+  return count > 0;
 }
 
 /** Cancel the matching reviews that are waiting or running, and return how many there were (FR-PR-003). */

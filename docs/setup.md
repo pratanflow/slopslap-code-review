@@ -56,7 +56,7 @@ Build first, then use one terminal per process, each opened at the repository ro
 | Process | Command | Expected result |
 | --- | --- | --- |
 | API | `pnpm --filter @slopslap/api start` | <http://localhost:3000/health> returns `{"status":"ok"}` |
-| Worker | `pnpm --filter @slopslap/worker start` | Logs `Waiting for reviews.`, then keeps running. It sends the code of accepted reviews to OpenRouter, which costs money. |
+| Worker | `pnpm --filter @slopslap/worker start` | Logs a line with `Waiting for reviews.`, then keeps running. It sends the code of accepted reviews to OpenRouter, which costs money. |
 | Dashboard | `pnpm --filter @slopslap/web dev --port 3001` | <http://localhost:3001> shows the Slopslap home page |
 
 The dashboard uses port 3001 here because the API and Next.js both default to 3000.
@@ -82,11 +82,24 @@ The API reads `apps/api/.env` and the worker reads `apps/worker/.env`, both crea
 | `GITHUB_WEBHOOK_SECRET` | API | None, required | Verifies that a webhook came from GitHub. Must match the secret in the GitHub App settings. At least 32 characters. |
 | `OPENROUTER_API_KEY` | Worker | None, required | Pays for the requests to the model. Set a spending limit for the key. |
 | `REVIEW_MODEL` | Worker | None, required | Model that finds and verifies claims, as named by OpenRouter. If none of its endpoints meets the [privacy rules](requirements.md#nfr-sec-006--protect-repository-content-during-external-inference), reviews fail and no code is sent. |
-| `OPERATOR_GITHUB_IDS` | API | Empty, so nobody | Numeric GitHub user IDs, separated by commas, of the people who may open the queue monitor at `/operations/queues`. This gives no access to repositories. |
+| `OPERATOR_GITHUB_IDS` | API | Empty, so nobody | Numeric GitHub user IDs, separated by commas, of the people who may open the queue monitor at `/operations/queues` and [follow reviews](#follow-a-review). This gives no access to repositories. |
 
 The worker writes comments on every pull request that it reviews, so connect only repositories where that is welcome. The GitHub App needs write access to pull requests for this.
 
 A variable set in the shell overrides the file. Git and Docker builds ignore `.env` files. Never put a real secret in `.env.example`.
+
+### Follow a review
+
+The API and the worker write one JSON object per line. Error messages are left out, because they can contain code or credentials.
+
+Every answer of the API has an `X-Request-Id` header. GitHub shows it for each webhook under the App's recent deliveries. All events that the request caused have the same `requestId`, also in the worker.
+
+An operator who is signed in to the dashboard can open these addresses of the API. They show the steps, attempts, times, and failures of a review, but not its repository or findings.
+
+| Address | Shows |
+| --- | --- |
+| `/operations/reviews?requestId=<id>` | The reviews that a request led to |
+| `/operations/reviews/<id>` | One review. Its ID is the job ID in the queue monitor. |
 
 ## 5. Run the Docker images
 

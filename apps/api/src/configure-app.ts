@@ -9,7 +9,9 @@ import { AUTH_PATH, type Auth } from './auth/auth.js';
 import { AUTH } from './auth/auth.token.js';
 import type { Config } from './config/config.js';
 import { CONFIG } from './config/config.module.js';
-import { createQueueBoard, QUEUE_BOARD_PATH, requireOperator } from './operations/queue-board.js';
+import { createQueueBoard, QUEUE_BOARD_PATH } from './operations/queue-board.js';
+import { logRequests } from './operations/request-log.js';
+import { OPERATIONS_PATH, requireOperator } from './operations/require-operator.js';
 import { requireDashboardOrigin } from './origin-check.js';
 import { WEBHOOK_PATH } from './webhooks/webhook.controller.js';
 
@@ -21,6 +23,8 @@ const AUTH_ENDPOINTS = new Set(['/sign-in/social', '/callback/github', '/sign-ou
 // Call it before the app starts: Better Auth must read the request body before NestJS parses it.
 export function configureApp(app: INestApplication): void {
   const config = app.get<Config>(CONFIG);
+  // First, so that it also sees the requests that the other steps reject.
+  app.use(logRequests([AUTH_PATH, QUEUE_BOARD_PATH]));
   app.enableCors({ origin: config.webUrl, credentials: true });
 
   const handleAuth = toNodeHandler(app.get<Auth>(AUTH));
@@ -45,5 +49,6 @@ export function configureApp(app: INestApplication): void {
     config.operatorGithubIds,
   );
   const queue = app.get<Queue>(getQueueToken(REVIEW_QUEUE), { strict: false });
-  app.use(QUEUE_BOARD_PATH, isOperator, createQueueBoard(queue));
+  app.use(OPERATIONS_PATH, isOperator);
+  app.use(QUEUE_BOARD_PATH, createQueueBoard(queue));
 }
