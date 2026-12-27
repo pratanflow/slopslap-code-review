@@ -34,6 +34,15 @@ export function parseRedisUrl(value: string | undefined): string {
   return url;
 }
 
+// Browsers compare origins exactly, so a path or trailing slash would break sign-in.
+export function parseOrigin(name: string, value: string | undefined): string {
+  const url = requireValue(name, value);
+  if (!URL.canParse(url) || !/^https?:$/.test(new URL(url).protocol) || new URL(url).origin !== url) {
+    throw new Error(`${name} must be an http(s) origin without a path, such as http://localhost:3000.`);
+  }
+  return url;
+}
+
 // The key stays in its own file, so it can be mounted as a secret and never appears in the environment.
 export function readPrivateKey(value: string | undefined): KeyObject {
   const path = requireValue('GITHUB_APP_PRIVATE_KEY_PATH', value);

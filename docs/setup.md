@@ -73,7 +73,7 @@ The API reads `apps/api/.env` and the worker reads `apps/worker/.env`, both crea
 | `DATABASE_URL` | API, worker | None, required | PostgreSQL connection URL |
 | `REDIS_URL` | API, worker | None, required | Redis connection URL for the review queue |
 | `API_URL` | API, dashboard | Required by the API. The dashboard defaults to `http://localhost:3000`. | Public origin of the API, without a path |
-| `WEB_URL` | API | None, required | Public origin of the dashboard, the only site allowed to call the API from a browser |
+| `WEB_URL` | API, worker | None, required | Public origin of the dashboard. Only this site may call the API from a browser, and summaries on GitHub link to it. With `localhost`, the links work only on your own computer. |
 | `BETTER_AUTH_SECRET` | API | None, required | Signs session cookies and encrypts GitHub tokens. At least 32 characters. |
 | `GITHUB_CLIENT_ID` | API | None, required | Client ID of the GitHub App |
 | `GITHUB_CLIENT_SECRET` | API | None, required | Client secret of the GitHub App |

@@ -1,6 +1,7 @@
 import {
   type BackendConfig,
   parseDatabaseUrl,
+  parseOrigin,
   parseRedisUrl,
   readPrivateKey,
   requireValue,
@@ -44,15 +45,6 @@ function parsePort(value: string): number {
     throw new Error('PORT must be a whole number from 1 to 65535.');
   }
   return port;
-}
-
-// Browsers compare origins exactly, so a path or trailing slash would break sign-in.
-function parseOrigin(name: string, value: string | undefined): string {
-  const url = requireValue(name, value);
-  if (!URL.canParse(url) || !/^https?:$/.test(new URL(url).protocol) || new URL(url).origin !== url) {
-    throw new Error(`${name} must be an http(s) origin without a path, such as http://localhost:3000.`);
-  }
-  return url;
 }
 
 // Use IDs because a login can be renamed and then taken by someone else.

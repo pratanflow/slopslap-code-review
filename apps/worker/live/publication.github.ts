@@ -94,7 +94,7 @@ function execute(id: string): Promise<void> {
     app,
     new ReviewInputReader(app),
     new ReviewRunner(config, prisma),
-    new SummaryPublisher(prisma, app),
+    new SummaryPublisher(prisma, app, config),
     new InlinePublisher(prisma, app),
   ).execute(id);
 }
