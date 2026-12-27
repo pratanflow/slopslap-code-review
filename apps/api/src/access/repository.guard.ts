@@ -10,7 +10,11 @@ import type { SignedInRequest } from '../auth/session.guard.js';
 import type { Permission } from './decide-access.js';
 import { RepositoryAccess } from './repository-access.js';
 
-export type RepositoryRequest = SignedInRequest & { repository: Repository };
+export type RepositoryRequest = SignedInRequest & {
+  repository: Repository;
+  /** What the user may do with it. */
+  permission: Exclude<Permission, 'none'>;
+};
 
 /** The lowest permission that may call a route. Every route behind RepositoryGuard must set it. */
 export const RequirePermission = Reflector.createDecorator<Exclude<Permission, 'none'>>();
@@ -41,8 +45,9 @@ export class RepositoryGuard implements CanActivate {
     if (!repository || repository.disconnectedAt) throw new NotFoundException();
 
     const permission = await this.access.check(request.user.id, repository);
-    if (RANK[permission] < RANK[required]) throw new NotFoundException();
+    if (permission === 'none' || RANK[permission] < RANK[required]) throw new NotFoundException();
     request.repository = repository;
+    request.permission = permission;
     return true;
   }
 }

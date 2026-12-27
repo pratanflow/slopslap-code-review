@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  type CoverageGap,
+  describeGap,
   type Finding,
   groupFindings,
   type Prisma,
@@ -25,6 +27,7 @@ interface SavedClaim {
   claim: string;
   trigger?: string;
   consequence: string;
+  openQuestion: string | null;
 }
 
 type ListedReview = Review & { pullRequest: PullRequest };
@@ -83,7 +86,7 @@ export class Reports {
     const report = {
       filesTotal: review.filesTotal,
       filesReviewed: review.filesReviewed,
-      gaps: review.gaps ?? [],
+      gaps: ((review.gaps ?? []) as unknown as CoverageGap[]).map(describeGap),
       defects: defects.map(presentFinding),
       advisories: advisories.map(presentFinding),
       unresolved: unresolved.map(presentFinding),
@@ -130,8 +133,8 @@ function present(review: ListedReview, current: Set<string>) {
   };
 }
 
-function presentFinding({ id, kind, candidate, evidence, question }: Finding) {
-  const { location, category, severity, claim, trigger, consequence } = candidate as unknown as SavedClaim;
+function presentFinding({ id, kind, candidate, outcome, evidence, question }: Finding) {
+  const { location, category, severity, claim, trigger, consequence, openQuestion } = candidate as unknown as SavedClaim;
   return {
     id,
     kind,
@@ -142,6 +145,7 @@ function presentFinding({ id, kind, candidate, evidence, question }: Finding) {
     trigger: trigger ?? null,
     consequence,
     evidence: evidence ?? [],
-    question,
+    /** What a person must find out, if the checks could not decide. */
+    question: outcome === 'unresolved' ? (question ?? openQuestion) : null,
   };
 }

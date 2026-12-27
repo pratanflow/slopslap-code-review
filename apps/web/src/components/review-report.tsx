@@ -1,0 +1,25 @@
+'use client';
+
+import { useCallback } from 'react';
+import { LoadStatus } from '@/components/load-status';
+import { ReportView } from '@/components/report-view';
+import { usePolled } from '@/hooks/use-polled';
+import { fetchReview, isActive } from '@/lib/reports';
+
+interface Props {
+  apiUrl: string;
+  repositoryId: string;
+  reviewId: string;
+}
+
+/** Shows one review, and its report as soon as there is one. */
+export function ReviewReport({ apiUrl, repositoryId, reviewId }: Props) {
+  const load = useCallback(() => fetchReview(apiUrl, repositoryId, reviewId), [apiUrl, repositoryId, reviewId]);
+  const { data, error } = usePolled(load, isActive);
+  return (
+    <>
+      <LoadStatus apiUrl={apiUrl} subject="the report" isLoaded={data !== undefined} error={error} />
+      {data && <ReportView review={data} />}
+    </>
+  );
+}

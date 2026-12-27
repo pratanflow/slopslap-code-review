@@ -1,4 +1,4 @@
-import type { CoverageGap } from '../context/change.js';
+import type { CoverageGap } from '@slopslap/backend';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
 import type { InferenceClient } from '../inference/inference-client.js';
 import {

@@ -1,4 +1,5 @@
-import type { ChangedFile, CoverageGap } from '../context/change.js';
+import type { CoverageGap } from '@slopslap/backend';
+import type { ChangedFile } from '../context/change.js';
 import { readPatch } from '../context/patch.js';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
 

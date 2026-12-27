@@ -1,0 +1,127 @@
+import { AccessError, RequestError, send } from './request';
+
+export type ReviewStatus = 'queued' | 'running' | 'completed' | 'partial' | 'failed' | 'cancelled';
+
+interface Review {
+  id: string;
+  /** The pull request's number. */
+  pullRequest: number;
+  headSha: string;
+  status: ReviewStatus;
+  /** The result exists, and only waits until GitHub accepts it. */
+  isPublishing: boolean;
+  /** It describes the pull request as it is now. */
+  isCurrent: boolean;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface ListedReview extends Review {
+  /** Null if the review has no report. */
+  counts: { defects: number; advisories: number; unresolved: number } | null;
+}
+
+export interface ReviewHistory {
+  repository: { owner: string; name: string; permission: 'read' | 'write' | 'admin' };
+  reviews: ListedReview[];
+  hasMore: boolean;
+}
+
+export interface CodeRange {
+  path: string;
+  startLine: number;
+  endLine: number;
+}
+
+export interface Finding {
+  id: string;
+  kind: 'defect' | 'advisory';
+  category: string;
+  severity: 'critical' | 'high' | 'medium' | 'low' | null;
+  location: CodeRange;
+  claim: string;
+  trigger: string | null;
+  consequence: string;
+  evidence: (CodeRange & { observation: string })[];
+  question: string | null;
+}
+
+export interface Gap {
+  path: string | null;
+  text: string;
+  specifier: string | null;
+  /** The change itself was reviewed, only with less context. */
+  isReviewed: boolean;
+}
+
+export interface Report {
+  filesTotal: number;
+  filesReviewed: number;
+  gaps: Gap[];
+  defects: Finding[];
+  advisories: Finding[];
+  unresolved: Finding[];
+}
+
+export interface ReviewDetails extends Review {
+  repository: { owner: string; name: string };
+  report: Report | null;
+}
+
+/** List the reviews of a repository, newest first. "after" is the ID of the last review of the page before. */
+export async function fetchReviews(apiUrl: string, repositoryId: string, after?: string): Promise<ReviewHistory> {
+  const query = after === undefined ? '' : `?after=${encodeURIComponent(after)}`;
+  const response = await send(`${apiUrl}/repositories/${encodeURIComponent(repositoryId)}/reviews${query}`, {});
+  if (response.status === 404) throw new AccessError('This repository does not exist, or you have no access to it.');
+  if (!response.ok) throw new RequestError('Slopslap could not load the reviews.');
+  return response.json();
+}
+
+export async function fetchReview(apiUrl: string, repositoryId: string, reviewId: string): Promise<ReviewDetails> {
+  const path = `repositories/${encodeURIComponent(repositoryId)}/reviews/${encodeURIComponent(reviewId)}`;
+  const response = await send(`${apiUrl}/${path}`, {});
+  if (response.status === 404) throw new AccessError('This report does not exist, or you have no access to it.');
+  if (!response.ok) throw new RequestError('Slopslap could not load the report.');
+  return response.json();
+}
+
+export function isActive({ status }: { status: ReviewStatus }): boolean {
+  return status === 'queued' || status === 'running';
+}
+
+export function describeStatus({ status, isPublishing }: Pick<Review, 'status' | 'isPublishing'>): string {
+  if (isPublishing) return 'Publishing';
+  const labels = {
+    queued: 'Waiting',
+    running: 'Running',
+    completed: 'Completed',
+    partial: 'Incomplete',
+    failed: 'Failed',
+    cancelled: 'Cancelled',
+  } satisfies Record<ReviewStatus, string>;
+  return labels[status];
+}
+
+/** The time from the request to the end, including the wait for a worker. */
+export function describeDuration({ createdAt, finishedAt }: Pick<Review, 'createdAt' | 'finishedAt'>): string | null {
+  if (!finishedAt) return null;
+  const seconds = Math.max(0, Math.round((Date.parse(finishedAt) - Date.parse(createdAt)) / 1000));
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? `${minutes} min ${seconds % 60} s` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+export function count(total: number, one: string, many = `${one}s`): string {
+  return `${total} ${total === 1 ? one : many}`;
+}
+
+/** Link to lines of one revision on GitHub. */
+export function linkToCode(
+  { owner, name }: { owner: string; name: string },
+  headSha: string,
+  { path, startLine, endLine }: CodeRange,
+): string {
+  const file = path.split('/').map(encodeURIComponent).join('/');
+  const lines = startLine === endLine ? `L${startLine}` : `L${startLine}-L${endLine}`;
+  return `https://github.com/${owner}/${name}/blob/${headSha}/${file}#${lines}`;
+}

@@ -1,10 +1,10 @@
 'use client';
 
 import { FolderGit2 } from 'lucide-react';
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { DataDisclosure } from '@/components/data-disclosure';
 import ActionSearchBar from '@/components/kokonutui/action-search-bar';
-import { ReviewRequest } from '@/components/review-request';
 import { Button } from '@/components/ui/button';
 import {
   type ConnectedRepository,
@@ -36,7 +36,6 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
   const [selected, setSelected] = useState<RepositoryName>();
   const [status, setStatus] = useState<Status>({ place: 'list', progress: 'Loading your repositories…' });
   const [confirmingId, setConfirmingId] = useState<string>();
-  const [reviewingId, setReviewingId] = useState<string>();
 
   const run = useCallback(
     async (place: Place, progress: string, action?: () => Promise<void>) => {
@@ -93,15 +92,14 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
                   <p className="text-sm text-neutral-600">Connected · Your access: {repository.permission}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {repository.permission !== 'read' && reviewingId !== repository.id && (
-                    <Button
-                      variant="outline"
-                      aria-label={`Request a review in ${repository.owner}/${repository.name}`}
-                      onClick={() => setReviewingId(repository.id)}
+                  <Button asChild variant="outline">
+                    <Link
+                      href={`/repositories/${repository.id}`}
+                      aria-label={`View the reviews of ${repository.owner}/${repository.name}`}
                     >
-                      Request review
-                    </Button>
-                  )}
+                      View reviews
+                    </Link>
+                  </Button>
                   {repository.permission === 'admin' && confirmingId !== repository.id && (
                     <Button
                       variant="outline"
@@ -128,13 +126,6 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
                       </Button>
                     </div>
                   </div>
-                )}
-                {reviewingId === repository.id && (
-                  <ReviewRequest
-                    apiUrl={apiUrl}
-                    repositoryId={repository.id}
-                    onClose={() => setReviewingId(undefined)}
-                  />
                 )}
               </li>
             ))}

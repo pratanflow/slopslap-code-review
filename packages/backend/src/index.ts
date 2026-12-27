@@ -1,5 +1,6 @@
 // Code that the API and the worker share. The dashboard must not import it.
 export * from './config.js';
+export * from './coverage-gaps.js';
 export { DatabaseModule } from './database/database.module.js';
 export { PrismaService } from './database/prisma.service.js';
 export * from './generated/prisma/client.js';

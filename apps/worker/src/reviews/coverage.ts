@@ -1,5 +1,4 @@
-import type { InferenceFailure } from '@slopslap/backend';
-import type { CoverageGap } from '../context/change.js';
+import type { CoverageGap, InferenceFailure } from '@slopslap/backend';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
 
 /** How much of a change was reviewed (NFR-REL-001). */

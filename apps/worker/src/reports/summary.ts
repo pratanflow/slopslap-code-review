@@ -1,4 +1,4 @@
-import type { CoverageGap } from '../context/change.js';
+import { type CoverageGap, describeGap } from '@slopslap/backend';
 import type { AdvisoryCandidate, DefectCandidate } from '../pipeline/candidate-prompt.js';
 import type { Evidence } from '../pipeline/line-range.js';
 import type { Coverage } from '../reviews/coverage.js';
@@ -26,36 +26,6 @@ export interface Report extends ReportFindings {
   headSha: string;
   coverage: Coverage;
 }
-
-/** What each gap means for a reader. */
-const GAP_TEXTS: Record<Exclude<CoverageGap['reason'], 'review-failed'>, string> = {
-  'diff-too-large': 'The change is too large for GitHub to provide',
-  'change-not-reviewed': 'The change is too large for one request',
-  'file-limit': 'The change has more files than GitHub lists, so some files may be missing here',
-  'no-text-diff': 'No text to review, such as an image',
-  'sensitive-file': 'Not read, because the file is meant for credentials',
-  'secret-hidden': 'Credentials in the file were hidden from the review',
-  'file-too-large': 'Only the changed lines were read, because the file is too large',
-  'context-limit': 'The rest of the file was left out, because the review reached its size limit',
-  'incomplete-file-list': 'The repository has more files than GitHub lists, so imported files may be missing',
-  'missing-dependency': 'An imported file was not found',
-  'imports-not-followed': 'Imports were not followed, because the language is not supported',
-};
-const FAILURE_TEXTS = {
-  temporary: 'The AI provider did not answer, even after several attempts',
-  unroutable: 'No AI provider met the privacy rules, so nothing was sent',
-  unusable: 'The AI model gave no usable answer',
-  rejected: 'The AI provider refused the request',
-};
-/** The change itself was not reviewed. Other gaps only mean less context. */
-const NOT_REVIEWED: CoverageGap['reason'][] = [
-  'diff-too-large',
-  'change-not-reviewed',
-  'review-failed',
-  'file-limit',
-  'no-text-diff',
-  'sensitive-file',
-];
 
 /** Write the comment that shows the result of the latest review on a pull request (FR-REPORT-001). */
 export function renderSummary(report: Report): string {
@@ -102,8 +72,8 @@ export function renderSummary(report: Report): string {
     return start + body + (shown < items.length ? omission(items.length - shown) : '') + end;
   }
 
-  const notReviewed = coverage.gaps.filter(({ reason }) => NOT_REVIEWED.includes(reason));
-  const lessContext = coverage.gaps.filter(({ reason }) => !NOT_REVIEWED.includes(reason));
+  const notReviewed = coverage.gaps.filter((gap) => !describeGap(gap).isReviewed);
+  const lessContext = coverage.gaps.filter((gap) => describeGap(gap).isReviewed);
   return [
     head,
     section(
@@ -125,7 +95,7 @@ export function renderSummary(report: Report): string {
           (evidence.length > 0 ? `\n  - Known so far:${cite(evidence)}` : ''),
       ),
     ),
-    section('Not reviewed', notReviewed.map(describeGap)),
+    section('Not reviewed', notReviewed.map(describe)),
     section(
       `Optional advisories (${advisories.length})`,
       advisories.map(
@@ -136,7 +106,7 @@ export function renderSummary(report: Report): string {
       ),
       true,
     ),
-    section(`Reviewed with less context (${lessContext.length})`, lessContext.map(describeGap), true),
+    section(`Reviewed with less context (${lessContext.length})`, lessContext.map(describe), true),
     foot,
   ].join('');
 }
@@ -154,11 +124,9 @@ function describeNoDefects({ status }: Coverage): string {
   return 'The change may still contain problems that the review did not find.';
 }
 
-function describeGap(gap: CoverageGap): string {
-  const text = gap.reason === 'review-failed' ? FAILURE_TEXTS[gap.cause] : GAP_TEXTS[gap.reason];
-  if (!('path' in gap)) return `- ${text}.`;
-  const specifier = 'specifier' in gap ? ` (${code(gap.specifier)})` : '';
-  return `- ${code(gap.path)}: ${text}${specifier}.`;
+function describe(gap: CoverageGap): string {
+  const { path, text, specifier } = describeGap(gap);
+  return `- ${path ? `${code(path)}: ` : ''}${text}${specifier ? ` (${code(specifier)})` : ''}.`;
 }
 
 function countSeverities(defects: Report['defects']): string {

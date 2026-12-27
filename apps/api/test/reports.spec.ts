@@ -47,7 +47,7 @@ const claim = (text: string, severity?: string) => ({
   claim: text,
   consequence: 'Fails.',
   evidence: [],
-  openQuestion: null,
+  openQuestion: 'Can this happen?',
   ...(severity && { severity, trigger: 'count is 0.' }),
 });
 
@@ -101,7 +101,11 @@ describe('FR-DASH-002: review history', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
-    expect(response.body).toEqual({ reviews: [], hasMore: false });
+    expect(response.body).toEqual({
+      repository: { owner: 'acme', name: 'repo-1', permission: 'read' },
+      reviews: [],
+      hasMore: false,
+    });
   });
 
   it('lists the newest review first, with the same counts as the summary', async () => {
@@ -110,6 +114,7 @@ describe('FR-DASH-002: review history', () => {
     const current = await saveReview('b', 'completed', {}, findings);
 
     expect((await get()).body).toEqual({
+      repository: expect.anything(),
       reviews: [
         {
           id: current,
@@ -201,16 +206,28 @@ describe('FR-DASH-002: one report', () => {
     const { status, body } = await get(`/${id}`);
 
     expect(status).toBe(200);
-    expect(body).toMatchObject({ id, headSha: 'a', status: 'partial', isCurrent: false });
+    expect(body).toMatchObject({
+      repository: { owner: 'acme', name: 'repo-1' },
+      id,
+      headSha: 'a',
+      status: 'partial',
+      isCurrent: false,
+    });
     const shared = { id: expect.any(String), location: { path: 'src/pay.ts', startLine: 5, endLine: 5 }, category: 'edge-case', consequence: 'Fails.', evidence };
     expect(body.report).toEqual({
       filesTotal: 2,
       filesReviewed: 1,
-      gaps,
+      gaps: [{ path: 'src/big.ts', text: expect.stringContaining('too large'), specifier: null, isReviewed: false }],
       defects: [{ ...shared, kind: 'defect', severity: 'high', claim: 'Confirmed.', trigger: 'count is 0.', question: null }],
       advisories: [{ ...shared, kind: 'advisory', severity: null, claim: 'Advice.', trigger: null, question: null }],
       unresolved: [{ ...shared, kind: 'defect', severity: 'low', claim: 'Open.', trigger: 'count is 0.', question: 'Who calls this?' }],
     });
+  });
+
+  it('falls back to the question that came with an unresolved claim', async () => {
+    stubRepositoryAccess({ direct: true });
+    const id = await saveReview('b', 'completed', {}, [{ kind: 'advisory', candidate: claim('Open.'), outcome: 'unresolved' }]);
+    expect((await get(`/${id}`)).body.report.unresolved).toMatchObject([{ question: 'Can this happen?' }]);
   });
 
   it.each(['queued', 'running', 'failed', 'cancelled'] as const)('has no report for a %s review', async (status) => {
