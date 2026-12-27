@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   type Attempt,
   cancelReviews,
@@ -9,6 +9,7 @@ import {
   GitHubUnavailableError,
   heldBy,
   leaseEnd,
+  MAX_ATTEMPTS,
   PrismaService,
   type PullRequest,
   type Repository,
@@ -17,6 +18,7 @@ import {
 } from '@slopslap/backend';
 import type { ReviewInput } from '../context/review-input.js';
 import { ReviewInputReader } from '../context/review-input-reader.js';
+import { SummaryPublisher } from '../reports/summary-publisher.js';
 import type { Coverage } from './coverage.js';
 import { storable } from './review-checkpoints.js';
 import { ReviewRunner, TransientReviewError } from './review-runner.js';
@@ -32,11 +34,14 @@ type ReviewTarget = Review & { pullRequest: PullRequest & { repository: Reposito
 /** Runs an accepted review once, even if the queue delivers its job several times (ADR 0008). */
 @Injectable()
 export class ReviewExecution {
+  private readonly logger = new Logger(ReviewExecution.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly github: GitHubApp,
     private readonly inputs: ReviewInputReader,
     private readonly runner: ReviewRunner,
+    private readonly summaries: SummaryPublisher,
   ) {}
 
   async execute(reviewId: string): Promise<void> {
@@ -70,10 +75,10 @@ export class ReviewExecution {
     }
   }
 
-  /** Cancel a waiting review, and have the API decide what the pull request needs now. */
-  private async drop({ id, pullRequestId }: ReviewTarget): Promise<void> {
+  /** Cancel a review, and have the API decide what the pull request needs now. */
+  private async drop({ id, attempts, pullRequestId }: ReviewTarget): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      if ((await cancelReviews(tx, { id })) === 0) return;
+      if ((await cancelReviews(tx, { id, attempts })) === 0) return;
       await tx.pullRequest.updateMany({
         where: { id: pullRequestId, reviewDueAt: null },
         data: { reviewDueAt: new Date(), version: { increment: 1 } },
@@ -97,12 +102,15 @@ export class ReviewExecution {
   ): Promise<void> {
     const abort = new AbortController();
     let coverage: Coverage;
+    let publishedAt: Date | null;
     const heartbeat = setInterval(() => void this.renew(review, abort), HEARTBEAT_MS);
     try {
       const input = await readInput(abort.signal);
       // The review may have been cancelled while GitHub answered.
       abort.signal.throwIfAborted();
       coverage = await this.runner.run(review, input, abort.signal);
+      abort.signal.throwIfAborted();
+      publishedAt = await this.publish(review, coverage);
     } catch (error) {
       // The review no longer belongs to this worker, so there is nothing to record.
       if (abort.signal.aborted) return;
@@ -115,8 +123,34 @@ export class ReviewExecution {
     }
     await this.prisma.review.updateMany({
       where: heldBy(review),
-      data: { ...coverage, gaps: storable(coverage.gaps), leaseExpiresAt: null, finishedAt: new Date() },
+      data: { ...coverage, gaps: storable(coverage.gaps), publishedAt, leaseExpiresAt: null, finishedAt: new Date() },
     });
+  }
+
+  /**
+   * Publish the result if the pull request still needs it, and return when that happened. If GitHub is unavailable,
+   * a retry continues from the saved findings. The last attempt keeps the result without publishing it.
+   */
+  private async publish(review: Review, coverage: Coverage): Promise<Date | null> {
+    try {
+      // The repository may have been disconnected, and the pull request changed, while the review ran.
+      const target = await this.prisma.review.findFirst({
+        where: heldBy(review),
+        include: { pullRequest: { include: { repository: true } } },
+      });
+      if (!target) return null;
+      const current = await this.checkTarget(target);
+      if (current === 'unknown') throw new GitHubUnavailableError('The pull request could not be checked.');
+      if (current === 'obsolete') {
+        await this.drop(target);
+        return null;
+      }
+      return (await this.summaries.publish(review, coverage)) ? new Date() : null;
+    } catch (error) {
+      if (!(error instanceof GitHubUnavailableError) || review.attempts < MAX_ATTEMPTS) throw error;
+      this.logger.warn(`The result of review ${review.id} could not be published.`);
+      return null;
+    }
   }
 
   /** Show that this worker is alive, or stop the work if the review was taken away. */

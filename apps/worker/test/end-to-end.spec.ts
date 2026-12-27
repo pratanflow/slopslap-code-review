@@ -52,10 +52,16 @@ async function review(isPrivate: boolean) {
       usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120, cost: 0.01 },
     });
   });
+  const comments: string[] = [];
   const github = {
     readPullRequest: async () => ({ headSha: 'a', baseSha: 'main-tip', isEligible: true }),
     compare: async () => ({ baseSha: 'fork-point', headSha: 'a', files: compareFixture(guardInAnotherFile) }),
     listFiles: async () => openFixture(guardInAnotherFile),
+    findComment: async () => null,
+    createComment: async (_repository: unknown, _number: number, body: string) => {
+      comments.push(body);
+      return '1000';
+    },
   };
   const moduleRef = await Test.createTestingModule({ imports: [WorkerModule] })
     .overrideProvider(GitHubApp)
@@ -74,14 +80,14 @@ async function review(isPrivate: boolean) {
       where: { id },
       include: { bundles: { include: { findings: true } }, usage: true },
     });
-    return { saved, requests };
+    return { saved, requests, comments };
   } finally {
     await worker.close();
   }
 }
 
 it('M06: suppresses a claim that a guard in another file refutes', async () => {
-  const { saved, requests } = await review(true);
+  const { saved, requests, comments } = await review(true);
 
   expect(requests).toHaveLength(2);
   for (const { model, provider } of requests) {
@@ -91,10 +97,13 @@ it('M06: suppresses a claim that a guard in another file refutes', async () => {
   expect(saved).toMatchObject({ status: 'completed', filesTotal: 1, filesReviewed: 1, gaps: [] });
   expect(saved.bundles[0]!.findings).toMatchObject([{ outcome: 'invalid', assessments: 1 }]);
   expect(saved.usage).toHaveLength(2);
+  expect(saved.publishedAt).not.toBeNull();
+  expect(comments).toEqual([expect.stringContaining('**0 confirmed defects**')]);
+  expect(comments[0]).not.toContain('Divides by zero');
 });
 
 it('NFR-SEC-006: sends no code without a private route, and discloses the gap', async () => {
-  const { saved, requests } = await review(false);
+  const { saved, requests, comments } = await review(false);
 
   expect(requests).toEqual([]);
   expect(saved).toMatchObject({
@@ -102,4 +111,5 @@ it('NFR-SEC-006: sends no code without a private route, and discloses the gap', 
     attempts: 1,
     gaps: [{ reason: 'review-failed', path: 'src/pay.ts', cause: 'unroutable' }],
   });
+  expect(comments).toEqual([expect.stringContaining('nothing was sent')]);
 });

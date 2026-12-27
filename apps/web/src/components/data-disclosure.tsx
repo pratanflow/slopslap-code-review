@@ -45,6 +45,13 @@ export function DataDisclosure() {
           </dd>
         </div>
         <div>
+          <dt>Who sees the results</dt>
+          <dd>
+            Slopslap writes them in a comment on the pull request. Everyone who can read the repository can read the
+            comment. In a public repository, that is everyone. The comment stays on GitHub after you disconnect.
+          </dd>
+        </div>
+        <div>
           <dt>What Slopslap keeps</dt>
           <dd>
             Review reports, findings, feedback, and settings. After you disconnect a repository, they are kept for 30
