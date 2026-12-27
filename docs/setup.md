@@ -135,6 +135,22 @@ pnpm --filter @slopslap/worker check:live
 
 The check fails if a privacy rule, the assessment limit, or the recorded cost is wrong, or if the model confirms a planted false claim. Other judgments of the model can vary. They are printed with `asExpected` and do not fail the check. Behind a proxy, also set `NODE_USE_ENV_PROXY=1`.
 
+### Check with a real pull request
+
+This check writes comments on a real pull request. It needs the settings of `apps/worker/.env` with a real GitHub App that is installed on a test repository, the local PostgreSQL, and a working `OPENROUTER_API_KEY`. It is not part of `pnpm test` or CI. A run takes about a minute and cost less than $0.01 with Claude Haiku 5.5. It uses its own database, `slopslap_test_github`. Stop other workers that review the same repository.
+
+1. In a clone of the test repository, create a branch, copy the files of `apps/worker/live/pull-request/first` into a new folder `m07-check`, push, and open a pull request. The code is synthetic and contains one severe defect.
+2. Run the check with the name of the pull request:
+
+   ```sh
+   TEST_PULL_REQUEST=owner/name#7 pnpm --filter @slopslap/worker check:github
+   ```
+
+3. Copy `apps/worker/live/pull-request/second/orders.ts` over the file in `m07-check`, commit, and push. The defect moves down three lines.
+4. Run the check again.
+
+The check drops GitHub's first answer to each kind of new comment and then continues like a worker that was started again. It fails if a comment appears twice, a result of an outdated revision is written, or the recorded cost differs from OpenRouter's record. It prints the IDs and addresses of the comments. In the second run, `existedBefore` must be `true` for the summary and for the comment on the defect.
+
 These rules come from [NFR-MAINT-001](requirements.md#nfr-maint-001--keep-requirements-and-tests-traceable) and [NFR-MAINT-002](requirements.md#nfr-maint-002--make-behavior-repeatable-without-live-services).
 
 ## 7. Troubleshooting
@@ -378,3 +394,25 @@ The [live check](#check-with-a-real-model) ran three times with `anthropic/claud
 - The severity of the same defect varied between runs. Only Critical and High defects will get inline comments in M07, so the same defect may or may not get one.
 - Large changes, real repositories, and rate limits were not tested with a real model.
 - There is no spending limit per review. Set one for the key at OpenRouter.
+
+## 14. M07 evidence
+
+Evidence for [M07](roadmap.md#m07--the-maintainer-can-review-a-real-pr-on-github). **M07 is not finished:** the checks against GitHub are still missing.
+
+### Automated checks
+
+The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/actions/runs/52057153910) covers these results with a simulated GitHub. All tests are in `apps/worker/test`.
+
+| Result | Test |
+| --- | --- |
+| One summary per pull request shows the latest revision and its counts | `summary.spec.ts`, `summary-publisher.spec.ts` |
+| A partial review names what was not reviewed | `summary.spec.ts` |
+| Only confirmed Critical and High defects in the diff get inline comments | `inline-publisher.spec.ts` |
+| A later review does not repeat an inline comment | `inline-publisher.spec.ts` |
+| A superseded result is not published | `worker.spec.ts` |
+| A lost answer or a frozen worker causes no duplicate comment, question to a model, or usage record | `publication-recovery.spec.ts` |
+| Text from models and repositories cannot mention people or add links and images | `summary.spec.ts`, `inline-publisher.spec.ts` |
+
+### Checks against GitHub
+
+Not done yet. Follow [the steps](#check-with-a-real-pull-request) and record both revisions, the IDs of the comments, coverage, and cost here.
