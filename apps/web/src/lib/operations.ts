@@ -134,6 +134,24 @@ export interface Alerts {
   alerts: Alert[];
 }
 
+export interface AuditEvent {
+  id: string;
+  action: 'signIn' | 'access' | 'operate' | 'deliver' | 'connect' | 'disconnect' | 'delete' | 'infer';
+  outcome: 'succeeded' | 'denied';
+  /** Null if nobody was signed in or Slopslap did it by itself. */
+  actorId: string | null;
+  repositoryId: string | null;
+  reviewId: string | null;
+  requestId: string | null;
+  occurredAt: string;
+}
+
+/** The latest first. */
+export interface AuditPage {
+  events: AuditEvent[];
+  hasMore: boolean;
+}
+
 /** Of the current month, in minutes. */
 export interface Availability {
   /** Null if nothing was measured. */
@@ -151,6 +169,7 @@ export interface Operations {
   metrics: Metrics;
   pullRequests: PullRequestMetrics[];
   failedReviews: FailedReview[];
+  audit: AuditPage;
 }
 
 /** Return null if the API does not know the address. Everyone who is not an operator gets the same answer. */
@@ -170,15 +189,27 @@ async function explainDenial(apiUrl: string): Promise<AccessError> {
 }
 
 export async function fetchOperations(apiUrl: string, days: number): Promise<Operations> {
-  const [alerts, availability, metrics, pullRequests, failed] = await Promise.all([
-    load<Alerts>(`${apiUrl}/operations/alerts`),
+  // First only one, because the API records each refused request.
+  const alerts = await load<Alerts>(`${apiUrl}/operations/alerts`);
+  if (!alerts) throw await explainDenial(apiUrl);
+  const [availability, metrics, pullRequests, failed, audit] = await Promise.all([
     load<Availability>(`${apiUrl}/operations/availability`),
     load<Metrics>(`${apiUrl}/operations/metrics?days=${days}`),
     load<{ pullRequests: PullRequestMetrics[] }>(`${apiUrl}/operations/pull-requests?days=${days}`),
     load<{ reviews: FailedReview[] }>(`${apiUrl}/operations/reviews`),
+    load<AuditPage>(`${apiUrl}/operations/audit`),
   ]);
-  if (!alerts || !availability || !metrics || !pullRequests || !failed) throw await explainDenial(apiUrl);
-  return { alerts, availability, metrics, pullRequests: pullRequests.pullRequests, failedReviews: failed.reviews };
+  if (!availability || !metrics || !pullRequests || !failed || !audit) {
+    throw await explainDenial(apiUrl);
+  }
+  return { alerts, availability, metrics, pullRequests: pullRequests.pullRequests, failedReviews: failed.reviews, audit };
+}
+
+/** Load the security events before this one. */
+export async function fetchOlderEvents(apiUrl: string, after: string): Promise<AuditPage> {
+  const page = await load<AuditPage>(`${apiUrl}/operations/audit?after=${encodeURIComponent(after)}`);
+  if (!page) throw await explainDenial(apiUrl);
+  return page;
 }
 
 /** Send an email that shows whether alerts arrive. */
@@ -225,6 +256,18 @@ export const CATEGORIES: Record<Category, string> = {
 export const ALERTS: Record<Alert['kind'], string> = {
   blockedRoute: 'No provider meets the privacy rules',
   lateRecovery: 'An interrupted review did not continue within 5 minutes',
+};
+
+/** Each action, done and refused. */
+export const AUDIT_ACTIONS: Record<AuditEvent['action'], [succeeded: string, denied: string]> = {
+  signIn: ['Signed in', 'Sign-in failed'],
+  access: ['Used a repository', 'Access refused'],
+  operate: ['Opened Operations', 'Access to Operations refused'],
+  deliver: ['Received a webhook', 'Webhook without a valid signature'],
+  connect: ['Connected a repository', 'Connection refused'],
+  disconnect: ['Disconnected a repository', 'Disconnection refused'],
+  delete: ['Deleted an expired repository', 'Deletion refused'],
+  infer: ['Asked a model', 'No provider meets the privacy rules'],
 };
 
 /** Small amounts need more digits. Otherwise a cheap review looks free. */

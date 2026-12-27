@@ -8,6 +8,7 @@ import { AppModule } from '../src/app.module.js';
 import { loadConfig } from '../src/config/config.js';
 import { configureApp } from '../src/configure-app.js';
 import { percentile } from '../src/operations/day-metrics.js';
+import { ExpiredRecords } from '../src/operations/expired-records.js';
 import { MetricDays } from '../src/operations/metric-days.js';
 import { alice, type GitHubProfile, readCookies, signIn } from './sign-in.js';
 
@@ -35,6 +36,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await prisma.metricDay.deleteMany();
+  await prisma.availabilityCheck.deleteMany();
   await prisma.repository.deleteMany();
   await prisma.user.deleteMany();
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
@@ -254,6 +256,62 @@ describe('NFR-OBS-002: keep the numbers after their records are gone', () => {
     expect(await saved('02T01:00:00')).toEqual(['2027-01-01']);
     expect(await saved('03T01:00:00')).toEqual(['2027-01-01', '2027-01-02']);
     expect((await metrics(2)).days[0]).toMatchObject({ day: '2027-01-02', reviews: { completed: 0 } });
+  });
+});
+
+describe('NFR-OBS-005: expire operational records', () => {
+  const DAY = 86_400_000;
+  const after = (time: Date, days: number, ms = 0) => new Date(time.getTime() + days * DAY + ms);
+  const expire = (now: Date) => app.get(ExpiredRecords).deleteExpired(now);
+
+  it('deletes a trace and its alert after 14 days, and keeps the numbers', async () => {
+    const { id } = await save('01T09:00:00', 60, { trace: steps(['attempt', '01T09:00:00', 60]) });
+    const ended = at('01T09:01:00');
+    const alert = { kind: 'blockedRoute', operation: 'attempt', category: 'unroutable', occurredAt: ended } as const;
+    await prisma.alert.create({ data: { ...alert, reviewId: id, attempt: 1 } });
+    await app.get(MetricDays).close(NOW);
+    const before = await metrics();
+
+    await expire(after(ended, 14, -1));
+    expect((await get(`/operations/reviews/${id}`)).body.steps).toHaveLength(1);
+    expect((await get('/operations/alerts')).body.alerts).toHaveLength(1);
+    await expire(after(ended, 14));
+    expect((await get(`/operations/reviews/${id}`)).body.steps).toEqual([]);
+    expect((await get('/operations/alerts')).body.alerts).toEqual([]);
+    expect(await metrics()).toEqual(before);
+  });
+
+  it('waits with a trace until its day is saved, but not longer than the numbers last', async () => {
+    await save('01T09:00:00', 60, { trace: steps(['attempt', '01T09:00:00', 60]) });
+    await expire(after(at('01T09:01:00'), 90, -1));
+    expect(await prisma.traceEvent.count()).toBe(1);
+    await expire(after(at('01T09:01:00'), 90));
+    expect(await prisma.traceEvent.count()).toBe(0);
+  });
+
+  it('deletes the numbers 90 days after their day or minute ended, and does not measure them again', async () => {
+    await save('01T09:00:00', 60);
+    await app.get(MetricDays).close(NOW);
+    const count = () => prisma.metricDay.count({ where: { day: at('01T00:00:00') } });
+    await prisma.availabilityCheck.create({ data: { minute: at('01T23:59:00'), dashboard: true, reviews: true } });
+    const end = after(at('02T00:00:00'), 90);
+    await expire(after(end, 0, -1));
+    expect([await count(), await prisma.availabilityCheck.count()]).toEqual([1, 1]);
+    await expire(end);
+    expect([await count(), await prisma.availabilityCheck.count()]).toEqual([0, 0]);
+    // The saving of days looks back a little further.
+    await app.get(MetricDays).close(end);
+    expect(await count()).toBe(0);
+  });
+
+  it('deletes a security event after 90 days', async () => {
+    await prisma.auditEvent.deleteMany();
+    const occurredAt = at('01T09:00:00');
+    await prisma.auditEvent.create({ data: { action: 'signIn', outcome: 'succeeded', occurredAt } });
+    await expire(after(occurredAt, 90, -1));
+    expect((await get('/operations/audit')).body.events).toHaveLength(1);
+    await expire(after(occurredAt, 90));
+    expect((await get('/operations/audit')).body.events).toEqual([]);
   });
 });
 

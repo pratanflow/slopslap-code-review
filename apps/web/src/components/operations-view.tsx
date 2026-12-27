@@ -306,7 +306,7 @@ function PullRequests({ rows }: { rows: PullRequestMetrics[] }) {
   );
 }
 
-function Section({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+export function Section({ title, text, children }: { title: string; text: string; children: ReactNode }) {
   return (
     <section>
       <h2 className="text-xl font-semibold tracking-tight">{title}</h2>

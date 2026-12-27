@@ -24,3 +24,8 @@ Thumbs.db
 
 # Generated code
 packages/backend/src/generated/
+
+# Backups and their keys
+*.backup
+*.backup.unfinished
+*.pem

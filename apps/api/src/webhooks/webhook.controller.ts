@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import type { Config } from '../config/config.js';
 import { CONFIG } from '../config/config.module.js';
+import { AccessDenials } from '../operations/access-denials.js';
 import { isSignedByGitHub } from './verify-signature.js';
 import { WebhookEvents } from './webhook-events.js';
 
@@ -21,6 +22,7 @@ export class WebhookController {
   constructor(
     @Inject(CONFIG) private readonly config: Config,
     private readonly events: WebhookEvents,
+    private readonly denials: AccessDenials,
   ) {}
 
   @Post()
@@ -34,7 +36,10 @@ export class WebhookController {
     // Without a body, the parser leaves something other than a buffer here.
     const isTrusted =
       Buffer.isBuffer(body) && isSignedByGitHub(body, signature, this.config.githubWebhookSecret);
-    if (!isTrusted) throw new UnauthorizedException();
+    if (!isTrusted) {
+      await this.denials.record({ action: 'deliver' });
+      throw new UnauthorizedException();
+    }
     if (!id || !event) throw new BadRequestException();
 
     const isNew = await this.events.receive(id, event, parseObject(body));

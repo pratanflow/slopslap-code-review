@@ -4,7 +4,7 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { describeError, PrismaService } from '@slopslap/backend';
+import { describeError, PrismaService, saveSecurityEvent } from '@slopslap/backend';
 import { RECOVERY_WINDOW_MS } from './recovery-window.js';
 
 const INTERVAL_MS = 10 * 60 * 1000;
@@ -32,11 +32,16 @@ export class ExpiredRepositories implements OnApplicationBootstrap, OnApplicatio
 
   /** Delete every repository whose recovery window is over, and return how many there were. */
   async deleteExpired(now: Date): Promise<number> {
-    // One statement checks and deletes, so a repository restored at the last moment is kept.
-    const { count } = await this.prisma.repository.deleteMany({
-      where: { disconnectedAt: { lte: new Date(now.getTime() - RECOVERY_WINDOW_MS) } },
+    const deadline = new Date(now.getTime() - RECOVERY_WINDOW_MS).toISOString();
+    return this.prisma.$transaction(async (tx) => {
+      // One statement checks and deletes, so a repository restored at the last moment is kept.
+      const deleted = await tx.$queryRaw<{ id: string }[]>`
+        DELETE FROM "Repository" WHERE "disconnectedAt" <= ${deadline}::timestamp RETURNING id`;
+      for (const { id } of deleted) {
+        await saveSecurityEvent(tx, { action: 'delete', outcome: 'succeeded', repositoryId: id });
+      }
+      return deleted.length;
     });
-    return count;
   }
 
   private async run(): Promise<void> {

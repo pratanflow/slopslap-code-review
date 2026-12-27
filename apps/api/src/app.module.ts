@@ -5,11 +5,20 @@ import { AuthModule } from './auth/auth.module.js';
 import { ConfigModule } from './config/config.module.js';
 import { HealthController } from './health/health.controller.js';
 import { Readiness } from './health/readiness.js';
+import { AccessDenialModule } from './operations/access-denials.js';
 import { OperationsModule } from './operations/operations.module.js';
 import { WebhookModule } from './webhooks/webhook.module.js';
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, AuthModule, AccessModule, WebhookModule, OperationsModule],
+  imports: [
+    ConfigModule,
+    DatabaseModule,
+    AccessDenialModule,
+    AuthModule,
+    AccessModule,
+    WebhookModule,
+    OperationsModule,
+  ],
   controllers: [HealthController],
   providers: [Readiness],
 })

@@ -65,13 +65,13 @@ The dashboard reloads when its source changes. The API and worker run compiled c
 
 ## 4. Configuration
 
-The API reads `apps/api/.env` and the worker reads `apps/worker/.env`, both created in step 3. Each stops at startup if a value is missing or invalid.
+The API reads `apps/api/.env` and the worker reads `apps/worker/.env`, both created in step 3. Each stops at startup if a value is missing or invalid, or if it would send data unencrypted over another network.
 
 | Variable | Process | Default | Purpose |
 | --- | --- | --- | --- |
 | `PORT` | API | `3000` | HTTP port |
-| `DATABASE_URL` | API, worker | None, required | PostgreSQL connection URL |
-| `REDIS_URL` | API, worker | None, required | Redis connection URL for the review queue |
+| `DATABASE_URL` | API, worker | None, required | PostgreSQL connection URL. A server on another network needs `?sslmode=verify-full`. |
+| `REDIS_URL` | API, worker | None, required | Redis connection URL for the review queue. A server on another network needs `rediss://`. |
 | `API_URL` | API, dashboard | Required by the API. The dashboard defaults to `http://localhost:3000`. | Public origin of the API, without a path |
 | `WEB_URL` | API, worker | None, required | Public origin of the dashboard. Only this site may call the API from a browser, and summaries on GitHub link to it. With `localhost`, the links work only on your own computer. |
 | `BETTER_AUTH_SECRET` | API | None, required | Signs session cookies and encrypts GitHub tokens. At least 32 characters. |
@@ -108,6 +108,7 @@ An operator who is signed in to the dashboard can open these addresses of the AP
 | `/operations/pull-requests?days=30` | Totals of each pull request that had a review in this time |
 | `/operations/alerts` | The last 20 alerts |
 | `/operations/availability` | Availability of the current month |
+| `/operations/audit` | Sign-ins, refused access, and changes of connections. Add `?after=<id>` with the ID of the last event to get older ones. |
 
 The dashboard shows the same data at <http://localhost:3001/operations>. Only operators have a link to it in the account menu. Days are in UTC.
 
@@ -124,6 +125,38 @@ The first alert is sent within about a minute. Later ones are collected and sent
 ### Measure the availability
 
 Set `API_URL` in `apps/worker/.env`. Once a minute, the worker opens the dashboard and calls `/health/ready` of the API, which reads a session and a review, and saves a review request that it undoes. `/health/ready` needs no sign-in and replies with 503 if something fails, so an outside monitor can use it too.
+
+### Expiry of operational records
+
+The API deletes expired records once a minute. Traces and alerts last 14 days. Daily numbers, availability checks, and security events last 90 days. Whatever collects the logs from standard output must delete them after 30 days.
+
+### Back up the database
+
+A backup is one encrypted file. The server only needs the public key, so a stolen backup or server does not reveal the content of the backups.
+
+1. Create the keys once, in an existing directory outside the repository. Use absolute paths in all of these commands.
+
+   ```sh
+   BACKUP_PASSPHRASE=<passphrase> pnpm --filter @slopslap/backend db:backup-keys <directory>
+   ```
+
+2. Move `backup-private.pem` and its passphrase to a safe place without backups. Without them, nobody can restore a backup.
+3. Save a backup. Repeat this every day, for example with cron. The command deletes its own files in this directory after 14 days.
+
+   ```sh
+   BACKUP_PUBLIC_KEY_PATH=<path>/backup-public.pem pnpm --filter @slopslap/backend db:backup <directory>
+   ```
+
+To restore a backup, create an empty database, stop the API and the worker, and run:
+
+```sh
+DATABASE_URL=<new database> BACKUP_PRIVATE_KEY_PATH=<path>/backup-private.pem BACKUP_PASSPHRASE=<passphrase> pnpm --filter @slopslap/backend db:restore <file>
+DATABASE_URL=<new database> pnpm --filter @slopslap/backend db:deploy
+```
+
+Then start the API and the worker with the new `DATABASE_URL`. Everybody must sign in again. A repository that was disconnected after the backup is connected again, so disconnect it once more.
+
+The commands run `pg_dump` and `pg_restore`, which must be at least as new as the server. To use the ones in the Docker container, set `BACKUP_POSTGRES_CONTAINER` to its name, such as `slopslap-code-review-postgres-1`. In PowerShell, set each variable with `$env:NAME = '...'` first.
 
 ## 5. Run the Docker images
 

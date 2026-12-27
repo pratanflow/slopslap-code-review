@@ -5,6 +5,7 @@ export { DatabaseModule } from './database/database.module.js';
 export { PrismaService } from './database/prisma.service.js';
 export * from './generated/prisma/client.js';
 export * from './github/github-app.js';
+export * from './operations/audit.js';
 export * from './operations/context.js';
 export * from './operations/json-logger.js';
 export * from './operations/trace.js';

@@ -201,6 +201,9 @@ describe('NFR-OBS-001: trace a review', () => {
     await execute();
 
     expect(await steps()).toContain(expected);
+    const events = await prisma.auditEvent.findMany({ where: { reviewId } });
+    const isBlocked = expected.endsWith('unroutable');
+    expect(events).toMatchObject(isBlocked ? [{ action: 'infer', outcome: 'denied', actorId: null }] : []);
   });
 
   it.each([

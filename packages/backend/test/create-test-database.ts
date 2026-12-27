@@ -7,6 +7,16 @@ import pg from 'pg';
  * never modified. Use one name per app, because the apps' tests run at the same time.
  */
 export async function createTestDatabase(name: `slopslap_test_${string}`): Promise<string> {
+  const url = await createEmptyDatabase(name);
+  execSync('pnpm exec prisma migrate deploy', {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    env: { ...process.env, DATABASE_URL: url },
+    stdio: 'inherit',
+  });
+  return url;
+}
+
+export async function createEmptyDatabase(name: `slopslap_test_${string}`): Promise<string> {
   const url = new URL(
     process.env.TEST_DATABASE_SERVER_URL ?? 'postgresql://slopslap:slopslap@localhost:5432/postgres',
   );
@@ -22,10 +32,5 @@ export async function createTestDatabase(name: `slopslap_test_${string}`): Promi
   await client.end();
 
   url.pathname = `/${name}`;
-  execSync('pnpm exec prisma migrate deploy', {
-    cwd: fileURLToPath(new URL('..', import.meta.url)),
-    env: { ...process.env, DATABASE_URL: url.href },
-    stdio: 'inherit',
-  });
   return url.href;
 }

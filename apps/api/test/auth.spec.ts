@@ -1,10 +1,13 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { PrismaService } from '@slopslap/backend';
+import { CONFIG, PrismaService } from '@slopslap/backend';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
+import type { Auth } from '../src/auth/auth.js';
+import { AUTH } from '../src/auth/auth.token.js';
+import { loadConfig } from '../src/config/config.js';
 import { configureApp } from '../src/configure-app.js';
 import { alice, readCookies, returnFromGitHub, signIn, startSignIn, WEB_URL } from './sign-in.js';
 
@@ -124,6 +127,28 @@ describe('NFR-SEC-001: protect authenticated sessions', () => {
 
     expect((await getMe(`better-auth.session_token=${token}`)).status).toBe(401);
     expect((await getMe(`better-auth.session_token=${token}.forged`)).status).toBe(401);
+  });
+
+  it('rejects a session from before the secret was changed', async () => {
+    const cookies = readCookies(await signIn(app, alice));
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(CONFIG)
+      .useValue(loadConfig({ ...process.env, BETTER_AUTH_SECRET: 'the-new-secret-is-also-long-enough' }))
+      .compile();
+    const rotated = moduleRef.createNestApplication();
+    configureApp(rotated);
+    await rotated.init();
+    try {
+      expect((await request(rotated.getHttpServer()).get('/me').set('Cookie', cookies)).status).toBe(401);
+      const renewed = readCookies(await signIn(rotated, alice));
+      expect((await request(rotated.getHttpServer()).get('/me').set('Cookie', renewed)).status).toBe(200);
+      // The new sign-in stored the tokens again, so the new secret can read them.
+      const { id: accountId, userId } = await prisma.account.findFirstOrThrow();
+      const { accessToken } = await rotated.get<Auth>(AUTH).api.getAccessToken({ body: { accountId, userId } });
+      expect(accessToken).toBe('ghu_test-access-token');
+    } finally {
+      await rotated.close();
+    }
   });
 
   it('issues a new session token at each sign-in', async () => {

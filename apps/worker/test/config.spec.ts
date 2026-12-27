@@ -26,6 +26,10 @@ describe('loadConfig', () => {
     });
   });
 
+  it('NFR-SEC-003: refuses to run without certificate checks', () => {
+    expect(() => loadConfig({ ...env, NODE_TLS_REJECT_UNAUTHORIZED: '0' })).toThrow(/certificate checks/);
+  });
+
   it('reads where the API is', () => {
     expect(loadConfig({ ...env, API_URL: 'http://localhost:3000' }).apiUrl).toBe('http://localhost:3000');
     expect(() => loadConfig({ ...env, API_URL: 'localhost' })).toThrow(/API_URL/);

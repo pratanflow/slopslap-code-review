@@ -5,9 +5,11 @@ import {
   listUserRepositories,
   PrismaService,
   type Repository,
+  saveSecurityEvent,
 } from '@slopslap/backend';
 import type { Auth } from '../auth/auth.js';
 import { AUTH } from '../auth/auth.token.js';
+import { AccessDenials } from '../operations/access-denials.js';
 import type { Permission } from './decide-access.js';
 import { isRecoveryOver } from './recovery-window.js';
 import { RepositoryAccess } from './repository-access.js';
@@ -33,6 +35,7 @@ export class RepositoryConnections {
     private readonly prisma: PrismaService,
     private readonly github: GitHubApp,
     private readonly access: RepositoryAccess,
+    private readonly denials: AccessDenials,
     @Inject(AUTH) private readonly auth: Auth,
   ) {}
 
@@ -130,8 +133,10 @@ export class RepositoryConnections {
   async connect(userId: string, owner: string, name: string): Promise<Repository> {
     const found = await this.github.findRepository(owner, name);
     // Use one reply for a missing repository, a missing App, and a user who is not an administrator.
-    if (!found) throw new NotFoundException();
-    if ((await this.access.check(userId, found)) !== 'admin') throw new NotFoundException();
+    if (!found || (await this.access.check(userId, found)) !== 'admin') {
+      await this.denials.record({ action: 'connect', actorId: userId });
+      throw new NotFoundException();
+    }
 
     const missing = listMissing(found.permissions);
     if (missing.length > 0) {
@@ -148,11 +153,14 @@ export class RepositoryConnections {
           where: { id: previous.id, disconnectedAt: previous.disconnectedAt },
         });
       }
-      return tx.repository.upsert({
+      const repository = await tx.repository.upsert({
         where: { githubId },
         create: { githubId, ...current },
         update: { ...current, disconnectedAt: null },
       });
+      const event = { action: 'connect', outcome: 'succeeded', actorId: userId, repositoryId: repository.id } as const;
+      await saveSecurityEvent(tx, event);
+      return repository;
     });
   }
 
@@ -162,10 +170,14 @@ export class RepositoryConnections {
   }
 
   /** Disconnect a repository. Repeating this keeps the original time, so the deadline cannot move. */
-  async disconnect(repositoryId: string): Promise<void> {
-    await this.prisma.repository.updateMany({
-      where: { id: repositoryId, disconnectedAt: null },
-      data: { disconnectedAt: new Date() },
+  async disconnect(userId: string, repositoryId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.repository.updateMany({
+        where: { id: repositoryId, disconnectedAt: null },
+        data: { disconnectedAt: new Date() },
+      });
+      const event = { action: 'disconnect', outcome: 'succeeded', actorId: userId, repositoryId } as const;
+      if (count > 0) await saveSecurityEvent(tx, event);
     });
   }
 }
