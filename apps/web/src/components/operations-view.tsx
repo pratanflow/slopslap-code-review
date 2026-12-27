@@ -8,6 +8,7 @@ import UptimeCard from '@/components/kokonutui/uptime-card';
 import { OUTCOMES } from '@/components/overview-view';
 import { Time, toneOf } from '@/components/review-status';
 import {
+  type Availability,
   CATEGORIES,
   describeCost,
   describeStepMs,
@@ -27,7 +28,7 @@ const SHOWN_FAILURES = 5;
 
 /** Shows how Slopslap performs. It names no repository, because operators have no access to them (FR-DASH-004). */
 export function OperationsView({ operations }: { operations: Operations }) {
-  const { metrics, pullRequests, failedReviews } = operations;
+  const { metrics, pullRequests, failedReviews, availability } = operations;
   const { reviews, days, untraced, usage } = metrics;
   const finished = reviews.completed + reviews.partial + reviews.failed + reviews.cancelled;
   if (days.every((day) => day.reviews === null)) {
@@ -55,6 +56,7 @@ export function OperationsView({ operations }: { operations: Operations }) {
           }))}
         />
         <Numbers metrics={metrics} finished={finished} />
+        <AvailabilityCard availability={availability} />
       </div>
 
       <Section title="Failures" text="Every failed step counts, also if a later attempt succeeded.">
@@ -175,6 +177,33 @@ function Numbers({ metrics, finished }: { metrics: Metrics; finished: number }) 
         note={`${count(requests, 'request')}, as charged by OpenRouter.${unpriced > 0 ? ` ${unpriced} without a price.` : ''}`}
       />
     </div>
+  );
+}
+
+function AvailabilityCard({ availability }: { availability: Availability }) {
+  const { since, available, unavailable, unobserved, isOnTarget } = availability;
+  const observed = available + unavailable;
+  if (since === null || observed === 0) {
+    const note = 'The worker measures it once a minute if API_URL is set in its settings.';
+    return <MetricCard label="Availability this month" value={null} note={note} />;
+  }
+  const verdict =
+    isOnTarget === null ? 'Too many minutes were not checked to tell.' : isOnTarget ? 'On target.' : 'The target is missed.';
+  return (
+    <MetricCard
+      label="Availability this month"
+      value={describeRate(available / observed)}
+      note={
+        <>
+          Target: at least 99.5%. {verdict} Measured since <Time value={since} />.
+        </>
+      }
+      parts={[
+        { label: 'Minutes available', value: available, className: 'bg-emerald-500' },
+        { label: 'Minutes unavailable', value: unavailable, className: 'bg-rose-500' },
+        { label: 'Minutes not checked', value: unobserved, className: 'bg-zinc-300' },
+      ]}
+    />
   );
 }
 

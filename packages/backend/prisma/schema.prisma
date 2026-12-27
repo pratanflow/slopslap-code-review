@@ -93,6 +93,7 @@ model Review {
   bundles     ReviewedBundle[]
   usage       InferenceUsage[]
   trace       TraceEvent[]
+  alerts Alert[]
 
   @@index([pullRequestId])
   @@index([requestId])
@@ -302,6 +303,41 @@ model MetricDay {
   day       DateTime @id @db.Date
   data      Json
   createdAt DateTime @default(now())
+}
+
+// Something that operators must hear about (NFR-OBS-004). Like a trace, it holds no repository content.
+model Alert {
+  id         String          @id @default(uuid())
+  kind       AlertKind
+  review     Review          @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reviewId   String
+  attempt    Int
+  operation  TraceOperation
+  category   FailureCategory
+  occurredAt DateTime
+  createdAt  DateTime        @default(now())
+  // Null until the mail service accepted an email about it.
+  emailedAt  DateTime?
+
+  // Several API processes look for the same events.
+  @@unique([reviewId, attempt, kind])
+  @@index([createdAt])
+}
+
+enum AlertKind {
+  // No provider of the model meets the privacy rules (NFR-SEC-006).
+  blockedRoute
+  // An interrupted review did not continue in time (NFR-REL-007).
+  lateRecovery
+}
+
+// Whether Slopslap worked in this minute (NFR-REL-004). A minute without a row was not observed.
+model AvailabilityCheck {
+  minute    DateTime @id
+  // Users could sign in and read their reviews.
+  dashboard Boolean
+  // Slopslap could accept a review request.
+  reviews   Boolean
 }
 
 enum TraceOperation {

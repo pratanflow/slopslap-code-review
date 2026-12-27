@@ -1,8 +1,18 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AlertList } from '../src/components/alert-list.js';
 import { OperationsView } from '../src/components/operations-view.js';
 import { TraceView } from '../src/components/review-trace.js';
-import { describeCost, fetchOperations, fetchTraces, type Metrics, type Operations, type Trace } from '../src/lib/operations.js';
+import {
+  type Alerts,
+  describeCost,
+  fetchOperations,
+  fetchTraces,
+  type Metrics,
+  type Operations,
+  sendTestEmail,
+  type Trace,
+} from '../src/lib/operations.js';
 import { AccessError, SignedOutError } from '../src/lib/request.js';
 
 const nothing = { count: 0, p50Ms: null, p95Ms: null };
@@ -50,13 +60,17 @@ const pullRequest = {
   isIncomplete: true,
 };
 
+const alerts: Alerts = { isEmailEnabled: true, alerts: [] };
+const availability = { since: '2027-01-01T00:00:00Z', available: 997, unavailable: 3, unobserved: 0, isOnTarget: true };
+const rest = { alerts, availability, pullRequests: [], failedReviews: [] };
+
 /** The text that a reader sees, without markup. */
 const read = (element: React.ReactElement) =>
   renderToStaticMarkup(element)
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ');
 const show = (changes: Partial<Metrics> = {}, more: Partial<Operations> = {}) =>
-  read(<OperationsView operations={{ metrics: { ...metrics, ...changes }, pullRequests: [], failedReviews: [], ...more }} />);
+  read(<OperationsView operations={{ metrics: { ...metrics, ...changes }, ...rest, ...more }} />);
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -101,7 +115,7 @@ describe('NFR-OBS-002: operator page', () => {
     const review = { id: 'r1', requestId: null, status: 'completed', attempts: 2, createdAt: times.startedAt, finishedAt: null } as const;
     const operations = {
       metrics: { ...metrics, failures: [{ operation: 'verification', category: 'unroutable', count: 5 } as const] },
-      pullRequests: [],
+      ...rest,
       failedReviews: [{ ...review, failure }],
     };
     const text = read(<OperationsView operations={operations} />);
@@ -115,6 +129,58 @@ describe('NFR-OBS-002: operator page', () => {
     const text = show({ days: [{ day: '2027-01-31', reviews: null }] });
     expect(text).toContain('has not reviewed anything yet');
     expect(text).not.toContain('Completion rate');
+  });
+});
+
+describe('NFR-REL-004: availability', () => {
+  it('shows the share of the observed minutes, and the others apart', () => {
+    const text = show();
+    expect(text).toContain('Availability this month 99.7% Target: at least 99.5%. On target.');
+    expect(text).toContain('Minutes available 997 Minutes unavailable 3 Minutes not checked 0');
+    expect(show({}, { availability: { ...availability, isOnTarget: false } })).toContain('The target is missed.');
+    expect(show({}, { availability: { ...availability, unobserved: 50, isOnTarget: null } })).toContain('Too many minutes were not checked');
+  });
+
+  it('does not call an unknown availability zero', () => {
+    const unknown = { since: null, available: 0, unavailable: 0, unobserved: 0, isOnTarget: null };
+    expect(show({}, { availability: unknown })).toContain('Availability this month Not available');
+    expect(show({}, { availability: { ...unknown, since: '2027-01-01T00:00:00Z', unobserved: 9 } })).toContain('Not available');
+  });
+});
+
+describe('NFR-OBS-004: alerts', () => {
+  const alert = {
+    id: 'a1',
+    kind: 'blockedRoute',
+    reviewId: 'r1',
+    attempt: 1,
+    operation: 'candidates',
+    category: 'unroutable',
+    occurredAt: '2027-01-31T10:00:00Z',
+    emailedAt: null,
+  } as const;
+  const list = (value: Alerts) => <AlertList apiUrl="http://api.test" alerts={value} />;
+
+  it('names the event, with a link to its review', () => {
+    const emailed = { ...alert, id: 'a2', kind: 'lateRecovery', operation: 'attempt', emailedAt: alert.occurredAt } as const;
+    const text = read(list({ isEmailEnabled: true, alerts: [alert, emailed] }));
+    expect(text).toMatch(/No provider meets the privacy rules .* Find problems · attempt 1 · not emailed · r1/);
+    expect(text).toMatch(/did not continue within 5 minutes .* Whole attempt · attempt 1 · emailed · r1/);
+    expect(renderToStaticMarkup(list({ isEmailEnabled: true, alerts: [alert] }))).toContain('href="/operations/reviews/r1"');
+  });
+
+  it('says whether emails are on', () => {
+    expect(read(list(alerts))).toMatch(/Nothing needs your attention.*Send a test email/);
+    const off = read(list({ isEmailEnabled: false, alerts: [alert] }));
+    expect(off).toContain('Emails are off');
+    expect(off).not.toContain('not emailed');
+  });
+
+  it('explains why a test email failed', async () => {
+    const reply = vi.fn(async () => Response.json({ reason: 'invalid_from_address' }, { status: 502 }));
+    vi.stubGlobal('fetch', reply);
+    await expect(sendTestEmail('http://api.test')).rejects.toThrow('invalid_from_address');
+    expect(reply).toHaveBeenCalledWith('http://api.test/operations/alerts/test', { method: 'POST', credentials: 'include' });
   });
 });
 

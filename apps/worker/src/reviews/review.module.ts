@@ -2,6 +2,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { type BackendConfig, CONFIG, DatabaseModule, GitHubApp, REVIEW_QUEUE } from '@slopslap/backend';
 import { ReviewInputReader } from '../context/review-input-reader.js';
+import { AvailabilityChecks } from '../operations/availability-checks.js';
 import { InlinePublisher } from '../reports/inline-publisher.js';
 import { SummaryPublisher } from '../reports/summary-publisher.js';
 import { SummaryUpdates } from '../reports/summary-updates.js';
@@ -27,6 +28,7 @@ import { ReviewRunner } from './review-runner.js';
     SummaryPublisher,
     SummaryUpdates,
     InlinePublisher,
+    AvailabilityChecks,
   ],
 })
 export class ReviewModule {}
