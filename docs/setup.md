@@ -397,7 +397,7 @@ The [live check](#check-with-a-real-model) ran three times with `anthropic/claud
 
 ## 14. M07 evidence
 
-Evidence for [M07](roadmap.md#m07--the-maintainer-can-review-a-real-pr-on-github). **M07 is not finished:** the checks against GitHub are still missing.
+Results recorded for [M07](roadmap.md#m07--the-maintainer-can-review-a-real-pr-on-github) on 2026-12-27. The links to CI require access to the repository.
 
 ### Automated checks
 
@@ -415,4 +415,33 @@ The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/action
 
 ### Checks against GitHub
 
-Not done yet. Follow [the steps](#check-with-a-real-pull-request) and record both revisions, the IDs of the comments, coverage, and cost here.
+The [check with a real pull request](#check-with-a-real-pull-request) ran on two revisions of a [public test pull request](https://github.com/slopslap-perm-lab/perm-direct/pull/3) with `anthropic/claude-haiku-5.5`. The second revision moves the defect from line 5 to line 8.
+
+| | First revision | Second revision | Second revision, again |
+| --- | --- | --- | --- |
+| Commit | `2433d94` | `7a28636` | `7a28636` |
+| Result of the check | Passed | **Failed** | Passed |
+| Files reviewed | 4 of 4 | 4 of 4 | 4 of 4 |
+| SQL injection | Critical, confirmed | Critical, left open as a question | Critical, confirmed |
+| [Summary](https://github.com/slopslap-perm-lab/perm-direct/pull/3#issuecomment-8113129211) `8113129211` | Created | Updated | Updated |
+| [Inline comment](https://github.com/slopslap-perm-lab/perm-direct/pull/3#discussion_r5064729240) `5064729240` | Created | Kept | Kept |
+| Requests to the model | 3 | 3 | 3 |
+| Cost | $0.0017 | $0.0019 | $0.0015 |
+
+The failed run published correctly. The model did not confirm the defect this time, so the check had no inline comment to verify and stopped before its other two tests.
+
+| Result | Evidence |
+| --- | --- |
+| A lost answer causes no duplicate | GitHub's answers to both new comments were dropped in the first run. The retries found the comments, and each was created once. |
+| Publishing a result again creates nothing | In both passed runs, a worker that had forgotten the IDs of its comments wrote no new comment and asked the model nothing. |
+| An outdated revision is not published | In both passed runs, its review was cancelled and nothing was written. |
+| Usage matches | In both passed runs, the cost of every request matched OpenRouter's own record. |
+| Final state on GitHub | The pull request has one summary, which names `7a28636` and its coverage, evidence, and impact, and one inline comment, now on line 8. |
+
+### Limits
+
+- One small synthetic change was reviewed. This does not measure the quality of reviews, which follows in M11.
+- The model confirmed the same defect in two of three runs. In the other run, the summary asked a question, while the inline comment of the first revision still called it a critical defect.
+- In that case the check reports that the model rated no defect as severe, although it only did not confirm it.
+- The last run needed one retry although no answer was dropped. The check does not print the cause, so it is unknown. The retry left no duplicate.
+- The check starts reviews itself. It does not cover the way from a GitHub webhook through the queue.
