@@ -1,20 +1,20 @@
 'use client';
 
-import { ChevronRight, FolderGit2 } from 'lucide-react';
+import { ChevronRight, FolderGit2, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { DataDisclosure } from '@/components/data-disclosure';
 import ActionSearchBar from '@/components/kokonutui/action-search-bar';
 import { Panel } from '@/components/kokonutui/ai-test-results';
-import HoldButton from '@/components/kokonutui/hold-button';
 import InlineAlert from '@/components/kokonutui/inline-alert';
 import Loader from '@/components/kokonutui/loader';
 import StackedEmptyState from '@/components/kokonutui/stacked-empty-state';
+import { OverviewPlaceholder, OverviewView } from '@/components/overview-view';
 import { Button } from '@/components/ui/button';
+import { usePolled } from '@/hooks/use-polled';
+import { fetchOverview } from '@/lib/overview';
 import {
-  type ConnectedRepository,
   connectRepository,
-  disconnectRepository,
   fetchAvailableRepositories,
   fetchRepositories,
   type RepositoryList,
@@ -32,6 +32,9 @@ interface Status {
   error?: string;
 }
 
+/** The overview shows only finished reviews, so it needs no fast updates. */
+const isActive = () => false;
+
 export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
   // undefined means that the list has not loaded.
   const [list, setList] = useState<RepositoryList>();
@@ -40,7 +43,8 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
   const [availableError, setAvailableError] = useState('');
   const [selected, setSelected] = useState<RepositoryName>();
   const [status, setStatus] = useState<Status>({ place: 'list', progress: 'Loading your repositories…' });
-  const [confirmingId, setConfirmingId] = useState<string>();
+  const loadOverview = useCallback(() => fetchOverview(apiUrl), [apiUrl]);
+  const { data: overview, error: overviewError, refresh: refreshOverview } = usePolled(loadOverview, isActive);
 
   const run = useCallback(
     async (place: Place, progress: string, action?: () => Promise<void>) => {
@@ -65,24 +69,45 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
     void run('form', `Connecting ${owner}/${name}…`, async () => {
       await connectRepository(apiUrl, owner, name);
       setSelected(undefined);
+      refreshOverview();
     });
   }
 
-  function handleDisconnect({ id, owner, name }: ConnectedRepository) {
-    setConfirmingId(undefined);
-    void run('list', `Disconnecting ${owner}/${name}…`, () => disconnectRepository(apiUrl, id));
-  }
-
+  const isEmpty = list?.repositories.length === 0;
+  // The page always needs one main heading.
+  const ListTitle = isEmpty ? 'h1' : 'h2';
   const busy = status.progress !== undefined;
   const connected = new Set(list?.repositories.map(fullName));
   const choices = available?.filter((repository) => !connected.has(fullName(repository)));
 
   return (
     <div className="flex w-full flex-col gap-12">
+      {/* Without repositories, the empty list says all there is to say. */}
+      {!isEmpty && (
+        <section aria-labelledby="overview-title">
+          <h1 id="overview-title" className="text-3xl font-semibold tracking-tight">
+            Overview
+          </h1>
+          <p className="mt-1 mb-6 text-zinc-600">All reviews of the repositories that you can access.</p>
+          {overviewError !== undefined && (
+            <InlineAlert
+              role="alert"
+              className="mb-4"
+              tone={overview ? 'warning' : 'error'}
+              title={describeError(overviewError)}
+            >
+              {overview && 'These numbers may be out of date.'}
+            </InlineAlert>
+          )}
+          {overview && <OverviewView overview={overview} />}
+          {!overview && overviewError === undefined && <OverviewPlaceholder />}
+        </section>
+      )}
+
       <section aria-labelledby="repositories-title">
-        <h1 id="repositories-title" className="text-3xl font-semibold tracking-tight">
+        <ListTitle id="repositories-title" className="text-xl font-semibold tracking-tight">
           Repositories
-        </h1>
+        </ListTitle>
         <p className="mt-1 text-zinc-600">Open a repository to see its reviews and reports.</p>
         <div className="mt-6">
           {!list && !status.error && <Loader size="sm" title="Loading your repositories…" className="min-h-64" />}
@@ -116,17 +141,15 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
                         </Link>
                         <p className="text-[13px] text-zinc-600">Your access: {repository.permission}</p>
                       </div>
-                      {repository.permission === 'admin' && confirmingId !== repository.id && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          // Above the link of the row.
-                          className="relative z-10 text-zinc-600"
-                          disabled={busy}
-                          aria-label={`Disconnect ${fullName(repository)}`}
-                          onClick={() => setConfirmingId(repository.id)}
-                        >
-                          Disconnect
+                      {repository.permission === 'admin' && (
+                        // Above the link of the row.
+                        <Button asChild variant="ghost" size="sm" className="relative z-10 text-zinc-600">
+                          <Link
+                            href={`/repositories/${repository.id}/settings`}
+                            aria-label={`Settings of ${fullName(repository)}`}
+                          >
+                            <Settings aria-hidden /> Settings
+                          </Link>
                         </Button>
                       )}
                       <ChevronRight
@@ -134,33 +157,6 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
                         className="size-4 shrink-0 text-zinc-400 transition-transform duration-150 group-hover:translate-x-0.5"
                       />
                     </div>
-                    {confirmingId === repository.id && (
-                      <InlineAlert
-                        role="group"
-                        aria-label="Confirm disconnection"
-                        className="m-2"
-                        tone="error"
-                        title={`Disconnect ${fullName(repository)}?`}
-                        actions={
-                          <>
-                            <HoldButton
-                              disabled={busy}
-                              holdDuration={900}
-                              completeLabel="Disconnecting"
-                              onHoldComplete={() => handleDisconnect(repository)}
-                            >
-                              Hold to disconnect
-                            </HoldButton>
-                            <Button autoFocus variant="outline" onClick={() => setConfirmingId(undefined)}>
-                              Cancel
-                            </Button>
-                          </>
-                        }
-                      >
-                        Everyone loses access to this repository&apos;s Slopslap data now. An administrator can restore
-                        it by connecting again within 30 days. After that, it is deleted.
-                      </InlineAlert>
-                    )}
                   </li>
                 ))}
               </ul>
@@ -176,7 +172,7 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
       </section>
 
       <section aria-labelledby="connect-title">
-        <h2 id="connect-title" className="text-lg font-semibold tracking-tight">
+        <h2 id="connect-title" className="text-xl font-semibold tracking-tight">
           Connect a repository
         </h2>
         <p className="text-sm text-zinc-600">

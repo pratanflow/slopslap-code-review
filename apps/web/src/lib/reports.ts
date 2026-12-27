@@ -105,7 +105,11 @@ export function describeStatus({ status, isPublishing }: Pick<Review, 'status' |
 /** The time from the request to the end, including the wait for a worker. */
 export function describeDuration({ createdAt, finishedAt }: Pick<Review, 'createdAt' | 'finishedAt'>): string | null {
   if (!finishedAt) return null;
-  const seconds = Math.max(0, Math.round((Date.parse(finishedAt) - Date.parse(createdAt)) / 1000));
+  return describeMs(Date.parse(finishedAt) - Date.parse(createdAt));
+}
+
+export function describeMs(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
   if (seconds < 60) return `${seconds} s`;
   const minutes = Math.floor(seconds / 60);
   return minutes < 60 ? `${minutes} min ${seconds % 60} s` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;

@@ -51,6 +51,18 @@ export class RepositoryController {
     return present(repository);
   }
 
+  /** Show the state of the connection to administrators only (FR-DASH-003). */
+  @Get(':repositoryId/settings')
+  @UseGuards(RepositoryGuard)
+  @RequirePermission('admin')
+  @Header('Cache-Control', 'no-store')
+  async showSettings(@Req() { repository }: RepositoryRequest) {
+    return {
+      ...present(repository),
+      missingPermissions: await this.connections.listMissingPermissions(repository),
+    };
+  }
+
   @Post(':repositoryId/disconnect')
   @HttpCode(204)
   @UseGuards(RepositoryGuard)

@@ -21,6 +21,6 @@ import { RepositoryGuard } from './repository.guard.js';
     // Applies to every route in the API.
     { provide: APP_FILTER, useClass: GitHubUnavailableFilter },
   ],
-  exports: [GitHubApp, RepositoryAccess, RepositoryGuard],
+  exports: [GitHubApp, RepositoryAccess, RepositoryConnections, RepositoryGuard],
 })
 export class AccessModule {}

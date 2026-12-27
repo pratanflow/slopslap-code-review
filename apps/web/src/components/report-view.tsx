@@ -6,6 +6,7 @@ import InlineAlert from '@/components/kokonutui/inline-alert';
 import Loader from '@/components/kokonutui/loader';
 import MetricCard from '@/components/kokonutui/metric-card';
 import { CurrentBadge, Time, toneOf } from '@/components/review-status';
+import { SEVERITIES } from '@/components/severities';
 import {
   type CodeRange,
   count,
@@ -19,12 +20,6 @@ import {
   type ReviewDetails,
 } from '@/lib/reports';
 
-const SEVERITIES = [
-  { id: 'critical', label: 'Critical', tone: 'rose', className: 'bg-rose-700' },
-  { id: 'high', label: 'High', tone: 'rose', className: 'bg-rose-400' },
-  { id: 'medium', label: 'Medium', tone: 'amber', className: 'bg-amber-400' },
-  { id: 'low', label: 'Low', tone: 'zinc', className: 'bg-zinc-400' },
-] as const;
 /** Enough to fill the width. More files share the ticks. */
 const MAX_TICKS = 40;
 

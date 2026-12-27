@@ -97,18 +97,42 @@ export class Reports {
     };
   }
 
+  /** Find the confirmed defects in the current reports of these repositories. */
+  async findActiveDefects(repositoryIds: string[]): Promise<{ severity?: string }[]> {
+    const current = await this.findCurrentWhere({ repositoryId: { in: repositoryIds } });
+    const findings = await this.prisma.finding.findMany({
+      where: { bundle: { reviewId: { in: [...current] } } },
+      select: { kind: true, outcome: true, candidate: true },
+    });
+    return groupFindings(findings).defects.map(({ candidate }) => candidate as unknown as SavedClaim);
+  }
+
+  private findCurrent(reviews: ListedReview[]): Promise<Set<string>> {
+    return this.findCurrentWhere({ id: { in: reviews.map(({ pullRequestId }) => pullRequestId) } });
+  }
+
   /**
    * Find the reviews that describe their pull requests as they are now: the last report, if it is about the revision
    * that was scheduled last. A pull request that needs no reviews, such as a closed one, has none.
    */
-  private async findCurrent(reviews: ListedReview[]): Promise<Set<string>> {
-    const latest = await this.prisma.review.findMany({
-      where: { pullRequestId: { in: reviews.map(({ pullRequestId }) => pullRequestId) }, ...WITH_REPORT },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      distinct: ['pullRequestId'],
-      select: { id: true, headSha: true, pullRequest: { select: { scheduledSha: true } } },
+  private async findCurrentWhere(where: Prisma.PullRequestWhereInput): Promise<Set<string>> {
+    const pullRequests = await this.prisma.pullRequest.findMany({
+      where: { ...where, scheduledSha: { not: null } },
+      select: {
+        scheduledSha: true,
+        reviews: {
+          where: WITH_REPORT,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+          select: { id: true, headSha: true },
+        },
+      },
     });
-    return new Set(latest.filter(({ headSha, pullRequest }) => headSha === pullRequest.scheduledSha).map(({ id }) => id));
+    return new Set(
+      pullRequests.flatMap(({ scheduledSha, reviews }) =>
+        reviews.filter(({ headSha }) => headSha === scheduledSha).map(({ id }) => id),
+      ),
+    );
   }
 }
 

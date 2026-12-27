@@ -1,6 +1,6 @@
 'use client';
 
-import { GitPullRequest, Plus } from 'lucide-react';
+import { GitPullRequest, Plus, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { Panel, Ticks } from '@/components/kokonutui/ai-test-results';
@@ -59,7 +59,16 @@ export function ReviewHistory({ apiUrl, repositoryId, after }: Props) {
             </p>
           )}
         </div>
-        {data && data.reviews.length > 0 && requestButton}
+        <div className="flex flex-wrap gap-2">
+          {data?.repository.permission === 'admin' && (
+            <Button asChild variant="outline">
+              <Link href={`/repositories/${repositoryId}/settings`}>
+                <Settings aria-hidden /> Settings
+              </Link>
+            </Button>
+          )}
+          {data && data.reviews.length > 0 && requestButton}
+        </div>
       </div>
       {canRequest && isRequesting && (
         <div className="mt-6">
