@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, PrismaService } from '@slopslap/backend';
+import { Prisma, PrismaService, type RatingVerdict } from '@slopslap/backend';
+import { IN_REPORT, WITH_REPORT } from './published.js';
 import { Reports } from './reports.js';
 
 const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
@@ -13,6 +14,20 @@ interface Outcomes {
   firstCompleted: number;
   firstEnded: number;
   averageMs: number | null;
+}
+
+/** Counts findings, except for the last three, which count ratings (FR-EVAL-002). */
+interface Feedback {
+  published: number;
+  /** With at least one rating. */
+  rated: number;
+  accepted: number;
+  rejected: number;
+  /** Rated as correct by some users and as incorrect by others. */
+  disputed: number;
+  correct: number;
+  incorrect: number;
+  unsure: number;
 }
 
 interface Usage {
@@ -31,10 +46,12 @@ export class Overview {
   ) {}
 
   async summarize(repositoryIds: string[]) {
-    const [outcomes, defects] = await Promise.all([
+    const [outcomes, defects, feedback] = await Promise.all([
       this.countOutcomes(repositoryIds),
       this.reports.findActiveDefects(repositoryIds),
+      this.countFeedback(repositoryIds),
     ]);
+    const decided = feedback.accepted + feedback.rejected;
     const { firstCompleted, firstEnded, averageMs, ...reviews } = outcomes;
     const countSeverity = (severity: string) => defects.filter((defect) => defect.severity === severity).length;
     return {
@@ -43,8 +60,9 @@ export class Overview {
       completionRate: firstEnded > 0 ? firstCompleted / firstEnded : null,
       averageDurationMs: averageMs,
       activeDefects: Object.fromEntries(SEVERITIES.map((severity) => [severity, countSeverity(severity)])),
-      /** Nobody can rate findings yet (FR-FEEDBACK-001). */
-      acceptanceRate: null,
+      /** Only findings on which the ratings agree. Ratings are opinions, not proof. */
+      acceptanceRate: decided > 0 ? feedback.accepted / decided : null,
+      feedback,
     };
   }
 
@@ -82,5 +100,43 @@ export class Overview {
       JOIN "PullRequest" p ON p.id = r."pullRequestId"
       WHERE p."repositoryId" IN (${ids})`;
     return outcomes;
+  }
+
+  private async countFeedback(repositoryIds: string[]): Promise<Feedback> {
+    const published = await this.prisma.finding.count({ where: this.isPublished(repositoryIds) });
+    const ratings = await this.prisma.findingRating.findMany({
+      where: { verdict: { not: null }, finding: this.isPublished(repositoryIds) },
+      select: { findingId: true, verdict: true },
+    });
+    const count = (verdict: RatingVerdict) => ratings.filter((rating) => rating.verdict === verdict).length;
+    const having = (verdict: RatingVerdict) =>
+      new Set(ratings.filter((rating) => rating.verdict === verdict).map(({ findingId }) => findingId));
+    const correct = having('correct');
+    const incorrect = having('incorrect');
+    const disputed = [...correct].filter((id) => incorrect.has(id)).length;
+    return {
+      published,
+      rated: new Set(ratings.map(({ findingId }) => findingId)).size,
+      accepted: correct.size - disputed,
+      rejected: incorrect.size - disputed,
+      disputed,
+      correct: count('correct'),
+      incorrect: count('incorrect'),
+      unsure: count('unsure'),
+    };
+  }
+
+  /** Every finding in a report counts once. A recovery shows the findings of its original again. */
+  private isPublished(repositoryIds: string[]) {
+    return {
+      ...IN_REPORT,
+      bundle: {
+        review: {
+          ...WITH_REPORT,
+          recoveries: { none: WITH_REPORT },
+          pullRequest: { repositoryId: { in: repositoryIds } },
+        },
+      },
+    } satisfies Prisma.FindingWhereInput;
   }
 }

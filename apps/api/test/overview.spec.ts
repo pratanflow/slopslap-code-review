@@ -93,6 +93,7 @@ describe('FR-DASH-001: overview', () => {
       averageDurationMs: null,
       activeDefects: { critical: 0, high: 0, medium: 0, low: 0 },
       acceptanceRate: null,
+      feedback: { published: 0, rated: 0, accepted: 0, rejected: 0, disputed: 0, correct: 0, incorrect: 0, unsure: 0 },
       tokenUsage: [],
       incomplete: false,
     });
@@ -147,6 +148,60 @@ describe('FR-DASH-001: overview', () => {
     });
     expect(response.body.tokenUsage).toHaveLength(1);
     expect(response.text).not.toMatch(new RegExp(`repo-2|${b}`));
+  });
+
+  describe('FR-EVAL-002: feedback', () => {
+    const user = (id: string) => prisma.user.create({ data: { id, name: id, email: `${id}@example.com` } });
+    const findingsOf = (reviewId: string) =>
+      prisma.finding.findMany({ where: { bundle: { reviewId } }, orderBy: { position: 'asc' } });
+    const rate = (findingId: string, userId: string, verdict: string | null) =>
+      prisma.findingRating.create({ data: { findingId, userId, verdict, flags: verdict ? [] : ['unnecessary'] } as any });
+
+    beforeEach(async () => {
+      await Promise.all(['u1', 'u2'].map(user));
+      stubRepositoryAccess({ direct: true, installed: [1, 2], withoutGrant: [2] });
+    });
+
+    it('measures the acceptance only of findings that were clearly assessed', async () => {
+      const review = await save(a, { findings: Array.from({ length: 4 }, () => defect('high')) });
+      const [first, second, third] = await findingsOf(review);
+      await rate(first!.id, 'u1', 'correct');
+      await rate(first!.id, 'u2', 'correct');
+      await rate(second!.id, 'u1', 'incorrect');
+      await rate(third!.id, 'u1', 'unsure');
+
+      expect((await get()).body).toMatchObject({
+        acceptanceRate: 0.5,
+        feedback: { published: 4, rated: 3, accepted: 1, rejected: 1, disputed: 0, correct: 2, incorrect: 1, unsure: 1 },
+      });
+    });
+
+    it('counts a disputed finding once, on neither side', async () => {
+      const [finding] = await findingsOf(await save(a, { findings: [defect('high')] }));
+      await rate(finding!.id, 'u1', 'correct');
+      await rate(finding!.id, 'u2', 'incorrect');
+
+      expect((await get()).body).toMatchObject({
+        acceptanceRate: null,
+        feedback: { published: 1, rated: 1, accepted: 0, rejected: 0, disputed: 1 },
+      });
+    });
+
+    it('does not take a flag for a verdict', async () => {
+      const [finding] = await findingsOf(await save(a, { findings: [defect('high')] }));
+      await rate(finding!.id, 'u1', null);
+
+      expect((await get()).body).toMatchObject({ acceptanceRate: null, feedback: { published: 1, rated: 0 } });
+    });
+
+    it('leaves out hidden findings, other repositories, and the original of a recovery', async () => {
+      const original = await save(a, { status: 'partial', findings: [defect('high')] });
+      const recovery = await save(a, { recoversId: original, findings: [defect('high'), defect('high', 'invalid')] });
+      const other = await save(b, { findings: [defect('high')] });
+      for (const review of [original, recovery, other]) await rate((await findingsOf(review))[0]!.id, 'u1', 'correct');
+
+      expect((await get()).body.feedback).toMatchObject({ published: 1, rated: 1, accepted: 1 });
+    });
   });
 
   it('says when GitHub could not confirm the access to a repository', async () => {

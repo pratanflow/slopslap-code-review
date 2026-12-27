@@ -5,6 +5,7 @@ import { Panel, StatusMark, Ticks, type Tone } from '@/components/kokonutui/ai-t
 import InlineAlert from '@/components/kokonutui/inline-alert';
 import Loader from '@/components/kokonutui/loader';
 import MetricCard from '@/components/kokonutui/metric-card';
+import { FindingFeedback, type RatingTarget } from '@/components/finding-feedback';
 import { CurrentBadge, Time, toneOf } from '@/components/review-status';
 import { SEVERITIES } from '@/components/severities';
 import {
@@ -23,8 +24,14 @@ import {
 /** Enough to fill the width. More files share the ticks. */
 const MAX_TICKS = 40;
 
+interface Props {
+  review: ReviewDetails;
+  /** Set if the user may rate findings. */
+  target?: RatingTarget;
+}
+
 /** Shows one review and its report. Every text from the model is plain text, so it cannot add links or markup. */
-export function ReportView({ review }: { review: ReviewDetails }) {
+export function ReportView({ review, target }: Props) {
   const { repository, pullRequest, headSha, isCurrent, createdAt, report } = review;
   const url = `https://github.com/${repository.owner}/${repository.name}`;
   const duration = describeDuration(review);
@@ -50,7 +57,7 @@ export function ReportView({ review }: { review: ReviewDetails }) {
           </span>
         </div>
       </header>
-      {report ? <ReportBody review={review} report={report} /> : <MissingReport review={review} />}
+      {report ? <ReportBody review={review} report={report} target={target} /> : <MissingReport review={review} />}
     </article>
   );
 }
@@ -68,11 +75,11 @@ function MissingReport({ review }: { review: ReviewDetails }) {
   );
 }
 
-function ReportBody({ review, report }: { review: ReviewDetails; report: Report }) {
+function ReportBody({ review, report, target }: Props & { report: Report }) {
   const { advisories, unresolved, gaps } = report;
   const defects = SEVERITIES.flatMap(({ id }) => report.defects.filter(({ severity }) => severity === id));
   const notReviewed = gaps.filter(({ isReviewed }) => !isReviewed);
-  const show = (finding: Finding) => <FindingItem key={finding.id} finding={finding} review={review} />;
+  const show = (finding: Finding) => <FindingItem key={finding.id} finding={finding} review={review} target={target} />;
   return (
     <>
       {!review.isCurrent && (
@@ -154,7 +161,7 @@ function Section({ title, note, children }: { title: string; note?: string; chil
   );
 }
 
-function FindingItem({ finding, review }: { finding: Finding; review: ReviewDetails }) {
+function FindingItem({ finding, review, target }: Props & { finding: Finding }) {
   const { severity, category, location, claim, trigger, consequence, evidence, question } = finding;
   return (
     <AIStackTrace
@@ -167,6 +174,7 @@ function FindingItem({ finding, review }: { finding: Finding; review: ReviewDeta
         href: linkToCode(review.repository, review.headSha, item),
         observation: item.observation,
       }))}
+      footer={<FindingFeedback finding={finding} target={target} />}
     >
       <p className="text-[13px]">
         <ExternalLink href={linkToCode(review.repository, review.headSha, location)}>

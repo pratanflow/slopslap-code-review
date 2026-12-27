@@ -1,3 +1,4 @@
+import type { Feedback } from './ratings';
 import { AccessError, RequestError, send } from './request';
 
 export type ReviewStatus = 'queued' | 'running' | 'completed' | 'partial' | 'failed' | 'cancelled';
@@ -44,6 +45,7 @@ export interface Finding {
   consequence: string;
   evidence: (CodeRange & { observation: string })[];
   question: string | null;
+  feedback: Feedback;
 }
 
 export interface Gap {
@@ -64,7 +66,7 @@ export interface Report {
 }
 
 export interface ReviewDetails extends Review {
-  repository: { owner: string; name: string };
+  repository: ReviewHistory['repository'];
   report: Report | null;
 }
 

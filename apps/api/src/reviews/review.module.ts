@@ -9,6 +9,8 @@ import { DueReviews } from './due-reviews.js';
 import { ManualReviews } from './manual-reviews.js';
 import { OverviewController } from './overview.controller.js';
 import { Overview } from './overview.js';
+import { RatingController } from './rating.controller.js';
+import { Ratings } from './ratings.js';
 import { ReviewLoop } from './review-loop.js';
 import { ReportController } from './report.controller.js';
 import { Reports } from './reports.js';
@@ -33,8 +35,8 @@ import { ReviewSchedule } from './review-schedule.js';
       }),
     }),
   ],
-  controllers: [ReviewController, ReportController, OverviewController],
-  providers: [ReviewSchedule, DueReviews, ManualReviews, ReviewRecovery, ReviewOutbox, ReviewLoop, Reports, Overview],
+  controllers: [ReviewController, ReportController, RatingController, OverviewController],
+  providers: [ReviewSchedule, DueReviews, ManualReviews, ReviewRecovery, ReviewOutbox, ReviewLoop, Reports, Ratings, Overview],
   exports: [ReviewSchedule],
 })
 export class ReviewModule {}

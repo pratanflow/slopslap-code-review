@@ -45,13 +45,14 @@ const finding: Finding = {
   consequence: 'The request fails.',
   evidence: [{ path: 'src/cart.ts', startLine: 2, endLine: 2, observation: 'Returns 0.' }],
   question: null,
+  feedback: { correct: 0, incorrect: 0, unsure: 0, own: null },
 };
 const report: Report = { filesTotal: 2, filesReviewed: 2, gaps: [], defects: [], advisories: [], unresolved: [] };
 
 const renderReport = (review: Partial<ReviewDetails> = {}, changes: Partial<Report> | null = {}) =>
   renderToStaticMarkup(
     <ReportView
-      review={{ ...base, repository: { owner: 'acme', name: 'shop' }, report: changes && { ...report, ...changes }, ...review }}
+      review={{ ...base, repository: { owner: 'acme', name: 'shop', permission: 'read' }, report: changes && { ...report, ...changes }, ...review }}
     />,
   );
 const renderRow = (changes: Partial<ListedReview>) =>

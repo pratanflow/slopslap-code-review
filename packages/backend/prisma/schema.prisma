@@ -150,7 +150,37 @@ model Finding {
   question        String?
   promptVersion   String?
 
+  ratings FindingRating[]
+
   @@unique([bundleId, position])
+}
+
+// What one user currently thinks of a finding (FR-FEEDBACK-001). It never changes the outcome of the finding.
+model FindingRating {
+  finding   Finding         @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  findingId String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  // Null if the user only set flags, which says nothing about whether the finding is correct.
+  verdict   RatingVerdict?
+  flags     RatingFlag[]
+  note      String?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@id([findingId, userId])
+}
+
+enum RatingVerdict {
+  correct
+  incorrect
+  unsure
+}
+
+enum RatingFlag {
+  duplicate
+  wrongSeverity
+  unnecessary
 }
 
 // Why a model gave no usable answer. Failures that may pass are not saved, because a retry asks again.
@@ -238,6 +268,7 @@ model User {
   updatedAt     DateTime  @updatedAt
   sessions      Session[]
   accounts      Account[]
+  ratings       FindingRating[]
 }
 
 // The token is stored readable. A database copy alone cannot forge a session,
