@@ -158,6 +158,17 @@ Then start the API and the worker with the new `DATABASE_URL`. Everybody must si
 
 The commands run `pg_dump` and `pg_restore`, which must be at least as new as the server. To use the ones in the Docker container, set `BACKUP_POSTGRES_CONTAINER` to its name, such as `slopslap-code-review-postgres-1`. In PowerShell, set each variable with `$env:NAME = '...'` first.
 
+### Recover from a failure
+
+| Failure | What Slopslap does by itself | What an operator does |
+| --- | --- | --- |
+| The worker stops | Another worker continues its reviews within two minutes. | Start a worker. |
+| Redis is down or lost its data | Accepted reviews stay in PostgreSQL and are queued again. | Start Redis. |
+| OpenRouter or GitHub is down | Reviews are tried again, up to three attempts. Then they end as failed or partial. | Wait until the service works, then request the review again in the dashboard. It continues with the saved results. |
+| No provider meets the privacy rules | No code is sent. An alert names the review. | Choose another `REVIEW_MODEL` and restart the worker. |
+| The API is down | Nothing. GitHub does not send the webhooks again. | Start the API. Send the failed webhooks again from the App's recent deliveries, or request the reviews in the dashboard. |
+| The database is lost | Nothing | [Restore a backup](#back-up-the-database). |
+
 ## 5. Run the Docker images
 
 This step is optional for local development. CI builds the same images and runs the same smoke test. Run the commands in a POSIX shell with access to Docker, such as WSL on Windows.
@@ -220,6 +231,19 @@ This check writes comments on a real pull request. It needs the settings of `app
 4. Run the check again.
 
 The check drops GitHub's first answer to each kind of new comment and then continues like a worker that was started again. It fails if a comment appears twice, a result of an outdated revision is written, or the recorded cost differs from OpenRouter's record. It prints the IDs and addresses of the comments. In the second run, `existedBefore` must be `true` for the summary and for the comment on the defect.
+
+### Measure the complete system
+
+This runs the built API and worker with a simulated GitHub. It needs the local PostgreSQL and Redis, and is not part of `pnpm test` or CI. Do not run it at the same time as the tests, because both use the same database.
+
+```sh
+pnpm build
+pnpm --filter @slopslap/api measure:system
+```
+
+With a simulated model, it takes about six minutes and costs nothing. It measures one day of the early beta and checks that no code reaches another repository.
+
+With a real model, it only measures 20 reviews of 1,000 changed lines, five at a time. This sends made-up code and costs an estimated $0.40 with Claude Haiku 5.5. Set `MEASURE_MODEL` to the name of the model and `OPENROUTER_API_KEY` to a working key.
 
 These rules come from [NFR-MAINT-001](requirements.md#nfr-maint-001--keep-requirements-and-tests-traceable) and [NFR-MAINT-002](requirements.md#nfr-maint-002--make-behavior-repeatable-without-live-services).
 
@@ -658,3 +682,77 @@ The [live check](#check-with-a-real-model) compared each claim three times, in t
 - A finding that is dismissed between the comparison and the publication can still get an inline comment. Inline comments that already exist stay after a dismissal.
 - Usage is saved per review and attempt, but only shown as a total per repository. The totals per pull request, repeated findings, and percentiles of FR-EVAL-001 are for operators and have no view yet.
 - Ratings, dismissals, and the correction of the summary were not checked on a real pull request.
+
+## 17. M10 evidence
+
+Results recorded for [M10](roadmap.md#m10--operators-can-detect-and-investigate-failures-safely) on 2026-12-27. The links require access to the repository.
+
+### Automated checks
+
+The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/actions/runs/52117553026) covers these results with a simulated GitHub and scripted model answers.
+
+| Result | Tests |
+| --- | --- |
+| A failed and repeated review can be followed under one ID, without code, claims, or names | `apps/api/test/trace.spec.ts`, `apps/worker/test/trace.spec.ts` |
+| A blocked route and a late recovery each create one alert and one email | `apps/api/test/alerts.spec.ts` |
+| Backups are encrypted, and changed, old, or foreign files are refused | `apps/api/test/backup.spec.ts` |
+| Unencrypted connections to other networks and invalid certificates are refused | `apps/api/test/config.spec.ts`, `apps/api/test/backup.spec.ts` |
+| Old sessions and signatures stop working after their secret is changed | `apps/api/test/auth.spec.ts`, `apps/api/test/webhook.spec.ts` |
+| Repositories stay isolated, and only the current permissions count | `apps/worker/test/repository-isolation.spec.ts`, `apps/api/test/repository-access.spec.ts` |
+| Each class of record exists just before its expiry and is gone at expiry | `apps/api/test/metrics.spec.ts` |
+| Security events name who did what by ID, and only operators see them | `apps/api/test/audit.spec.ts` |
+| Outages count once, and missing checks are not counted as available | `apps/api/test/alerts.spec.ts`, `apps/worker/test/availability-checks.spec.ts` |
+
+### Workload of one day
+
+[This measurement](#measure-the-complete-system) sent the reviews of one day within minutes. That puts more load on the API, the worker, and the databases than a real day. The times of the model were simulated and much shorter than real ones.
+
+| Condition | Value |
+| --- | --- |
+| Accounts and repositories | 100 signed-in users and 200 connected repositories |
+| Reviews | 500 pull requests, at random moments within four minutes: 55% opened, 20% pushed, and 25% requested in the dashboard |
+| Changed lines | 40% with 100, 30% with 200, 20% with 500, and 10% with 1,000 |
+| Dashboard | 5 readers at once, each with a pause of one second on average |
+| Failures | About 1% of the model's answers were a rate limit or an outage. About 5% of the webhooks arrived twice. The worker was killed once and started again. |
+| GitHub | Simulated. Each answer took 80 ms or more, 110 ms on average. |
+| Environment | Development container with 4 cores, Node.js 26, PostgreSQL 16, one API, and one worker |
+
+| Result | Target | Measured | |
+| --- | --- | --- | --- |
+| Completed reviews (NFR-SCALE-001) | 500 in 24 hours | 500 in 5.4 minutes | Met |
+| Reviews at the same time (NFR-SCALE-001) | 5 | 5, for 205 seconds in total | Met |
+| Completion rate (NFR-REL-005) | At least 99% | 100% of 500. 39 needed another attempt. None was partial, failed, or cancelled. | Met |
+| Recovery after the crash (NFR-REL-007) | At most 300 seconds | 102 to 104 seconds for all 4 interrupted reviews | Met |
+| Repeated webhooks and attempts | One review and one summary | One review and one summary for each pull request, and no repeated inline comment | Met |
+| Isolation (NFR-SEC-002) | No code of another repository | None in 4,287 questions to the model or in any comment, and none in the logs | Met |
+
+Response times are in milliseconds. There were no errors.
+
+| Operation | Samples | Median | P95 | Target for P95 | |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Webhook (NFR-PERF-003) | 397 | 197 | 308 | 2,000 | Met |
+| Manual request (NFR-PERF-004) | 125 | 379 | 686 | 1,000 | Met |
+| History | 516 | 235 | 335 | 500 | Met |
+| Report | 163 | 229 | 330 | 500 | Met |
+| Settings | 99 | 229 | 372 | 500 | Met |
+| Overview | 191 | 327 | 503 | 500 | **Not met** |
+| Repository list | 87 | 319 | 509 | 500 | **Not met** |
+| First visit of a user, one repository | 70 | 460 | 625 | 500 | **Not met** |
+| First visit of a user, overview or list | 98 | 817 | 1,020 | 500 | **Not met** |
+
+The API starts without knowing the names that GitHub's permission requests need, so the first visit after a start takes longer. [M08](#response-times) found the same. If first visits count, the P95 of the overview was 901 ms and that of the list was 839 ms in another run.
+
+In a separate run, a browser watched the history of a repository while its reviews ran. A finished review was visible after 1.8 seconds in the median and 3.4 seconds at P95, with 33 samples and none missed. The target is 5 seconds (NFR-PERF-005).
+
+### Reviews of 1,000 changed lines
+
+**Not measured yet with a real model.** With a simulated model, 20 reviews took 6.2 seconds in the median and 7.6 seconds at P95, five at a time. About 1.6 seconds of that were spent on GitHub. This says nothing about the target of 180 seconds (NFR-PERF-001), because the model needs most of the time.
+
+### Limits
+
+- GitHub and the model were simulated. Repeat the measurements in the deployment environment (M12).
+- The day was compressed, so reviews waited up to 74 seconds for one of the five places. This is not the wait of a normal day.
+- The overview and the repository list miss their target by a few milliseconds, and first visits by more. Almost all of that time is spent waiting for GitHub. Faster answers would need stored permissions, which could show data after access was revoked (FR-AUTH-002).
+- The availability of a calendar month is pending until Slopslap has run for a whole month (NFR-REL-004).
+- The expiry of logs after 30 days and the encrypted storage of the live database depend on the hosting (M12).
+- Nobody is alerted if the whole API is down. This needs a monitor outside Slopslap.

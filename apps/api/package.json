@@ -11,7 +11,8 @@
     "start": "node --env-file-if-exists=.env dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "measure": "vitest run --config vitest.measure.config.ts"
+    "measure": "vitest run --config vitest.measure.config.ts dashboard",
+    "measure:system": "vitest run --config vitest.measure.config.ts system"
   },
   "dependencies": {
     "@bull-board/api": "9.14.0",

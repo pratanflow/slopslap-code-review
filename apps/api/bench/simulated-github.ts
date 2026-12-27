@@ -22,6 +22,9 @@ export function grantsOf(user: number): Map<number, Permission> {
   );
 }
 
+export const waitLikeGitHub = () =>
+  new Promise<void>((resolve) => setTimeout(resolve, FASTEST_MS - MEAN_EXTRA_MS * Math.log(1 - Math.random())));
+
 /** Answer like GitHub, with its delay. It counts the requests, because GitHub limits them. */
 export function simulateGitHub() {
   const state = { requests: 0 };
@@ -30,7 +33,7 @@ export function simulateGitHub() {
     const url = new URL(input instanceof Request ? input.url : input);
     if (!url.hostname.endsWith('github.com')) return real(input, init);
     state.requests++;
-    await new Promise((resolve) => setTimeout(resolve, FASTEST_MS - MEAN_EXTRA_MS * Math.log(1 - Math.random())));
+    await waitLikeGitHub();
     const token = new Headers(input instanceof Request ? input.headers : init.headers).get('authorization') ?? '';
     const answer = reply(url, Number(/ghu_(\d+)/.exec(token)?.[1]), init);
     return answer === null ? Response.json({}, { status: 404 }) : Response.json(answer, { status: init.method === 'POST' ? 201 : 200 });
@@ -38,7 +41,8 @@ export function simulateGitHub() {
   return state;
 }
 
-function reply(url: URL, caller: number, init: RequestInit): unknown {
+/** Answer questions about users, permissions, and repositories. */
+export function reply(url: URL, caller: number, init: RequestInit): unknown {
   const path = url.pathname;
   const page = <T>(items: T[]) => {
     const size = Number(url.searchParams.get('per_page') ?? 30);
