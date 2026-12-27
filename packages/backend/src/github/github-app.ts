@@ -12,10 +12,23 @@ const CLIENT_REUSE_MS = 10 * 1000;
 interface GitHubResponse<T> {
   status: number;
   body: T;
+  /** Set if GitHub limits the rate of requests: how long it asks to wait. */
+  rateLimitMs?: number;
 }
 
 /** GitHub gave no usable answer, so the caller cannot know whether access is allowed. */
-export class GitHubUnavailableError extends Error {}
+export class GitHubUnavailableError extends Error {
+  /** GitHub can ask for a longer delay than usual before the next request. */
+  readonly retryAfterMs: number;
+
+  constructor(message?: string, { retryAfterMs = 0, ...options }: ErrorOptions & { retryAfterMs?: number } = {}) {
+    super(message, options);
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+/** GitHub refused to write something, for example because the App lacks a permission. Trying again cannot help. */
+export class GitHubRejectedError extends Error {}
 
 /** Whether the App can use a repository. "unknown" means that GitHub gave no clear answer. */
 export type AppAccess = 'available' | 'lost' | 'unknown';
@@ -102,18 +115,22 @@ export class RepositoryClient {
 
   /** Read one resource, or return null if GitHub reports that it does not exist. */
   async get<T>(path: string, missing = [404]): Promise<T | null> {
-    const { status, body } = await request<T>('GET', path, this.token);
+    const { status, body, rateLimitMs } = await request<T>('GET', path, this.token);
     if (missing.includes(status)) return null;
-    if (status !== 200) throw new GitHubUnavailableError(`GET ${path} returned HTTP ${status}.`);
+    if (status !== 200) {
+      throw new GitHubUnavailableError(`GET ${path} returned HTTP ${status}.`, { retryAfterMs: rateLimitMs });
+    }
     return body;
   }
 
   /** Create or change one resource, or return null if GitHub reports that it does not exist. */
   async send<T>(method: 'POST' | 'PATCH', path: string, content: object, missing = [404]): Promise<T | null> {
-    const { status, body } = await request<T>(method, path, this.token, content);
+    const { status, body, rateLimitMs } = await request<T>(method, path, this.token, content);
     if (missing.includes(status)) return null;
     if (status !== 200 && status !== 201) {
-      throw new GitHubUnavailableError(`${method} ${path} returned HTTP ${status}.`);
+      const message = `${method} ${path} returned HTTP ${status}.`;
+      if (status < 500 && rateLimitMs === undefined) throw new GitHubRejectedError(message);
+      throw new GitHubUnavailableError(message, { retryAfterMs: rateLimitMs });
     }
     return body;
   }
@@ -287,7 +304,7 @@ export class GitHubApp {
     const client = await this.requireRepository(repository);
     const path = `/repositories/${repository.githubId}/issues/${number}/comments`;
     const created = await client.send<{ id: number }>('POST', path, { body });
-    if (!created) throw new GitHubUnavailableError(`POST ${path} returned HTTP 404.`);
+    if (!created) throw new GitHubRejectedError(`POST ${path} returned HTTP 404.`);
     return String(created.id);
   }
 
@@ -424,8 +441,20 @@ async function request<T>(
       },
       ...(body && { body: JSON.stringify(body) }),
     });
-    return { status: response.status, body: (await response.json()) as T };
+    return { status: response.status, body: (await response.json()) as T, rateLimitMs: readRateLimit(response) };
   } catch (cause) {
     throw new GitHubUnavailableError(`${method} ${path} failed.`, { cause });
   }
+}
+
+/** GitHub also answers 403 if there were too many requests, so the status alone does not tell. */
+function readRateLimit({ status, headers }: Response): number | undefined {
+  if (status !== 403 && status !== 429) return undefined;
+  const retryAfter = Number(headers.get('retry-after'));
+  if (retryAfter > 0) return retryAfter * 1000;
+  if (headers.get('x-ratelimit-remaining') === '0') {
+    return Math.max(0, Number(headers.get('x-ratelimit-reset')) * 1000 - Date.now());
+  }
+  // GitHub recommends to wait at least a minute if it does not say how long.
+  return status === 429 ? 60_000 : undefined;
 }

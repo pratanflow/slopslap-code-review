@@ -975,6 +975,8 @@ See [OWASP Logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat
 
 **Policy** — Allow at most two additional automatic attempts per review job for transient failures. Apply exponential backoff with jitter and respect any longer delay specified by the provider.
 
+**Exception for publication** — A finished result may wait up to 24 hours for GitHub without using these attempts. Publishing it again never repeats an analysis or causes inference costs. If GitHub refuses the request, do not retry.
+
 **Acceptance criteria**
 
 - A recoverable network timeout, rate limit, or temporary server error may trigger a retry. Confirm the outcome of any potentially successful write before repeating it. Exhausting the retry budget produces a partial or failed result under NFR-REL-001.

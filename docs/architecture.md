@@ -357,7 +357,7 @@ Keep service credentials out of browser assets, review content, and telemetry. U
 | Invalid request, invalid credentials, denied access, or blocked inference route | Stop automatic retries. Preserve valid results and disclose affected coverage where authorized. | Record the reason and scope. |
 | Worker interruption | Reconcile queue state and claims. Check eligibility and remaining attempts before resuming. | Measure to the first resumed step within 300 seconds, including detection time. |
 | Obsolete revision or revoked access | Suppress publication and cancel remaining work. | Record cancellation or the applicable unsuccessful outcome within 300 seconds. |
-| Publication timed out | Check GitHub for the intended summary or inline comment before another write. | Reconcile the remote reference, report version, and usage without duplicates. |
+| Publication timed out | Check GitHub for the intended summary or inline comment before another write. Keep trying for up to 24 hours without repeating the analysis. | Reconcile the remote reference, report version, and usage without duplicates. |
 
 A delayed provider response or privacy restriction may prevent timely recovery. Record the missed target and continue to respect the restriction. An interruption never grants another verification round.
 

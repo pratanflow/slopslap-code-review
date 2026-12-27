@@ -7,6 +7,7 @@ import {
   type Comparison,
   type CurrentPullRequest,
   GitHubApp,
+  GitHubRejectedError,
   GitHubUnavailableError,
   PrismaService,
   REVIEW_QUEUE,
@@ -311,21 +312,53 @@ describe('FR-REPORT-001: publish the result before the review ends', () => {
   });
 
   it.each([
-    ['the pull request cannot be checked', () => readPullRequest.mockRejectedValue(new GitHubUnavailableError()), 0],
-    ['the comment cannot be written', () => publish.mockRejectedValue(new GitHubUnavailableError()), 1],
-  ])('tries again when %s, and keeps the result after the last attempt', async (_, breakGitHub, calls) => {
+    ['the pull request cannot be checked', () => readPullRequest.mockRejectedValue(new GitHubUnavailableError())],
+    ['the summary cannot be written', () => publish.mockRejectedValue(new GitHubUnavailableError())],
+    ['an inline comment cannot be written', () => publishInline.mockRejectedValue(new GitHubUnavailableError())],
+  ])('NFR-REL-006: only publishes again when %s, even after the third attempt', async (_, breakGitHub) => {
+    const coverage: Coverage = { status: 'partial', filesTotal: 2, filesReviewed: 1, gaps: [{ reason: 'file-limit' }] };
     run.mockImplementation(async () => {
       breakGitHub();
-      return complete;
+      return coverage;
     });
+    await prisma.review.updateMany({ data: { attempts: 2 } });
     await expect(execute(0)).rejects.toThrow();
-    expect(await review()).toMatchObject({ status: 'queued', attempts: 1, publishedAt: null });
-    expect(publish).toHaveBeenCalledTimes(calls);
+    expect(await review()).toMatchObject({ status: 'queued', attempts: 3, outcome: 'partial', finishedAt: null });
 
     readPullRequest.mockResolvedValue({ headSha: 'a', baseSha: 'main-tip', isEligible: true });
-    await prisma.review.updateMany({ data: { attempts: 2 } });
+    publish.mockResolvedValue(true);
+    publishInline.mockReset();
     await execute(1);
-    expect(await review()).toMatchObject({ status: 'completed', attempts: 3, publishedAt: null, filesReviewed: 1 });
+    expect(run).toHaveBeenCalledOnce();
+    expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ id: reviewId }), coverage);
+    expect(await review()).toMatchObject({ status: 'partial', attempts: 4, publishedAt: expect.any(Date), filesReviewed: 1 });
+  });
+
+  it('gives up after a day, and keeps the result', async () => {
+    publish.mockRejectedValue(new GitHubUnavailableError());
+    await expect(execute(0)).rejects.toThrow();
+    await prisma.review.updateMany({ data: { analyzedAt: new Date(Date.now() - 24 * 60 * 60 * 1000) } });
+    await expect(execute(0)).rejects.toThrow();
+
+    expect(await review()).toMatchObject({ status: 'completed', publishedAt: null, finishedAt: expect.any(Date) });
+  });
+
+  it('NFR-REL-006: does not try again when GitHub refuses, and keeps the result', async () => {
+    publish.mockRejectedValue(new GitHubRejectedError());
+    await expect(execute(0)).rejects.toThrow();
+
+    expect(await review()).toMatchObject({ status: 'completed', attempts: 1, publishedAt: null });
+  });
+
+  it('waits as long as GitHub asks, and otherwise at most about ten minutes', async () => {
+    publish.mockRejectedValue(new GitHubUnavailableError('', { retryAfterMs: 3_600_000 }));
+    await expect(execute(0)).rejects.toThrow();
+    expect(await retryDelay()).toBeCloseTo(3600, -1);
+
+    publish.mockRejectedValue(new GitHubUnavailableError());
+    await prisma.review.updateMany({ data: { attempts: 20 } });
+    await expect(execute(0)).rejects.toThrow();
+    expect(await retryDelay()).toBeCloseTo(600, -1);
   });
 });
 
@@ -346,16 +379,6 @@ describe('FR-REPORT-002: comment on lines after the summary', () => {
     publish.mockResolvedValue(false);
     await execute(0);
     expect(publishInline).not.toHaveBeenCalled();
-  });
-
-  it('tries again if one fails, and remembers that the summary was published', async () => {
-    publishInline.mockRejectedValue(new GitHubUnavailableError());
-    await expect(execute(0)).rejects.toThrow();
-    expect(await review()).toMatchObject({ status: 'queued', publishedAt: null });
-
-    await prisma.review.updateMany({ data: { attempts: 2 } });
-    await execute(1);
-    expect(await review()).toMatchObject({ status: 'completed', publishedAt: expect.any(Date) });
   });
 });
 
