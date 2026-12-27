@@ -6,6 +6,7 @@ import { advisory, defect, divisionLine } from './fixtures/findings.js';
 const evidence = [{ ...divisionLine, observation: 'Nothing rejects 0.' }];
 const empty: Report = {
   repositoryUrl: 'https://github.com/acme/repo-1',
+  dashboardUrl: 'http://localhost:3001/repositories/r1/reviews/v1',
   headSha: 'abc123',
   coverage: { status: 'completed', filesTotal: 2, filesReviewed: 2, gaps: [] },
   defects: [],
@@ -32,6 +33,14 @@ describe('FR-REPORT-001: summary of a review', () => {
     const positions = order.map((text) => summary.indexOf(text));
     expect(positions).not.toContain(-1);
     expect(positions).toEqual(positions.toSorted((a, b) => a - b));
+  });
+
+  it('links to the report, also if the review failed', () => {
+    for (const status of ['completed', 'partial', 'failed'] as const) {
+      expect(renderSummary({ ...empty, coverage: { ...empty.coverage, status } })).toContain(
+        '[Open the full report](<http://localhost:3001/repositories/r1/reviews/v1>)',
+      );
+    }
   });
 
   it('separates what the code shows from what may follow', () => {

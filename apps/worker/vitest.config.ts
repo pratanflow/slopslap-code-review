@@ -10,6 +10,7 @@ export default defineConfig({
     // Redis database 2: the API tests use 1 and may run at the same time.
     env: {
       REDIS_URL: 'redis://localhost:6379/2',
+      WEB_URL: 'http://localhost:3001',
       GITHUB_APP_ID: '1',
       OPENROUTER_API_KEY: 'test-key',
       REVIEW_MODEL: 'lab/model',

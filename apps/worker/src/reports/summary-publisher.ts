@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import { type Attempt, type Finding, GitHubApp, groupFindings, heldBy, PrismaService } from '@slopslap/backend';
+import { Inject, Injectable } from '@nestjs/common';
+import { type Attempt, CONFIG, type Finding, GitHubApp, groupFindings, heldBy, PrismaService } from '@slopslap/backend';
+import type { WorkerConfig } from '../config/config.js';
 import { advisoryCandidate, defectCandidate } from '../pipeline/candidate-prompt.js';
 import type { Evidence } from '../pipeline/line-range.js';
 import type { Coverage } from '../reviews/coverage.js';
@@ -11,6 +12,7 @@ export class SummaryPublisher {
   constructor(
     private readonly prisma: PrismaService,
     private readonly github: GitHubApp,
+    @Inject(CONFIG) private readonly config: WorkerConfig,
   ) {}
 
   /**
@@ -34,6 +36,7 @@ export class SummaryPublisher {
     const body = renderSummary({
       ...selectFindings(review.bundles.flatMap(({ findings }) => findings)),
       repositoryUrl: `https://github.com/${repository.owner}/${repository.name}`,
+      dashboardUrl: `${this.config.webUrl}/repositories/${repository.id}/reviews/${review.id}`,
       headSha: review.headSha,
       coverage,
     });

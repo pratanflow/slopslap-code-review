@@ -55,7 +55,7 @@ afterAll(() => prisma.$disconnect());
 
 // Like a new process, it remembers nothing.
 const publish = (attempt: Attempt, result = coverage) =>
-  new SummaryPublisher(prisma, new GitHubApp(config)).publish(attempt, result);
+  new SummaryPublisher(prisma, new GitHubApp(config), config).publish(attempt, result);
 const savedId = async () => (await prisma.pullRequest.findFirstOrThrow()).summaryCommentId;
 
 /** Save a running review of pull request 7. */
@@ -88,9 +88,12 @@ it('FR-REPORT-001: updates one summary with the latest revision and its counts',
   expect(comments[0]!.body).toContain('**1 confirmed defect**');
   expect(await savedId()).toBe('1000');
 
-  await publish(await startReview('second'));
+  const second = await startReview('second');
+  await publish(second);
   expect(comments).toHaveLength(1);
   expect(comments[0]!.body).toContain('`second`');
+  const { id: repositoryId } = await prisma.repository.findFirstOrThrow();
+  expect(comments[0]!.body).toContain(`(<http://localhost:3001/repositories/${repositoryId}/reviews/${second.id}>)`);
   expect(comments[0]!.body).not.toContain('first');
   expect(comments[0]!.body).toContain('**0 confirmed defects**');
 });

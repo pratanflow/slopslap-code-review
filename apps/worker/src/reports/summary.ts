@@ -9,6 +9,8 @@ import { code, plain } from './markdown.js';
 export const SUMMARY_MARKER = '<!-- slopslap:summary -->';
 /** GitHub accepts 65,536 characters. */
 const MAX_LENGTH = 60_000;
+/** Space for the titles and closing lines of all sections. */
+const SECTIONS_LENGTH = 1000;
 
 const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
 
@@ -23,6 +25,8 @@ export interface ReportFindings {
 export interface Report extends ReportFindings {
   /** Where the code is on GitHub, such as "https://github.com/owner/name". */
   repositoryUrl: string;
+  /** Where the dashboard shows this review. Only people with access to the repository can open it. */
+  dashboardUrl: string;
   headSha: string;
   coverage: Coverage;
 }
@@ -49,18 +53,20 @@ export function renderSummary(report: Report): string {
       `${count(advisories.length, 'advisory', 'advisories')}, ` +
       `${count(unresolved.length, 'question')} for human verification.`,
     ...(defects.length === 0 ? ['', describeNoDefects(coverage)] : []),
+    '',
+    `[Open the full report](<${report.dashboardUrl}>) in Slopslap. Only people who were given access to this repository can see it.`,
   ].join('\n');
   const foot = '\n\n---\nWritten by AI, which can be wrong or miss problems. The decision to merge is yours.\n';
 
   // The most important sections get their space first.
-  let left = MAX_LENGTH - head.length - foot.length;
+  let left = MAX_LENGTH - head.length - foot.length - SECTIONS_LENGTH;
   function section(title: string, items: string[], isCollapsed = false): string {
     if (items.length === 0) return '';
     const [start, end] = isCollapsed
       ? [`\n\n<details>\n<summary>${title}</summary>\n`, '\n\n</details>']
       : [`\n\n### ${title}\n`, ''];
-    const omission = (hidden: number) => `\n\n${hidden} more not shown, because the comment is too long.`;
-    left -= start.length + end.length + omission(items.length).length;
+    const omission = (hidden: number) =>
+      `\n\n${hidden} more not shown, because the comment is too long. The full report shows everything.`;
     let shown = 0;
     let body = '';
     for (const item of items) {
