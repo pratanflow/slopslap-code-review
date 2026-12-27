@@ -9,6 +9,7 @@ import {
   fetchReviews,
   type Finding,
   type ListedReview,
+  matchesFilter,
   type Report,
   type ReviewDetails,
 } from '../src/lib/reports.js';
@@ -60,7 +61,7 @@ describe('FR-DASH-002: review history', () => {
   it('names the pull request, revision, status, duration, and counts', () => {
     const text = renderRow({ counts: { defects: 1, unresolved: 0, advisories: 2 } });
 
-    for (const part of ['#7', 'abcdef1', 'Completed', 'Current', '1 confirmed defect ', '2 advisories', 'took 1 min 30 s']) {
+    for (const part of ['#7', 'abcdef1', 'Completed', 'Current', '1 confirmed defect', '2 advisories', 'took 1 min 30 s']) {
       expect(text).toContain(part);
     }
   });
@@ -81,6 +82,20 @@ describe('FR-DASH-002: review history', () => {
     expect(text).not.toContain('defect');
   });
 
+  it('filters by progress, defects, and missing results', () => {
+    const found = { defects: 1, unresolved: 0, advisories: 0 };
+    const filtersOf = (changes: Partial<ListedReview>) =>
+      (['all', 'active', 'defects', 'unfinished'] as const).filter((filter) =>
+        matchesFilter({ ...base, counts: null, ...changes }, filter),
+      );
+
+    expect(filtersOf({ status: 'running' })).toEqual(['all', 'active']);
+    expect(filtersOf({ counts: found })).toEqual(['all', 'defects']);
+    expect(filtersOf({ status: 'partial', counts: found })).toEqual(['all', 'defects', 'unfinished']);
+    expect(filtersOf({ status: 'failed' })).toEqual(['all', 'unfinished']);
+    expect(filtersOf({ status: 'cancelled' })).toEqual(['all']);
+  });
+
   it('describes durations', () => {
     const after = (seconds: number) =>
       describeDuration({ ...base, finishedAt: new Date(Date.parse(base.createdAt) + seconds * 1000).toISOString() });
@@ -95,7 +110,7 @@ describe('FR-DASH-002: one report', () => {
 
     expect(html).toContain('https://github.com/acme/shop/blob/abcdef1234567890/src/a%20b.ts#L5-L6');
     expect(html).toContain('https://github.com/acme/shop/blob/abcdef1234567890/src/cart.ts#L2"');
-    for (const part of ['high', 'Divides by zero.', 'The cart is empty.', 'The request fails.', 'Returns 0.']) {
+    for (const part of ['High', 'Divides by zero.', 'The cart is empty.', 'The request fails.', 'Returns 0.']) {
       expect(textOf(html)).toContain(part);
     }
   });

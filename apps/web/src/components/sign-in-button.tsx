@@ -35,7 +35,7 @@ export function SignInButton({ apiUrl, getReturnUrl }: Props) {
 
   return (
     <>
-      <Button onClick={handleClick} disabled={busy}>
+      <Button size="lg" className="h-11 px-6" onClick={handleClick} disabled={busy}>
         Sign in with GitHub
       </Button>
       {error && <p role="alert">{error}</p>}

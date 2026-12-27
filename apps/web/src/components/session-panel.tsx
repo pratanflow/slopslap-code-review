@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import InlineAlert from '@/components/kokonutui/inline-alert';
+import Loader from '@/components/kokonutui/loader';
 import { RepositoryPanel } from '@/components/repository-panel';
-import { SignInButton } from '@/components/sign-in-button';
-import { Button } from '@/components/ui/button';
-import { fetchUser, signOut, type SignedInUser } from '@/lib/session';
+import { SignInHero } from '@/components/sign-in-hero';
+import { SiteHeader } from '@/components/site-header';
+import { fetchUser, type SignedInUser } from '@/lib/session';
 
 interface Props {
   apiUrl: string;
@@ -14,7 +16,6 @@ interface Props {
 export function SessionPanel({ apiUrl, signInFailed }: Props) {
   // undefined means that the session check has not finished.
   const [user, setUser] = useState<SignedInUser | null>();
-  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(signInFailed ? 'Sign-in did not complete. Try again.' : '');
 
   useEffect(() => {
@@ -24,37 +25,23 @@ export function SessionPanel({ apiUrl, signInFailed }: Props) {
     });
   }, [apiUrl]);
 
-  async function run(action: () => Promise<void>, failure: string) {
-    setBusy(true);
-    setMessage('');
-    try {
-      await action();
-    } catch {
-      setMessage(failure);
-    }
-    setBusy(false);
-  }
-
-  const handleSignOut = () =>
-    run(async () => {
-      await signOut(apiUrl);
-      setUser(null);
-    }, 'Sign-out failed. You are still signed in. Try again.');
-
   return (
-    <section className="mt-6 flex flex-col items-start gap-3">
-      {user === undefined && <p className="text-neutral-600">Checking your session…</p>}
-      {user === null && <SignInButton apiUrl={apiUrl} getReturnUrl={() => window.location.origin} />}
-      {user && (
-        <>
-          <p>Signed in as {user.name}</p>
-          <Button variant="outline" onClick={handleSignOut} disabled={busy}>
-            Sign out
-          </Button>
-          <RepositoryPanel apiUrl={apiUrl} />
-        </>
+    <>
+      <SiteHeader apiUrl={apiUrl} user={user} />
+      {user === null ? (
+        <main>
+          <SignInHero apiUrl={apiUrl} message={message} />
+        </main>
+      ) : (
+        <main className="mx-auto w-full max-w-4xl px-4 pt-8 pb-20">
+          {message && <InlineAlert role="alert" tone="error" title={message} className="mb-6" />}
+          {user ? (
+            <RepositoryPanel apiUrl={apiUrl} />
+          ) : (
+            <Loader size="sm" title="Checking your session…" className="min-h-80" />
+          )}
+        </main>
       )}
-      {message && <p role="alert">{message}</p>}
-    </section>
+    </>
   );
 }

@@ -10,14 +10,5 @@ interface Props {
 export default async function HomePage({ searchParams }: Props) {
   const { error } = await searchParams;
 
-  return (
-    <main className="mx-auto max-w-2xl px-4 py-16">
-      <h1 className="text-2xl font-semibold">Slopslap</h1>
-      <p className="mt-2 text-neutral-600">Evidence-backed pull request reviews. Open a repository to see its reviews and reports.</p>
-      <SessionPanel
-        apiUrl={readApiUrl()}
-        signInFailed={error !== undefined}
-      />
-    </main>
-  );
+  return <SessionPanel apiUrl={readApiUrl()} signInFailed={error !== undefined} />;
 }

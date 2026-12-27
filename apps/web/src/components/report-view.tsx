@@ -1,24 +1,32 @@
+import { Bug, CircleHelp, Lightbulb } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { CurrentBadge, StatusBadge, Time } from '@/components/review-status';
+import AIStackTrace from '@/components/kokonutui/ai-stack-trace';
+import { Panel, StatusMark, Ticks, type Tone } from '@/components/kokonutui/ai-test-results';
+import InlineAlert from '@/components/kokonutui/inline-alert';
+import Loader from '@/components/kokonutui/loader';
+import MetricCard from '@/components/kokonutui/metric-card';
+import { CurrentBadge, Time, toneOf } from '@/components/review-status';
 import {
   type CodeRange,
   count,
   describeDuration,
+  describeStatus,
   type Finding,
   type Gap,
+  isActive,
   linkToCode,
   type Report,
   type ReviewDetails,
 } from '@/lib/reports';
-import { cn } from '@/lib/utils';
 
-const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
-const SEVERITY_COLORS = {
-  critical: 'bg-red-700 text-white',
-  high: 'bg-red-50 text-red-800',
-  medium: 'bg-amber-50 text-amber-900',
-  low: 'bg-neutral-100 text-neutral-700',
-};
+const SEVERITIES = [
+  { id: 'critical', label: 'Critical', tone: 'rose', className: 'bg-rose-700' },
+  { id: 'high', label: 'High', tone: 'rose', className: 'bg-rose-400' },
+  { id: 'medium', label: 'Medium', tone: 'amber', className: 'bg-amber-400' },
+  { id: 'low', label: 'Low', tone: 'zinc', className: 'bg-zinc-400' },
+] as const;
+/** Enough to fill the width. More files share the ticks. */
+const MAX_TICKS = 40;
 
 /** Shows one review and its report. Every text from the model is plain text, so it cannot add links or markup. */
 export function ReportView({ review }: { review: ReviewDetails }) {
@@ -27,94 +35,126 @@ export function ReportView({ review }: { review: ReviewDetails }) {
   const duration = describeDuration(review);
   return (
     <article>
-      <header className="mt-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="mr-1 text-2xl font-semibold">Review of pull request #{pullRequest}</h1>
-          <StatusBadge {...review} />
+      <header className="mt-3">
+        <h1 className="text-3xl font-semibold tracking-tight">Review of pull request #{pullRequest}</h1>
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-zinc-600">
+          <span className="flex items-center gap-1.5 font-medium text-zinc-900">
+            <StatusMark tone={toneOf(review)} />
+            {describeStatus(review)}
+          </span>
           {isCurrent && <CurrentBadge />}
-        </div>
-        <p className="mt-2 text-sm break-words text-neutral-600">
           <ExternalLink href={`${url}/pull/${pullRequest}`}>
             {repository.owner}/{repository.name}#{pullRequest}
-          </ExternalLink>{' '}
-          · commit{' '}
+          </ExternalLink>
           <ExternalLink href={`${url}/commit/${headSha}`}>
-            <code>{headSha.slice(0, 7)}</code>
-          </ExternalLink>{' '}
-          · <Time value={createdAt} />
-          {duration && ` · took ${duration}`}
-        </p>
+            <code className="font-mono text-[13px]">{headSha.slice(0, 7)}</code>
+          </ExternalLink>
+          <span>
+            <Time value={createdAt} />
+            {duration && ` · took ${duration}`}
+          </span>
+        </div>
       </header>
-      {report ? (
-        <>
-          {!isCurrent && (
-            <p className="mt-6 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-              This is not the current report. The pull request has changed, was reviewed again, or needs no review now.
-            </p>
-          )}
-          <ReportBody review={review} report={report} />
-        </>
-      ) : (
-        <p className="mt-6 rounded-lg border p-4">{explainMissingReport(review)}</p>
-      )}
+      {report ? <ReportBody review={review} report={report} /> : <MissingReport review={review} />}
     </article>
+  );
+}
+
+function MissingReport({ review }: { review: ReviewDetails }) {
+  const explanation = explainMissingReport(review);
+  if (isActive(review)) {
+    return <Loader className="min-h-96" title={describeStatus(review)} subtitle={explanation} />;
+  }
+  const isFailed = review.status === 'failed';
+  return (
+    <InlineAlert className="mt-8" tone={isFailed ? 'error' : 'neutral'} title="There is no report">
+      {explanation}
+    </InlineAlert>
   );
 }
 
 function ReportBody({ review, report }: { review: ReviewDetails; report: Report }) {
   const { advisories, unresolved, gaps } = report;
-  const defects = SEVERITIES.flatMap((severity) => report.defects.filter((defect) => defect.severity === severity));
+  const defects = SEVERITIES.flatMap(({ id }) => report.defects.filter(({ severity }) => severity === id));
+  const notReviewed = gaps.filter(({ isReviewed }) => !isReviewed);
   const show = (finding: Finding) => <FindingItem key={finding.id} finding={finding} review={review} />;
   return (
     <>
-      <p className="mt-6">{describeCoverage(review, report)}</p>
-      <dl className="mt-4 grid grid-cols-3 divide-x rounded-lg border">
-        <Total label="Confirmed defects" value={defects.length} />
-        <Total label="Open questions" value={unresolved.length} />
-        <Total label="Advisories" value={advisories.length} />
-      </dl>
+      {!review.isCurrent && (
+        <InlineAlert className="mt-6" tone="warning" title="This is not the current report.">
+          The pull request has changed, was reviewed again, or needs no review now.
+        </InlineAlert>
+      )}
+      <div className="mt-6 grid items-stretch gap-4 sm:grid-cols-2">
+        <MetricCard
+          label="Confirmed defects"
+          value={defects.length}
+          parts={SEVERITIES.map(({ id, label, className }) => ({
+            label,
+            className,
+            value: defects.filter(({ severity }) => severity === id).length,
+          }))}
+        />
+        <Panel className="flex h-full flex-col p-5">
+          <p className="text-sm text-zinc-600">Coverage</p>
+          <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums">
+            {report.filesReviewed}
+            <span className="text-zinc-400"> / {report.filesTotal}</span>
+          </p>
+          <div className="mt-4">
+            <Ticks tones={coverageTones(report)} />
+          </div>
+          <p className="mt-3 text-sm text-zinc-600">{describeCoverage(review, report)}</p>
+          <p className="mt-auto pt-3 text-sm text-zinc-600">
+            {count(unresolved.length, 'open question')} · {count(advisories.length, 'advisory', 'advisories')}
+          </p>
+        </Panel>
+      </div>
 
       <Section title="Confirmed defects">
-        {defects.length > 0 ? (
-          <ul className="flex flex-col gap-4">{defects.map(show)}</ul>
-        ) : (
-          <p className="text-neutral-600">{describeNoDefects(review)}</p>
-        )}
+        {defects.length > 0 ? defects.map(show) : <NoDefects review={review} />}
       </Section>
       {unresolved.length > 0 && (
         <Section title="Needs human verification" note="Slopslap could neither confirm nor refute these.">
-          <ul className="flex flex-col gap-4">{unresolved.map(show)}</ul>
+          {unresolved.map(show)}
         </Section>
       )}
-      <Gaps title="Not reviewed" gaps={gaps.filter(({ isReviewed }) => !isReviewed)} />
+      <Gaps title="Not reviewed" tone="warn" gaps={notReviewed} />
       {advisories.length > 0 && (
         <Section title="Optional advisories" note="Ideas for easier maintenance. They are not defects.">
-          <ul className="flex flex-col gap-4">{advisories.map(show)}</ul>
+          {advisories.map(show)}
         </Section>
       )}
-      <Gaps title="Reviewed with less context" gaps={gaps.filter(({ isReviewed }) => isReviewed)} />
-      <p className="mt-10 border-t pt-4 text-sm text-neutral-600">
+      <Gaps title="Reviewed with less context" tone="skip" gaps={gaps.filter(({ isReviewed }) => isReviewed)} />
+      <p className="mt-12 border-t pt-4 text-sm text-zinc-600">
         Written by AI, which can be wrong or miss problems. The decision to merge is yours.
       </p>
     </>
   );
 }
 
-function Total({ label, value }: { label: string; value: number }) {
+function coverageTones({ filesReviewed, filesTotal }: Report): Tone[] {
+  const length = Math.min(filesTotal, MAX_TICKS);
+  // Round down, so that a missing file always shows.
+  const reviewed = filesTotal === 0 ? 0 : Math.floor((filesReviewed / filesTotal) * length);
+  return Array.from({ length }, (_, index) => (index < reviewed ? 'pass' : 'warn'));
+}
+
+function NoDefects({ review }: { review: ReviewDetails }) {
   return (
-    <div className="flex flex-col-reverse justify-end p-3">
-      <dt className="text-sm text-neutral-600">{label}</dt>
-      <dd className="text-2xl font-semibold tabular-nums">{value}</dd>
-    </div>
+    <Panel className="flex items-center gap-3 p-4 text-sm">
+      <StatusMark tone={toneOf(review)} />
+      <p>{describeNoDefects(review)}</p>
+    </Panel>
   );
 }
 
 function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
-    <section className="mt-8">
-      <h2 className="text-lg font-medium">{title}</h2>
-      {note && <p className="text-sm text-neutral-600">{note}</p>}
-      <div className="mt-3">{children}</div>
+    <section className="mt-10">
+      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+      {note && <p className="text-sm text-zinc-600">{note}</p>}
+      <div className="mt-3 flex flex-col gap-4">{children}</div>
     </section>
   );
 }
@@ -122,88 +162,90 @@ function Section({ title, note, children }: { title: string; note?: string; chil
 function FindingItem({ finding, review }: { finding: Finding; review: ReviewDetails }) {
   const { severity, category, location, claim, trigger, consequence, evidence, question } = finding;
   return (
-    <li className="rounded-lg border p-4">
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        {severity && (
-          <span className={cn('rounded-md px-2 py-0.5 font-medium capitalize', SEVERITY_COLORS[severity])}>
-            {severity}
-          </span>
-        )}
-        <span className="text-neutral-600">{category.replaceAll('-', ' ')}</span>
-      </div>
-      <h3 className="mt-2 font-medium break-words">{claim}</h3>
-      <p className="mt-1 text-sm">
-        <CodeLink range={location} review={review} />
+    <AIStackTrace
+      {...describeKind(finding)}
+      category={category.replaceAll('-', ' ')}
+      title={claim}
+      framesTitle="Evidence"
+      frames={evidence.map((item) => ({
+        place: describePlace(item),
+        href: linkToCode(review.repository, review.headSha, item),
+        observation: item.observation,
+      }))}
+    >
+      <p className="text-[13px]">
+        <ExternalLink href={linkToCode(review.repository, review.headSha, location)}>
+          <code className="font-mono break-all">{describePlace(location)}</code>
+        </ExternalLink>
       </p>
       <dl className="mt-3 grid gap-x-4 gap-y-0.5 text-sm break-words sm:grid-cols-[8rem_1fr] sm:gap-y-2">
         {question && <Detail label="To find out">{question}</Detail>}
         {trigger && <Detail label="When it happens">{trigger}</Detail>}
         <Detail label="Possible impact">{consequence}</Detail>
-        {evidence.length > 0 && (
-          <Detail label="Evidence">
-            <ul className="flex flex-col gap-1.5">
-              {evidence.map((item, index) => (
-                <li key={index}>
-                  <CodeLink range={item} review={review} />
-                  <br />
-                  {item.observation}
-                </li>
-              ))}
-            </ul>
-          </Detail>
-        )}
+        {question && severity && <Detail label="Severity if true">{severity}</Detail>}
       </dl>
-    </li>
+    </AIStackTrace>
   );
+}
+
+function describeKind({ kind, severity, question }: Finding) {
+  if (question !== null) return { tone: 'sky', icon: CircleHelp, label: 'Open question' } as const;
+  if (kind === 'advisory') return { tone: 'zinc', icon: Lightbulb, label: 'Advisory' } as const;
+  const { tone, label } = SEVERITIES.find(({ id }) => id === severity) ?? SEVERITIES[3];
+  return { tone, icon: Bug, label };
+}
+
+function describePlace({ path, startLine, endLine }: CodeRange): string {
+  return `${path}:${startLine === endLine ? startLine : `${startLine}-${endLine}`}`;
 }
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <dt className="text-neutral-600">{label}</dt>
+      <dt className="text-zinc-500">{label}</dt>
       <dd className="mb-2 min-w-0 sm:mb-0">{children}</dd>
     </>
   );
 }
 
-function Gaps({ title, gaps }: { title: string; gaps: Gap[] }) {
+function Gaps({ title, tone, gaps }: { title: string; tone: Tone; gaps: Gap[] }) {
   if (gaps.length === 0) return null;
   return (
     <Section title={title}>
-      <ul className="flex flex-col gap-2 text-sm">
-        {gaps.map(({ path, text, specifier }, index) => (
-          <li key={index} className="break-words">
-            {path && <code className="break-all">{path}</code>}
-            {path && ': '}
-            {text}
-            {specifier && (
-              <>
-                {' '}
-                (<code className="break-all">{specifier}</code>)
-              </>
-            )}
-            .
-          </li>
-        ))}
-      </ul>
+      <Panel>
+        <ul className="divide-y divide-zinc-100 px-4 text-sm">
+          {gaps.map(({ path, text, specifier }, index) => (
+            <li key={index} className="flex gap-3 py-3">
+              <StatusMark tone={tone} />
+              <div className="min-w-0">
+                {path && <code className="block font-mono text-[13px] break-all">{path}</code>}
+                <p className="text-zinc-600">
+                  {text}
+                  {specifier && (
+                    <>
+                      {' '}
+                      (<code className="font-mono text-[13px] break-all">{specifier}</code>)
+                    </>
+                  )}
+                  .
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Panel>
     </Section>
-  );
-}
-
-function CodeLink({ range, review: { repository, headSha } }: { range: CodeRange; review: ReviewDetails }) {
-  const { path, startLine, endLine } = range;
-  return (
-    <ExternalLink href={linkToCode(repository, headSha, range)}>
-      <code className="break-all">
-        {path}:{startLine === endLine ? startLine : `${startLine}-${endLine}`}
-      </code>
-    </ExternalLink>
   );
 }
 
 function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:no-underline">
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="underline decoration-zinc-300 underline-offset-4 transition-colors hover:text-zinc-900 hover:decoration-zinc-900"
+    >
       {children}
     </a>
   );

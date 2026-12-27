@@ -125,3 +125,12 @@ export function linkToCode(
   const lines = startLine === endLine ? `L${startLine}` : `L${startLine}-L${endLine}`;
   return `https://github.com/${owner}/${name}/blob/${headSha}/${file}#${lines}`;
 }
+
+export type HistoryFilter = 'all' | 'active' | 'defects' | 'unfinished';
+
+export function matchesFilter(review: ListedReview, filter: HistoryFilter): boolean {
+  if (filter === 'active') return isActive(review);
+  if (filter === 'defects') return review.counts !== null && review.counts.defects > 0;
+  if (filter === 'unfinished') return review.status === 'partial' || review.status === 'failed';
+  return true;
+}

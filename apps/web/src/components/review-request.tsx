@@ -47,7 +47,7 @@ export function ReviewRequest({ apiUrl, repositoryId, onRequested, onClose }: Pr
 
   return (
     <div role="group" aria-label="Request a review" className="flex w-full flex-col gap-3 text-sm">
-      <p className="text-neutral-600">The review sends the changed code to an AI provider. The result appears below and on the pull request.</p>
+      <p className="text-zinc-600">The review sends the changed code to an AI provider. The result appears below and on the pull request.</p>
       {pullRequests?.length === 0 && <p>There are no open pull requests that are ready for review.</p>}
       {pullRequests && pullRequests.length > 0 && (
         <ActionSearchBar
@@ -75,7 +75,7 @@ export function ReviewRequest({ apiUrl, repositoryId, onRequested, onClose }: Pr
         </p>
       )}
       {/* The live region stays on the page while empty, because screen readers announce only changes to it. */}
-      <div aria-live="polite">{message && <p className="text-neutral-600">{message}</p>}</div>
+      <div aria-live="polite">{message && <p className="text-zinc-600">{message}</p>}</div>
       {error && (
         <p role="alert" className="text-destructive">
           {error}
