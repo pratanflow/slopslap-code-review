@@ -1,6 +1,6 @@
 'use client';
 
-import { FolderGit2 } from 'lucide-react';
+import { Activity, FolderGit2 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import InlineAlert from '@/components/kokonutui/inline-alert';
@@ -41,7 +41,10 @@ export function SiteHeader({ apiUrl, user }: Props) {
         {user && (
           <ProfileDropdown
             name={user.name}
-            items={[{ label: 'Repositories', icon: <FolderGit2 aria-hidden />, href: '/' }]}
+            items={[
+              { label: 'Repositories', icon: <FolderGit2 aria-hidden />, href: '/' },
+              ...(user.isOperator ? [{ label: 'Operations', icon: <Activity aria-hidden />, href: '/operations' }] : []),
+            ]}
             onSignOut={() => void handleSignOut()}
           />
         )}

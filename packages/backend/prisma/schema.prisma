@@ -65,6 +65,8 @@ model Review {
   createdAt      DateTime      @default(now())
   // The HTTP request that led to this review, such as a webhook. Null if Slopslap noticed the change by itself.
   requestId      String?
+  // Who asked for it. Null for reviews from before this was recorded.
+  trigger        ReviewTrigger?
   // How often a worker has started it. Also tells the current attempt apart from an earlier one.
   attempts       Int           @default(0)
   // While running: when to give the review to another worker, unless this one reports before then.
@@ -95,6 +97,14 @@ model Review {
   @@index([pullRequestId])
   @@index([requestId])
   @@index([status, leaseExpiresAt])
+  @@index([finishedAt])
+}
+
+enum ReviewTrigger {
+  // Something happened to the pull request, such as a push.
+  event
+  // A person asked for it, also to continue an unfinished one.
+  manual
 }
 
 enum ReviewStatus {
@@ -246,6 +256,8 @@ model InferenceUsage {
   // The attempt of the review that asked.
   attempt        Int
   stage          InferenceStage
+  // Which instructions the model got. Null for requests from before this was recorded.
+  promptVersion  String?
   requestedModel String
   model          String
   provider       String?
@@ -257,6 +269,7 @@ model InferenceUsage {
   createdAt      DateTime       @default(now())
 
   @@index([reviewId])
+  @@index([createdAt])
 }
 
 enum InferenceStage {
@@ -281,6 +294,14 @@ model TraceEvent {
   finishedAt DateTime
 
   @@index([reviewId, startedAt])
+  @@index([finishedAt])
+}
+
+// The numbers of one finished day (UTC). They stay when the reviews and traces that they come from are deleted.
+model MetricDay {
+  day       DateTime @id @db.Date
+  data      Json
+  createdAt DateTime @default(now())
 }
 
 enum TraceOperation {

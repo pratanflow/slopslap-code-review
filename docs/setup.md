@@ -94,12 +94,17 @@ The API and the worker write one JSON object per line. Error messages are left o
 
 Every answer of the API has an `X-Request-Id` header. GitHub shows it for each webhook under the App's recent deliveries. All events that the request caused have the same `requestId`, also in the worker.
 
-An operator who is signed in to the dashboard can open these addresses of the API. They show the steps, attempts, times, and failures of a review, but not its repository or findings.
+An operator who is signed in to the dashboard can open these addresses of the API. They never show a repository or a finding.
 
 | Address | Shows |
 | --- | --- |
 | `/operations/reviews?requestId=<id>` | The reviews that a request led to |
 | `/operations/reviews/<id>` | One review. Its ID is the job ID in the queue monitor. |
+| `/operations/reviews` | The last 20 reviews in which a step failed |
+| `/operations/metrics?days=30` | Outcomes, times, failures, tokens, and charges of up to 90 days |
+| `/operations/pull-requests?days=30` | Totals of each pull request that had a review in this time |
+
+The dashboard shows the same data at <http://localhost:3001/operations>. Only operators have a link to it in the account menu. Days are in UTC.
 
 ## 5. Run the Docker images
 

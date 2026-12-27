@@ -414,6 +414,10 @@ Correlate request, review, and attempt identifiers from acceptance through publi
 
 For each inference stage, record the requested model, actual provider and model when available, prompt version, tokens, and price basis. A failed 100-token attempt followed by a 300-token success contributes 400 tokens. Replaying the completion event adds zero. Mark missing data unavailable and distinguish estimated costs from charges.
 
+The API saves the numbers of each finished UTC day in `MetricDay`, one hour after the day ends. A saved day never changes, so it survives the expiry of its traces and the deletion of its repositories, and nothing counts twice. It holds counts, durations, tokens, and charges for each model, but no ID of a review or repository. Days that are not saved yet are measured when an operator opens the page. Percentiles use every measured duration, not averages of days.
+
+Operators see totals for each pull request under its ID in Slopslap, without its repository or number. A finding counts as repeated if an earlier review reported the same kind and category in the same file and the code that it depends on is unchanged. A review counts as duplicate if an event, not a person, started it for a revision that already had a result.
+
 Alert operators when a compliant route is unavailable or recovery misses its deadline. Audit sign-in attempts, access denials, connection changes, and blocked routes. Keep raw content, reports, feedback, repository configuration, and credentials out of operational data.
 
 | Record | Expire after | Clock starts at |

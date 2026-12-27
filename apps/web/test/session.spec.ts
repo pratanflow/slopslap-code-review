@@ -15,9 +15,9 @@ afterEach(() => {
 
 describe('session requests', () => {
   it('returns the signed-in user', async () => {
-    const fetch = stubFetch(Response.json({ id: 'u1', name: 'alice' }));
+    const fetch = stubFetch(Response.json({ id: 'u1', name: 'alice', isOperator: false }));
 
-    expect(await fetchUser(api)).toEqual({ id: 'u1', name: 'alice' });
+    expect(await fetchUser(api)).toEqual({ id: 'u1', name: 'alice', isOperator: false });
     expect(fetch).toHaveBeenCalledWith(`${api}/me`, { credentials: 'include' });
   });
 

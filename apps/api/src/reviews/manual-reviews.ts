@@ -75,6 +75,7 @@ export class ManualReviews {
           pullRequestId: id,
           headSha,
           recoversId,
+          trigger: 'manual',
           requestId: currentContext().requestId,
           outboxEntry: { create: {} },
         },

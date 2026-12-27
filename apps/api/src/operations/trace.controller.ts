@@ -16,16 +16,21 @@ const TRACE = {
   },
 } satisfies Prisma.ReviewSelect;
 
+type TraceStep = Prisma.ReviewGetPayload<{ select: typeof TRACE }>['trace'][number];
+
+const MAX_FAILURES = 20;
+
 /** Shows operators what happened to a review (NFR-OBS-001). configureApp lets only operators reach this path. */
 @Controller(`${OPERATIONS_PATH}/reviews`)
 export class TraceController {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Find the reviews that an HTTP request led to. */
+  /** Find the reviews that an HTTP request led to. Without one, list the last reviews in which a step failed. */
   @Get()
   @Header('Cache-Control', 'no-store')
   async find(@Query('requestId') requestId: unknown) {
-    if (typeof requestId !== 'string' || !requestId) throw new BadRequestException('requestId is required.');
+    if (requestId === undefined) return { reviews: await this.listFailures() };
+    if (typeof requestId !== 'string' || !requestId) throw new BadRequestException('requestId must have a value.');
     const where = { requestId };
     const reviews = await this.prisma.review.findMany({ where, orderBy: { createdAt: 'asc' }, select: TRACE });
     return { reviews: reviews.map(present) };
@@ -38,6 +43,29 @@ export class TraceController {
     if (!review) throw new NotFoundException();
     return present(review);
   }
+
+  private async listFailures() {
+    const failures = await this.prisma.traceEvent.findMany({
+      where: { outcome: 'failed' },
+      orderBy: { finishedAt: 'desc' },
+      distinct: ['reviewId'],
+      take: MAX_FAILURES,
+      select: { reviewId: true },
+    });
+    const reviews = await this.prisma.review.findMany({
+      where: { id: { in: failures.map(({ reviewId }) => reviewId) } },
+      select: { ...TRACE, trace: { ...TRACE.trace, where: { outcome: 'failed' }, orderBy: { finishedAt: 'desc' } } },
+    });
+    return reviews
+      .map(({ trace, ...review }) => ({ ...review, failure: findCause(trace)! }))
+      .sort((a, b) => b.failure.finishedAt.getTime() - a.failure.finishedAt.getTime());
+  }
+}
+
+/** The last failure, latest first. If an attempt failed because of a step, the step says more. */
+function findCause([last, ...earlier]: TraceStep[]): TraceStep | undefined {
+  if (last?.operation !== 'attempt' || last.category === 'interrupted') return last;
+  return earlier.find(({ attempt }) => attempt === last.attempt) ?? last;
 }
 
 function present({ trace, ...review }: Prisma.ReviewGetPayload<{ select: typeof TRACE }>) {

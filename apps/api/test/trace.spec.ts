@@ -3,7 +3,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { CONFIG, JsonLogger, PrismaService, REVIEW_QUEUE } from '@slopslap/backend';
+import { CONFIG, JsonLogger, PrismaService, REVIEW_QUEUE, type TraceEvent } from '@slopslap/backend';
 import type { Queue } from 'bullmq';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -95,6 +95,7 @@ describe('NFR-OBS-001: follow a review from the event that triggered it', () => 
     expect(review).toMatchObject({
       headSha: 'b',
       requestId: last,
+      trigger: 'event',
       trace: [
         { operation: 'debounce', attempt: 0, startedAt: triggeredAt, finishedAt: review.createdAt },
         { operation: 'dispatch', attempt: 1, outcome: 'succeeded', category: null },
@@ -113,18 +114,19 @@ describe('NFR-OBS-001: follow a review from the event that triggered it', () => 
 
     expect(status).toBe(202);
     expect(headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await prisma.review.findFirst()).toMatchObject({ requestId: headers['x-request-id'] });
+    expect(await prisma.review.findFirst()).toMatchObject({ requestId: headers['x-request-id'], trigger: 'manual' });
   });
 
   it('records once that a worker stopped without a sign', async () => {
     const startedAt = new Date(Date.now() - 90_000);
+    const leaseExpiresAt = new Date(Date.now() - 1000);
     const { id } = await prisma.review.create({
       data: {
         headSha: 'a',
         status: 'running',
         attempts: 1,
         startedAt,
-        leaseExpiresAt: new Date(Date.now() - 1000),
+        leaseExpiresAt,
         pullRequest: { create: { number: 7, repositoryId } },
       },
     });
@@ -133,6 +135,9 @@ describe('NFR-OBS-001: follow a review from the event that triggered it', () => 
     expect(await prisma.traceEvent.findMany()).toMatchObject([
       { reviewId: id, attempt: 1, operation: 'attempt', outcome: 'failed', category: 'interrupted', startedAt },
     ]);
+    // The worker was last seen when it extended its claim, one minute before the claim ended.
+    const [{ finishedAt }] = (await prisma.traceEvent.findMany()) as [TraceEvent];
+    expect(finishedAt).toEqual(new Date(leaseExpiresAt.getTime() - 60_000));
   });
 
   it('logs the route of a request, but not its address', async () => {
@@ -210,7 +215,7 @@ describe('FR-DASH-004: show traces only to operators', () => {
     expect((await get(`/operations/reviews/${id}`, cookies)).body).toEqual(expected);
     expect((await get('/operations/reviews?requestId=q1', cookies)).body).toEqual({ reviews: [expected] });
     expect((await get('/operations/reviews?requestId=q2', cookies)).body).toEqual({ reviews: [] });
-    expect((await get('/operations/reviews', cookies)).status).toBe(400);
+    expect((await get('/operations/reviews?requestId=', cookies)).status).toBe(400);
     expect((await get('/operations/reviews/unknown', cookies)).status).toBe(404);
   });
 
