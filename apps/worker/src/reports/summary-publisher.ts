@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { type Attempt, type Finding, GitHubApp, heldBy, PrismaService } from '@slopslap/backend';
+import { type Attempt, type Finding, GitHubApp, groupFindings, heldBy, PrismaService } from '@slopslap/backend';
 import { advisoryCandidate, defectCandidate } from '../pipeline/candidate-prompt.js';
 import type { Evidence } from '../pipeline/line-range.js';
 import type { Coverage } from '../reviews/coverage.js';
@@ -49,23 +49,22 @@ export class SummaryPublisher {
   }
 }
 
-/** Leave out refuted claims, and claims whose checks did not finish. The coverage discloses the latter. */
 function selectFindings(findings: Finding[]): ReportFindings {
+  const { defects, advisories, unresolved } = groupFindings(findings);
   const read = ({ evidence }: Finding) => (evidence ?? []) as unknown as Evidence[];
-  const valid = findings.filter(({ outcome }) => outcome === 'valid');
   return {
-    defects: valid
-      .filter(({ kind }) => kind === 'defect')
-      .map((finding) => ({ candidate: defectCandidate.parse(finding.candidate), evidence: read(finding) })),
-    advisories: valid
-      .filter(({ kind }) => kind === 'advisory')
-      .map((finding) => ({ candidate: advisoryCandidate.parse(finding.candidate), evidence: read(finding) })),
-    unresolved: findings
-      .filter(({ outcome }) => outcome === 'unresolved')
-      .map((finding) => ({
-        candidate: (finding.kind === 'defect' ? defectCandidate : advisoryCandidate).parse(finding.candidate),
-        evidence: read(finding),
-        question: finding.question,
-      })),
+    defects: defects.map((finding) => ({
+      candidate: defectCandidate.parse(finding.candidate),
+      evidence: read(finding),
+    })),
+    advisories: advisories.map((finding) => ({
+      candidate: advisoryCandidate.parse(finding.candidate),
+      evidence: read(finding),
+    })),
+    unresolved: unresolved.map((finding) => ({
+      candidate: (finding.kind === 'defect' ? defectCandidate : advisoryCandidate).parse(finding.candidate),
+      evidence: read(finding),
+      question: finding.question,
+    })),
   };
 }
