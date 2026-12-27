@@ -9,9 +9,11 @@ import {
   type InferenceFailure,
   type InferenceStage,
   leaseEnd,
+  type Review,
   type Prisma,
   type PrismaClient,
 } from '@slopslap/backend';
+import { hashContext } from '../context/context-hash.js';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
 import { type InferenceClient, UnusableAnswerError, type Usage } from '../inference/inference-client.js';
 import {
@@ -25,6 +27,14 @@ import type { Candidates } from '../pipeline/find-candidates.js';
 import { type VerdictAnswer, verdictAnswer } from '../pipeline/verdict-prompt.js';
 import type { Verification } from '../pipeline/verify-candidate.js';
 import { type Coverage, measureCoverage } from './coverage.js';
+
+/** A claim of one review, and the code that it depends on. */
+export interface FindingInContext {
+  id: string;
+  kind: Finding['kind'];
+  contextHash: string;
+  candidate: DefectCandidate | AdvisoryCandidate;
+}
 
 /** A saved claim whose checks are not finished. */
 export interface OpenFinding {
@@ -41,7 +51,7 @@ export interface OpenFinding {
 export class ReviewCheckpoints {
   constructor(
     private readonly prisma: PrismaClient,
-    private readonly attempt: Attempt,
+    private readonly attempt: Attempt & Pick<Review, 'pullRequestId'>,
   ) {}
 
   /** Ask through the client and save what each answer used, even if the answer or the review is useless. */
@@ -110,7 +120,7 @@ export class ReviewCheckpoints {
     return saved?.findings.map(readFinding);
   }
 
-  async saveCandidates(bundle: Bundle, baseSha: string, candidates: Candidates): Promise<OpenFinding[]> {
+  async saveCandidates(bundle: Bundle, input: ReviewInput, candidates: Candidates): Promise<OpenFinding[]> {
     const { defects, advisories, gaps, unsupported, promptVersion } = candidates;
     const claims = [
       ...defects.map((candidate) => ({ kind: 'defect' as const, candidate })),
@@ -120,7 +130,8 @@ export class ReviewCheckpoints {
       tx.reviewedBundle.create({
         data: {
           reviewId: this.attempt.id,
-          key: keyOf(bundle, baseSha),
+          key: keyOf(bundle, input.baseSha),
+          contextHash: hashContext(bundle, input),
           paths: storable(bundle.files.map(({ path }) => path)),
           gaps: storable(gaps),
           unsupported,
@@ -195,6 +206,57 @@ export class ReviewCheckpoints {
         data: { ...result, evidence: storable(evidence), question: question && clean(question) },
       }),
     );
+  }
+
+  /**
+   * Find what people dismissed in other reviews of this pull request, as far as its code is still the same. Leave out
+   * dismissals that this review already has a copy of.
+   */
+  async findDismissed(input: ReviewInput): Promise<FindingInContext[]> {
+    const known = await this.prisma.findingDismissal.findMany({
+      where: { finding: { bundle: { reviewId: this.attempt.id } } },
+      select: { originId: true },
+    });
+    const findings = await this.findInContext(input, {
+      dismissal: { is: { originId: { notIn: known.map(({ originId }) => originId) } } },
+      bundle: { review: { id: { not: this.attempt.id }, pullRequestId: this.attempt.pullRequestId } },
+    });
+    // Several reviews can have a copy of the same dismissal.
+    return [...new Map(findings.map((finding) => [finding.dismissal!.originId, finding])).values()];
+  }
+
+  /** Find what this review would report as active. */
+  findActive(input: ReviewInput): Promise<FindingInContext[]> {
+    return this.findInContext(input, {
+      dismissal: { is: null },
+      outcome: { in: ['valid', 'unresolved'] },
+      bundle: { reviewId: this.attempt.id },
+    });
+  }
+
+  private async findInContext(input: ReviewInput, where: Prisma.FindingWhereInput) {
+    const hashes = input.bundles.flatMap((bundle) => hashContext(bundle, input) ?? []);
+    const findings = await this.prisma.finding.findMany({
+      where: { AND: [where, { bundle: { contextHash: { in: hashes } } }] },
+      include: { bundle: { select: { contextHash: true } }, dismissal: true },
+      orderBy: [{ bundle: { createdAt: 'asc' } }, { position: 'asc' }],
+    });
+    return findings.map(({ dismissal, bundle, ...finding }) => {
+      const { id, candidate } = readFinding(finding);
+      return { id, candidate, dismissal, kind: finding.kind, contextHash: bundle.contextHash! };
+    });
+  }
+
+  /** Dismiss a finding of this review like an earlier one, unless a person has just reversed that dismissal. */
+  async carryDismissal(fromId: string, toId: string): Promise<void> {
+    await this.save(async (tx) => {
+      // The unchanged value locks the row, so that a reversal waits and then also deletes the copy.
+      const [dismissal] = await tx.findingDismissal.updateManyAndReturn({
+        where: { findingId: fromId },
+        data: { findingId: fromId },
+      });
+      if (dismissal) await tx.findingDismissal.create({ data: { ...dismissal, findingId: toId } });
+    });
   }
 
   /** Change the results only while this attempt holds the review. */

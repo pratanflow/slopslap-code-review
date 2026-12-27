@@ -76,6 +76,12 @@ export function FindingDismissal({ finding: { id, dismissal }, target, hasMoved,
             By {dismissal.by ?? 'a deleted account'}, <Time value={dismissal.at} />
           </p>
           {dismissal.note && <p className="mt-1 break-words whitespace-pre-wrap">{dismissal.note}</p>}
+          {dismissal.isCarried && (
+            <p className="mt-1">
+              Kept from an earlier review of this pull request, because the finding and the code around it are the same.
+              {target && ' Restoring it also applies there.'}
+            </p>
+          )}
           {problem}
         </InlineAlert>
       )}
@@ -93,8 +99,8 @@ export function FindingDismissal({ finding: { id, dismissal }, target, hasMoved,
         <>
           <p className="text-[13px] font-medium">Dismiss as intended behavior</p>
           <p className="mt-0.5 text-[13px] text-zinc-600">
-            The finding stays in this report, but no longer counts here or in the summary on GitHub. You can restore it
-            at any time.
+            The finding stays in this report, but no longer counts here or in the summary on GitHub. It stays dismissed
+            in later reviews of this pull request until the code around it changes. You can restore it at any time.
           </p>
           <textarea
             autoFocus

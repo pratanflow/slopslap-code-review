@@ -225,7 +225,7 @@ describe('FR-AUTH-002: end of access', () => {
 });
 
 describe('FR-FEEDBACK-002: dismissed findings', () => {
-  const dismissal = { by: 'alice', at: '2027-01-01T10:05:00.000Z', note: '<b>Checked.</b>' };
+  const dismissal = { by: 'alice', at: '2027-01-01T10:05:00.000Z', note: '<b>Checked.</b>', isCarried: false };
   const dismissed = [{ ...finding, dismissal }];
 
   it('keeps them visible with their result, apart from the active ones', () => {
@@ -236,6 +236,9 @@ describe('FR-FEEDBACK-002: dismissed findings', () => {
     expect(text).toContain('Dismissed as intended behavior By alice,');
     expect(html).toContain('&lt;b&gt;Checked.');
     expect(html).not.toContain('Restore finding');
+    expect(text).not.toContain('Kept from an earlier review');
+    const carried = renderReport({}, { dismissed: [{ ...finding, dismissal: { ...dismissal, isCarried: true } }] });
+    expect(textOf(carried)).toContain('Kept from an earlier review');
   });
 
   it('does not suggest that an incomplete review is clean', () => {

@@ -74,7 +74,7 @@ describe('FR-FEEDBACK-002: dismiss intended behavior', () => {
     const before = await prisma.finding.findUniqueOrThrow({ where: { id: findingId } });
     const response = await dismiss({ note: ' The caller checks. ' });
 
-    const dismissal = { by: alice.login, at: expect.any(String), note: 'The caller checks.' };
+    const dismissal = { by: alice.login, at: expect.any(String), note: 'The caller checks.', isCarried: false };
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ dismissal });
     expect(await show()).toMatchObject({ defects: [], dismissed: [{ id: findingId, severity: 'high', dismissal }] });
@@ -86,7 +86,7 @@ describe('FR-FEEDBACK-002: dismiss intended behavior', () => {
 
   it('makes the finding active again after a reversal, also by another user', async () => {
     await prisma.user.create({ data: { id: 'bob', name: 'bob', email: 'bob@example.com' } });
-    await prisma.findingDismissal.create({ data: { findingId, userId: 'bob' } });
+    await prisma.findingDismissal.create({ data: { findingId, originId: findingId, userId: 'bob' } });
     // It keeps the first dismissal.
     expect((await dismiss({ note: 'Mine.' })).body.dismissal).toMatchObject({ by: 'bob', note: null });
 
@@ -94,6 +94,36 @@ describe('FR-FEEDBACK-002: dismiss intended behavior', () => {
     expect((await restore()).status).toBe(200);
     expect(await show()).toMatchObject({ defects: [{ id: findingId, dismissal: null }], dismissed: [] });
     expect((await get('/overview')).activeDefects.high).toBe(1);
+  });
+
+  it('is reversed in every review that shares the dismissal, and in no other', async () => {
+    const [later, other] = [await saveFinding('1'), await saveFinding('1')];
+    await dismiss({ note: 'Intended.' });
+    await dismiss({}, path(other.findingId));
+    await prisma.findingDismissal.create({ data: { findingId: later.findingId, originId: findingId } });
+    const { body } = await request(app.getHttpServer())
+      .get(`/repositories/${repositoryId}/reviews/${later.reviewId}`)
+      .set('Cookie', cookies);
+    expect(body.report.dismissed).toMatchObject([{ dismissal: { isCarried: true } }]);
+
+    await restore(path(later.findingId));
+    expect(await prisma.findingDismissal.findMany()).toMatchObject([{ findingId: other.findingId }]);
+  });
+
+  it('also reverses a copy that a review adds at the same moment', async () => {
+    const later = await saveFinding('1');
+    await dismiss();
+    let restored: Promise<unknown> | undefined;
+    await prisma.$transaction(async (tx) => {
+      // The worker locks the dismissal like this before it copies it.
+      await tx.findingDismissal.update({ where: { findingId }, data: { findingId } });
+      restored = restore().then(({ status }) => expect(status).toBe(200));
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await tx.findingDismissal.create({ data: { findingId: later.findingId, originId: findingId } });
+    });
+    await restored;
+
+    expect(await prisma.findingDismissal.count()).toBe(0);
   });
 
   it('has the summary on GitHub corrected, but only after a change and if there is one', async () => {
@@ -130,7 +160,7 @@ describe('FR-FEEDBACK-002: protect dismissals', () => {
     expect((await dismiss()).status).toBe(404);
     expect(await prisma.findingDismissal.count()).toBe(0);
 
-    await prisma.findingDismissal.create({ data: { findingId } });
+    await prisma.findingDismissal.create({ data: { findingId, originId: findingId } });
     expect((await restore()).status).toBe(404);
     expect((await show()).dismissed).toHaveLength(1);
   });

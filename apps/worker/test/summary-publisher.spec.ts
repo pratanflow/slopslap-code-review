@@ -186,7 +186,7 @@ describe('FR-FEEDBACK-002: correct the summary after a dismissal', () => {
   }
   async function dismiss(claim: string): Promise<void> {
     const { id: findingId } = await prisma.finding.findFirstOrThrow({ where: { candidate: { path: ['claim'], equals: claim } } });
-    await prisma.findingDismissal.create({ data: { findingId, note: 'Private.' } });
+    await prisma.findingDismissal.create({ data: { findingId, originId: findingId, note: 'Private.' } });
     await request();
   }
 
