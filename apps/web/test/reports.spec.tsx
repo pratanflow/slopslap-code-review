@@ -46,8 +46,9 @@ const finding: Finding = {
   evidence: [{ path: 'src/cart.ts', startLine: 2, endLine: 2, observation: 'Returns 0.' }],
   question: null,
   feedback: { correct: 0, incorrect: 0, unsure: 0, own: null },
+  dismissal: null,
 };
-const report: Report = { filesTotal: 2, filesReviewed: 2, gaps: [], defects: [], advisories: [], unresolved: [] };
+const report: Report = { filesTotal: 2, filesReviewed: 2, gaps: [], defects: [], advisories: [], unresolved: [], dismissed: [] };
 
 const renderReport = (review: Partial<ReviewDetails> = {}, changes: Partial<Report> | null = {}) =>
   renderToStaticMarkup(
@@ -60,9 +61,9 @@ const renderRow = (changes: Partial<ListedReview>) =>
 
 describe('FR-DASH-002: review history', () => {
   it('names the pull request, revision, status, duration, and counts', () => {
-    const text = renderRow({ counts: { defects: 1, unresolved: 0, advisories: 2 } });
+    const text = renderRow({ counts: { defects: 1, unresolved: 0, advisories: 2, dismissed: 3 } });
 
-    for (const part of ['#7', 'abcdef1', 'Completed', 'Current', '1 confirmed defect', '2 advisories', 'took 1 min 30 s']) {
+    for (const part of ['#7', 'abcdef1', 'Completed', 'Current', '1 confirmed defect', '2 advisories', '3 dismissed', 'took 1 min 30 s']) {
       expect(text).toContain(part);
     }
   });
@@ -84,7 +85,7 @@ describe('FR-DASH-002: review history', () => {
   });
 
   it('filters by progress, defects, and missing results', () => {
-    const found = { defects: 1, unresolved: 0, advisories: 0 };
+    const found = { defects: 1, unresolved: 0, advisories: 0, dismissed: 0 };
     const filtersOf = (changes: Partial<ListedReview>) =>
       (['all', 'active', 'defects', 'unfinished'] as const).filter((filter) =>
         matchesFilter({ ...base, counts: null, ...changes }, filter),
@@ -220,5 +221,38 @@ describe('FR-AUTH-002: end of access', () => {
       renderToStaticMarkup(<LoadStatus apiUrl={api} subject="the report" isLoaded={false} error={error} />);
     expect(render(new SignedOutError(''))).toContain('Sign in with GitHub');
     expect(render(new AccessError('No access.'))).not.toContain('Sign in with GitHub');
+  });
+});
+
+describe('FR-FEEDBACK-002: dismissed findings', () => {
+  const dismissal = { by: 'alice', at: '2027-01-01T10:05:00.000Z', note: '<b>Checked.</b>' };
+  const dismissed = [{ ...finding, dismissal }];
+
+  it('keeps them visible with their result, apart from the active ones', () => {
+    const html = renderReport({}, { dismissed });
+    const text = textOf(html);
+
+    expect(text).toMatch(/Confirmed defects 0 .*1 dismissed.*None left\. .*Dismissed Someone decided.*High edge case Divides by zero\./);
+    expect(text).toContain('Dismissed as intended behavior By alice,');
+    expect(html).toContain('&lt;b&gt;Checked.');
+    expect(html).not.toContain('Restore finding');
+  });
+
+  it('does not suggest that an incomplete review is clean', () => {
+    expect(textOf(renderReport({ status: 'partial' }, { dismissed }))).toContain('The rest of the change was not reviewed.');
+  });
+
+  it('offers a change only to users who can write', () => {
+    const target = { apiUrl: api, repositoryId: 'r1', onChanged: () => {} };
+    const show = (changes: Partial<Report>, canWrite: boolean) =>
+      renderToStaticMarkup(
+        <ReportView
+          review={{ ...base, repository: { owner: 'acme', name: 'shop', permission: 'write' }, report: { ...report, ...changes } }}
+          target={canWrite ? target : undefined}
+        />,
+      );
+    expect(show({ dismissed }, true)).toContain('Restore finding');
+    expect(show({ defects: [finding] }, true)).toContain('Is this intended behavior?');
+    expect(show({ defects: [finding] }, false)).not.toContain('Is this intended behavior?');
   });
 });

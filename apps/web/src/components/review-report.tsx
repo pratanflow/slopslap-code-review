@@ -16,12 +16,12 @@ interface Props {
 export function ReviewReport({ apiUrl, repositoryId, reviewId }: Props) {
   const load = useCallback(() => fetchReview(apiUrl, repositoryId, reviewId), [apiUrl, repositoryId, reviewId]);
   const { data, error, refresh } = usePolled(load, isActive);
-  const canRate = data !== undefined && data.repository.permission !== 'read';
-  const target = useMemo(() => ({ apiUrl, repositoryId, onRated: refresh }), [apiUrl, repositoryId, refresh]);
+  const canWrite = data !== undefined && data.repository.permission !== 'read';
+  const target = useMemo(() => ({ apiUrl, repositoryId, onChanged: refresh }), [apiUrl, repositoryId, refresh]);
   return (
     <>
       <LoadStatus apiUrl={apiUrl} subject="the report" isLoaded={data !== undefined} error={error} />
-      {data && <ReportView review={data} target={canRate ? target : undefined} />}
+      {data && <ReportView review={data} target={canWrite ? target : undefined} />}
     </>
   );
 }

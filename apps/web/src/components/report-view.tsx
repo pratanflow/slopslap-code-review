@@ -1,11 +1,12 @@
 import { Bug, CircleHelp, Lightbulb } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import AIStackTrace from '@/components/kokonutui/ai-stack-trace';
 import { Panel, StatusMark, Ticks, type Tone } from '@/components/kokonutui/ai-test-results';
 import InlineAlert from '@/components/kokonutui/inline-alert';
 import Loader from '@/components/kokonutui/loader';
 import MetricCard from '@/components/kokonutui/metric-card';
-import { FindingFeedback, type RatingTarget } from '@/components/finding-feedback';
+import { FindingDismissal } from '@/components/finding-dismissal';
+import { FindingFeedback } from '@/components/finding-feedback';
 import { CurrentBadge, Time, toneOf } from '@/components/review-status';
 import { SEVERITIES } from '@/components/severities';
 import {
@@ -14,6 +15,7 @@ import {
   describeDuration,
   describeStatus,
   type Finding,
+  type FindingTarget,
   type Gap,
   isActive,
   linkToCode,
@@ -26,8 +28,8 @@ const MAX_TICKS = 40;
 
 interface Props {
   review: ReviewDetails;
-  /** Set if the user may rate findings. */
-  target?: RatingTarget;
+  /** Set if the user may rate and dismiss findings. */
+  target?: FindingTarget;
 }
 
 /** Shows one review and its report. Every text from the model is plain text, so it cannot add links or markup. */
@@ -76,10 +78,20 @@ function MissingReport({ review }: { review: ReviewDetails }) {
 }
 
 function ReportBody({ review, report, target }: Props & { report: Report }) {
-  const { advisories, unresolved, gaps } = report;
+  const { advisories, unresolved, dismissed, gaps } = report;
+  const [movedId, setMovedId] = useState<string>();
   const defects = SEVERITIES.flatMap(({ id }) => report.defects.filter(({ severity }) => severity === id));
   const notReviewed = gaps.filter(({ isReviewed }) => !isReviewed);
-  const show = (finding: Finding) => <FindingItem key={finding.id} finding={finding} review={review} target={target} />;
+  const show = (finding: Finding) => (
+    <FindingItem
+      key={finding.id}
+      finding={finding}
+      review={review}
+      target={target}
+      hasMoved={finding.id === movedId}
+      onMove={() => setMovedId(finding.id)}
+    />
+  );
   return (
     <>
       {!review.isCurrent && (
@@ -109,12 +121,13 @@ function ReportBody({ review, report, target }: Props & { report: Report }) {
           <p className="mt-3 text-sm text-zinc-600">{describeCoverage(review, report)}</p>
           <p className="mt-auto pt-3 text-sm text-zinc-600">
             {count(unresolved.length, 'open question')} · {count(advisories.length, 'advisory', 'advisories')}
+            {dismissed.length > 0 && ` · ${dismissed.length} dismissed`}
           </p>
         </Panel>
       </div>
 
       <Section title="Confirmed defects">
-        {defects.length > 0 ? defects.map(show) : <NoDefects review={review} />}
+        {defects.length > 0 ? defects.map(show) : <NoDefects review={review} report={report} />}
       </Section>
       {unresolved.length > 0 && (
         <Section title="Needs human verification" note="Slopslap could neither confirm nor refute these.">
@@ -125,6 +138,11 @@ function ReportBody({ review, report, target }: Props & { report: Report }) {
       {advisories.length > 0 && (
         <Section title="Optional advisories" note="Ideas for easier maintenance. They are not defects.">
           {advisories.map(show)}
+        </Section>
+      )}
+      {dismissed.length > 0 && (
+        <Section title="Dismissed" note="Someone decided that these describe intended behavior. They do not count.">
+          {dismissed.map(show)}
         </Section>
       )}
       <Gaps title="Reviewed with less context" tone="skip" gaps={gaps.filter(({ isReviewed }) => isReviewed)} />
@@ -142,11 +160,11 @@ function coverageTones({ filesReviewed, filesTotal }: Report): Tone[] {
   return Array.from({ length }, (_, index) => (index < reviewed ? 'pass' : 'warn'));
 }
 
-function NoDefects({ review }: { review: ReviewDetails }) {
+function NoDefects({ review, report }: { review: ReviewDetails; report: Report }) {
   return (
     <Panel className="flex items-center gap-3 p-4 text-sm">
       <StatusMark tone={toneOf(review)} />
-      <p>{describeNoDefects(review)}</p>
+      <p>{describeNoDefects(review, report)}</p>
     </Panel>
   );
 }
@@ -161,7 +179,13 @@ function Section({ title, note, children }: { title: string; note?: string; chil
   );
 }
 
-function FindingItem({ finding, review, target }: Props & { finding: Finding }) {
+interface ItemProps extends Props {
+  finding: Finding;
+  hasMoved: boolean;
+  onMove: () => void;
+}
+
+function FindingItem({ finding, review, target, hasMoved, onMove }: ItemProps) {
   const { severity, category, location, claim, trigger, consequence, evidence, question } = finding;
   return (
     <AIStackTrace
@@ -174,7 +198,19 @@ function FindingItem({ finding, review, target }: Props & { finding: Finding }) 
         href: linkToCode(review.repository, review.headSha, item),
         observation: item.observation,
       }))}
-      footer={<FindingFeedback finding={finding} target={target} />}
+      footer={
+        <>
+          <FindingFeedback finding={finding} target={target} />
+          <FindingDismissal
+            // Start again after a change, even if the finding stays in its place.
+            key={String(finding.dismissal !== null)}
+            finding={finding}
+            target={target}
+            hasMoved={hasMoved}
+            onMove={onMove}
+          />
+        </>
+      }
     >
       <p className="text-[13px]">
         <ExternalLink href={linkToCode(review.repository, review.headSha, location)}>
@@ -189,6 +225,10 @@ function FindingItem({ finding, review, target }: Props & { finding: Finding }) 
       </dl>
     </AIStackTrace>
   );
+}
+
+function isConfirmedDefect({ kind, question }: Finding): boolean {
+  return kind === 'defect' && question === null;
 }
 
 function describeKind({ kind, severity, question }: Finding) {
@@ -261,9 +301,14 @@ function describeCoverage({ status }: ReviewDetails, { filesReviewed, filesTotal
   return `The review is complete. ${files}`;
 }
 
-function describeNoDefects({ status }: ReviewDetails): string {
+function describeNoDefects({ status }: ReviewDetails, { dismissed }: Report): string {
   if (status === 'failed') return 'Nothing was checked, so this says nothing about the change.';
-  if (status === 'partial') return 'None in the reviewed part. The rest of the change may contain defects.';
+  const isIncomplete = status === 'partial';
+  if (dismissed.some(isConfirmedDefect)) {
+    const rest = isIncomplete ? ' The rest of the change was not reviewed.' : '';
+    return `None left. All confirmed defects were dismissed as intended behavior.${rest}`;
+  }
+  if (isIncomplete) return 'None in the reviewed part. The rest of the change may contain defects.';
   return 'None found. The change may still contain problems that the review did not find.';
 }
 

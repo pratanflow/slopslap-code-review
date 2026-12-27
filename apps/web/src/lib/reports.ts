@@ -1,4 +1,4 @@
-import type { Feedback } from './ratings';
+import type { Dismissal, Feedback } from './ratings';
 import { AccessError, RequestError, send } from './request';
 
 export type ReviewStatus = 'queued' | 'running' | 'completed' | 'partial' | 'failed' | 'cancelled';
@@ -19,7 +19,7 @@ interface Review {
 
 export interface ListedReview extends Review {
   /** Null if the review has no report. */
-  counts: { defects: number; advisories: number; unresolved: number } | null;
+  counts: { defects: number; advisories: number; unresolved: number; dismissed: number } | null;
 }
 
 export interface ReviewHistory {
@@ -46,6 +46,15 @@ export interface Finding {
   evidence: (CodeRange & { observation: string })[];
   question: string | null;
   feedback: Feedback;
+  dismissal: Dismissal | null;
+}
+
+/** What is needed to change findings. Only users with write access have it. */
+export interface FindingTarget {
+  apiUrl: string;
+  repositoryId: string;
+  /** Called after a change. */
+  onChanged: () => void;
 }
 
 export interface Gap {
@@ -63,6 +72,8 @@ export interface Report {
   defects: Finding[];
   advisories: Finding[];
   unresolved: Finding[];
+  /** Findings of any kind that no longer count, because they describe intended behavior. */
+  dismissed: Finding[];
 }
 
 export interface ReviewDetails extends Review {

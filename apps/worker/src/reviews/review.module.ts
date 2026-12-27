@@ -4,6 +4,7 @@ import { type BackendConfig, CONFIG, DatabaseModule, GitHubApp, REVIEW_QUEUE } f
 import { ReviewInputReader } from '../context/review-input-reader.js';
 import { InlinePublisher } from '../reports/inline-publisher.js';
 import { SummaryPublisher } from '../reports/summary-publisher.js';
+import { SummaryUpdates } from '../reports/summary-updates.js';
 import { ReviewExecution } from './review-execution.js';
 import { ReviewProcessor } from './review-processor.js';
 import { ReviewRunner } from './review-runner.js';
@@ -24,6 +25,7 @@ import { ReviewRunner } from './review-runner.js';
     ReviewInputReader,
     ReviewRunner,
     SummaryPublisher,
+    SummaryUpdates,
     InlinePublisher,
   ],
 })

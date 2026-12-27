@@ -19,7 +19,7 @@ import type { ReviewInput } from '../context/review-input.js';
 import { ReviewInputReader } from '../context/review-input-reader.js';
 import { InlinePublisher } from '../reports/inline-publisher.js';
 import { SummaryPublisher } from '../reports/summary-publisher.js';
-import type { Coverage } from './coverage.js';
+import { type Coverage, readCoverage } from './coverage.js';
 import { storable } from './review-checkpoints.js';
 import { ReviewRunner, TransientReviewError } from './review-runner.js';
 
@@ -161,12 +161,6 @@ export class ReviewExecution {
       // The next heartbeat tries again. The lease outlasts several missed ones.
     }
   }
-}
-
-/** The result of an earlier attempt that finished the analysis but not the publication. */
-function readCoverage({ outcome, filesTotal, filesReviewed, gaps }: Review): Coverage | undefined {
-  if (outcome === null) return undefined;
-  return { status: outcome, filesTotal, filesReviewed, gaps } as Coverage;
 }
 
 /** Wait longer after each attempt. The random part keeps failed reviews from all returning together. */

@@ -5,6 +5,8 @@ export interface ReportGroups<T> {
   advisories: T[];
   /** Claims that the checks could neither confirm nor refute. */
   unresolved: T[];
+  /** Findings of any kind that a person dismissed as intended behavior (FR-FEEDBACK-002). */
+  dismissed: T[];
 }
 
 /**
@@ -12,11 +14,16 @@ export interface ReportGroups<T> {
  * (FR-REPORT-001). Refuted claims are left out, and so are claims whose checks did not finish, which the coverage
  * discloses.
  */
-export function groupFindings<T extends Pick<Finding, 'kind' | 'outcome'>>(findings: T[]): ReportGroups<T> {
-  const valid = findings.filter(({ outcome }) => outcome === 'valid');
+export function groupFindings<T extends Pick<Finding, 'kind' | 'outcome'> & { dismissal: object | null }>(
+  findings: T[],
+): ReportGroups<T> {
+  const shown = findings.filter(({ outcome }) => outcome === 'valid' || outcome === 'unresolved');
+  const active = shown.filter(({ dismissal }) => dismissal === null);
+  const valid = active.filter(({ outcome }) => outcome === 'valid');
   return {
     defects: valid.filter(({ kind }) => kind === 'defect'),
     advisories: valid.filter(({ kind }) => kind === 'advisory'),
-    unresolved: findings.filter(({ outcome }) => outcome === 'unresolved'),
+    unresolved: active.filter(({ outcome }) => outcome === 'unresolved'),
+    dismissed: shown.filter(({ dismissal }) => dismissal !== null),
   };
 }

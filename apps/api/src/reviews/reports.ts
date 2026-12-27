@@ -11,6 +11,7 @@ import {
   type Review,
   type ReviewStatus,
 } from '@slopslap/backend';
+import { type DismissalWithAuthor, presentDismissal, WITH_AUTHOR } from './dismissals.js';
 import { WITH_REPORT } from './published.js';
 import { presentFeedback } from './ratings.js';
 
@@ -27,7 +28,7 @@ interface SavedClaim {
   openQuestion: string | null;
 }
 
-type RatedFinding = Finding & { ratings: FindingRating[] };
+type RatedFinding = Finding & { ratings: FindingRating[]; dismissal: DismissalWithAuthor | null };
 type ListedReview = Review & { pullRequest: PullRequest };
 
 /** Reads reviews for the dashboard. The caller has checked access to the repository. */
@@ -50,15 +51,20 @@ export class Reports {
       take: PAGE_SIZE + 1,
       include: {
         pullRequest: true,
-        bundles: { select: { findings: { select: { kind: true, outcome: true } } } },
+        bundles: { select: { findings: { select: { kind: true, outcome: true, dismissal: true } } } },
       },
     });
     const page = found.slice(0, PAGE_SIZE);
     const current = await this.findCurrent(page);
     return {
       reviews: page.map(({ bundles, ...review }) => {
-        const { defects, advisories, unresolved } = groupFindings(bundles.flatMap(({ findings }) => findings));
-        const counts = { defects: defects.length, advisories: advisories.length, unresolved: unresolved.length };
+        const { defects, advisories, unresolved, dismissed } = groupFindings(bundles.flatMap(({ findings }) => findings));
+        const counts = {
+          defects: defects.length,
+          advisories: advisories.length,
+          unresolved: unresolved.length,
+          dismissed: dismissed.length,
+        };
         // Without a report, zero would look like a clean result.
         return { ...present(review, current), counts: hasReport(review) ? counts : null };
       }),
@@ -73,14 +79,14 @@ export class Reports {
         pullRequest: true,
         bundles: {
           orderBy: { createdAt: 'asc' },
-          include: { findings: { orderBy: { position: 'asc' }, include: { ratings: true } } },
+          include: { findings: { orderBy: { position: 'asc' }, include: { ratings: true, dismissal: WITH_AUTHOR } } },
         },
       },
     });
     // The same reply as for a repository that the user may not see.
     if (!review) throw new NotFoundException();
 
-    const { defects, advisories, unresolved } = groupFindings(review.bundles.flatMap(({ findings }) => findings));
+    const { defects, advisories, unresolved, dismissed } = groupFindings(review.bundles.flatMap(({ findings }) => findings));
     const presentOne = (finding: RatedFinding) => presentFinding(finding, userId);
     const report = {
       filesTotal: review.filesTotal,
@@ -89,6 +95,8 @@ export class Reports {
       defects: defects.map(presentOne),
       advisories: advisories.map(presentOne),
       unresolved: unresolved.map(presentOne),
+      /** Findings of any kind that no longer count. */
+      dismissed: dismissed.map(presentOne),
     };
     return {
       ...present(review, await this.findCurrent([review])),
@@ -96,12 +104,12 @@ export class Reports {
     };
   }
 
-  /** Find the confirmed defects in the current reports of these repositories. */
+  /** Find the confirmed defects that nobody dismissed in the current reports of these repositories. */
   async findActiveDefects(repositoryIds: string[]): Promise<{ severity?: string }[]> {
     const current = await this.findCurrentWhere({ repositoryId: { in: repositoryIds } });
     const findings = await this.prisma.finding.findMany({
       where: { bundle: { reviewId: { in: [...current] } } },
-      select: { kind: true, outcome: true, candidate: true },
+      select: { kind: true, outcome: true, dismissal: true, candidate: true },
     });
     return groupFindings(findings).defects.map(({ candidate }) => candidate as unknown as SavedClaim);
   }
@@ -156,7 +164,8 @@ function present(review: ListedReview, current: Set<string>) {
   };
 }
 
-function presentFinding({ id, kind, candidate, outcome, evidence, question, ratings }: RatedFinding, userId: string) {
+function presentFinding(finding: RatedFinding, userId: string) {
+  const { id, kind, candidate, outcome, evidence, question, ratings, dismissal } = finding;
   const { location, category, severity, claim, trigger, consequence, openQuestion } = candidate as unknown as SavedClaim;
   return {
     id,
@@ -171,5 +180,6 @@ function presentFinding({ id, kind, candidate, outcome, evidence, question, rati
     /** What a person must find out, if the checks could not decide. */
     question: outcome === 'unresolved' ? (question ?? openQuestion) : null,
     feedback: presentFeedback(ratings, userId),
+    dismissal: presentDismissal(dismissal),
   };
 }

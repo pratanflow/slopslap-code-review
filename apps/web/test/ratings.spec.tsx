@@ -1,12 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FindingFeedback } from '../src/components/finding-feedback.js';
-import { type Feedback, saveRating } from '../src/lib/ratings.js';
+import { type Feedback, saveDismissal, saveRating } from '../src/lib/ratings.js';
 import type { Finding } from '../src/lib/reports.js';
 
 const api = 'http://api.test';
 const none: Feedback = { correct: 0, incorrect: 0, unsure: 0, own: null };
-const target = { apiUrl: api, repositoryId: 'r1', onRated: () => {} };
+const target = { apiUrl: api, repositoryId: 'r1', onChanged: () => {} };
 
 function stubFetch(status: number, body: object = {}) {
   const fetch = vi.fn(async (_url: string, _init?: RequestInit) => Response.json(body, { status }));
@@ -39,6 +39,27 @@ describe('FR-FEEDBACK-001: rating requests', () => {
   ])('explains HTTP %i', async (status, message) => {
     stubFetch(status);
     await expect(saveRating(api, 'r1', 'f1', null)).rejects.toThrow(message);
+  });
+});
+
+describe('FR-FEEDBACK-002: dismissal requests', () => {
+  it('dismisses and restores one finding', async () => {
+    const fetch = stubFetch(200);
+    await saveDismissal(api, 'r1', 'f1', { note: 'Intended.' });
+    expect(fetch).toHaveBeenLastCalledWith(
+      `${api}/repositories/r1/findings/f1/dismissal`,
+      expect.objectContaining({ method: 'PUT', body: '{"note":"Intended."}' }),
+    );
+    await saveDismissal(api, 'r1', 'f1', null);
+    expect(fetch).toHaveBeenLastCalledWith(`${api}/repositories/r1/findings/f1/dismissal`, { method: 'DELETE', credentials: 'include' });
+  });
+
+  it.each([
+    [404, /no longer change/],
+    [500, /could not be changed/],
+  ])('explains HTTP %i', async (status, message) => {
+    stubFetch(status);
+    await expect(saveDismissal(api, 'r1', 'f1', null)).rejects.toThrow(message);
   });
 });
 

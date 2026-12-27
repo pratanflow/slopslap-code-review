@@ -1,4 +1,4 @@
-import type { CoverageGap, InferenceFailure } from '@slopslap/backend';
+import type { CoverageGap, InferenceFailure, Review } from '@slopslap/backend';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
 
 /** How much of a change was reviewed (NFR-REL-001). */
@@ -41,4 +41,10 @@ export function measureCoverage({ bundles, gaps }: ReviewInput, results: BundleR
     filesReviewed,
     gaps: all,
   };
+}
+
+/** Read the saved result of a finished analysis, or return undefined if there is none. */
+export function readCoverage({ outcome, filesTotal, filesReviewed, gaps }: Review): Coverage | undefined {
+  if (outcome === null) return undefined;
+  return { status: outcome, filesTotal, filesReviewed, gaps } as Coverage;
 }
