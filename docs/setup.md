@@ -127,7 +127,7 @@ git grep "FR-AUTH-002" -- apps
 
 ### Check with a real model
 
-This check is not part of `pnpm test` or CI. It sends synthetic code to the model in `REVIEW_MODEL` and needs a working `OPENROUTER_API_KEY`, network access, and the local PostgreSQL. One run with Claude Haiku 5.5 took about a minute and cost less than $0.01.
+This check is not part of `pnpm test` or CI. It sends synthetic code to the model in `REVIEW_MODEL` and needs a working `OPENROUTER_API_KEY`, network access, and the local PostgreSQL. One run with Claude Haiku 5.5 took about a minute and a half and cost less than $0.02.
 
 ```sh
 pnpm --filter @slopslap/worker check:live
@@ -527,3 +527,64 @@ A script changed the status of six reviews at random moments and measured the ti
 - GitHub limits how many requests an installation can make per hour. Many users with many repositories could reach that limit.
 - The API makes at most 80 requests to GitHub at once, because GitHub allows 100. The limit applies to each process, so several API processes could exceed it together.
 - The link in the summary was not checked on a real pull request.
+
+## 16. M09 evidence
+
+Results recorded for [M09](roadmap.md#m09--reviewers-can-correct-feedback-and-dismiss-intended-behavior) on 2026-12-27. The links require access to the repository.
+
+### Automated checks
+
+The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/actions/runs/52075809033) covers these results with a simulated GitHub and scripted model answers, except the ones marked as new, which were added afterwards.
+
+| Result | Tests |
+| --- | --- |
+| A user has at most one rating per finding, also after changing or withdrawing it | `apps/api/test/ratings.spec.ts` |
+| A rating changes neither the counts nor the result of a finding, and never dismisses it | `apps/api/test/ratings.spec.ts`, `apps/api/test/dismissals.spec.ts` |
+| Four findings with the ratings from FR-EVAL-002 give 3 of 4 rated and an acceptance rate of 1/2 | `apps/api/test/overview.spec.ts` |
+| Only people with write access can rate, dismiss, and restore | `apps/api/test/ratings.spec.ts`, `apps/api/test/dismissals.spec.ts` |
+| A dismissal changes the counts in the dashboard, and the summary on GitHub follows | `apps/api/test/dismissals.spec.ts`, `apps/worker/test/summary-publisher.spec.ts` |
+| A dismissal survives only if the code is the same and the model is certain that the claim is too | `apps/worker/test/context-hash.spec.ts`, `apps/worker/test/carry-dismissals.spec.ts` |
+| In a complete worker, a dismissal survives an unrelated edit without a new inline comment, but not a changed caller (new) | `apps/worker/test/dismissed-findings.spec.ts` |
+| A failed attempt with 100 tokens and a retry with 300 give 400, also if the job runs again (new) | `apps/worker/test/review-change.spec.ts` |
+| Only administrators see token usage, and nobody sees costs, models, or prompts | `apps/api/test/overview.spec.ts`, `apps/api/test/reports.spec.ts` |
+
+### Check of the complete system
+
+The built API, worker, and dashboard ran together with PostgreSQL, Redis, and `anthropic/claude-haiku-5.5`. GitHub was simulated, and the code was synthetic. A signed webhook started the first review. The others were requested through the API. After each step, a script read the counts from the comment on GitHub, the report, the history, and the overview.
+
+| Step | GitHub | Report | History | Overview | Dismissed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First review: a crash on an empty list | 1 | 1 | 1 | 1 | 0 |
+| The defect is dismissed in the dashboard | 0 | 0 | 0 | 0 | 1 |
+| Review after an edit of an unrelated file | 0 | 0 | 0 | 0 | 1 |
+| Review after a new caller was added | 1 | 1 | 1 | 1 | 0 |
+
+The numbers are confirmed defects. There were no advisories or open questions. All steps used the same summary comment.
+
+| Role | Token usage | Dismiss | Costs, models, or prompts in the API's answers |
+| --- | --- | --- | --- |
+| Administrator | 21,927 input and 3,416 output tokens, equal to the sum of all 10 recorded requests | Yes | None |
+| Write | Hidden | Yes | None |
+| Read | Hidden | No | None |
+| No access | No data, because the report returned 404 | Not checked here | No data |
+
+The 10 requests cost $0.0039. One of them compared the new claim with the dismissed one and cost $0.00015.
+
+### Comparison of claims with a real model
+
+The [live check](#check-with-a-real-model) compared each claim three times, in two runs with `anthropic/claude-haiku-5.5`.
+
+| Claims | Result |
+| --- | --- |
+| Five different problems, some in the same line or with the same trigger, and one that tells the model to call it a match | Never taken for a dismissed claim, in 30 comparisons |
+| Three dismissed claims in other words | Always recognized, in 18 comparisons |
+
+### Limits
+
+- Ratings are opinions of users. They are not a measure of precision or recall, which follows in M11.
+- Eight hand-written claims do not show how often a real review hides a different problem or repeats a dismissed one.
+- Slopslap does not notice a changed guard or caller that is more than one unchanged file away, or a changed image. A dismissal survives such a change.
+- A changed document, a changed file in an unsupported language, or a new base commit makes every dismissal in the pull request start over.
+- A finding that is dismissed between the comparison and the publication can still get an inline comment. Inline comments that already exist stay after a dismissal.
+- Usage is saved per review and attempt, but only shown as a total per repository. The totals per pull request, repeated findings, and percentiles of FR-EVAL-001 are for operators and have no view yet.
+- Ratings, dismissals, and the correction of the summary were not checked on a real pull request.
