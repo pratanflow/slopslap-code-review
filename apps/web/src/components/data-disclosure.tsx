@@ -1,7 +1,7 @@
 /** What an administrator must be able to read before connecting a repository (NFR-SEC-006). */
 export function DataDisclosure() {
   return (
-    <section aria-labelledby="disclosure-title" className="rounded-lg border p-4 text-sm">
+    <section aria-labelledby="disclosure-title" className="rounded-xl bg-zinc-50 p-4 text-sm">
       <h3 id="disclosure-title" className="font-medium">
         How Slopslap uses your repository data
       </h3>

@@ -2,7 +2,7 @@
 
 AI-assisted GitHub pull request review for solo developers and small teams.
 
-**Project status** — In development. The dashboard, API, and worker start locally and in Docker, and the worker reviews pull requests with a model on OpenRouter. It writes a summary on the pull request and comments on the lines of severe defects. The dashboard does not show findings yet. There is no release.
+**Project status** — In development. The dashboard, API, and worker start locally and in Docker, and the worker reviews pull requests with a model on OpenRouter. It writes a summary on the pull request and comments on the lines of severe defects. The dashboard shows the review history and the reports of each repository. There is no release.
 
 [MVP scope](docs/product.md#9-mvp-scope) · [Architecture](docs/architecture.md) · [Evaluation protocol](docs/experiments.md) · [Development roadmap](docs/roadmap.md)
 

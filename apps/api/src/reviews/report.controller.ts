@@ -13,13 +13,15 @@ export class ReportController {
   /** List the reviews, newest first. Send the ID of the last one as "after" to continue. */
   @Get()
   @Header('Cache-Control', 'no-store')
-  list(@Req() { repository }: RepositoryRequest, @Query('after') after?: unknown) {
-    return this.reports.list(repository.id, after);
+  async list(@Req() { repository, permission }: RepositoryRequest, @Query('after') after?: unknown) {
+    const { owner, name } = repository;
+    return { repository: { owner, name, permission }, ...(await this.reports.list(repository.id, after)) };
   }
 
   @Get(':reviewId')
   @Header('Cache-Control', 'no-store')
-  show(@Req() { repository }: RepositoryRequest, @Param('reviewId') reviewId: string) {
-    return this.reports.show(repository.id, reviewId);
+  async show(@Req() { repository }: RepositoryRequest, @Param('reviewId') reviewId: string) {
+    const { owner, name } = repository;
+    return { repository: { owner, name }, ...(await this.reports.show(repository.id, reviewId)) };
   }
 }

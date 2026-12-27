@@ -10,11 +10,13 @@ import { describeReview, fetchPullRequests, type PullRequest, requestReview } fr
 interface Props {
   apiUrl: string;
   repositoryId: string;
+  /** Called when a review was requested. */
+  onRequested: () => void;
   onClose: () => void;
 }
 
 /** Lets the user choose a pull request and request a review of it. */
-export function ReviewRequest({ apiUrl, repositoryId, onClose }: Props) {
+export function ReviewRequest({ apiUrl, repositoryId, onRequested, onClose }: Props) {
   // undefined means that the pull requests have not loaded.
   const [pullRequests, setPullRequests] = useState<PullRequest[]>();
   const [selected, setSelected] = useState<PullRequest>();
@@ -34,6 +36,7 @@ export function ReviewRequest({ apiUrl, repositoryId, onClose }: Props) {
     setMessage(`Requesting a review of #${number}…`);
     try {
       setMessage(describeReview(number, await requestReview(apiUrl, repositoryId, number)));
+      onRequested();
     } catch (cause) {
       setMessage('');
       setError(describeError(cause));
@@ -44,7 +47,7 @@ export function ReviewRequest({ apiUrl, repositoryId, onClose }: Props) {
 
   return (
     <div role="group" aria-label="Request a review" className="flex w-full flex-col gap-3 text-sm">
-      <p className="text-neutral-600">The review sends the changed code to an AI provider. Findings are saved, but there is no report yet.</p>
+      <p className="text-zinc-600">The review sends the changed code to an AI provider. The result appears below and on the pull request.</p>
       {pullRequests?.length === 0 && <p>There are no open pull requests that are ready for review.</p>}
       {pullRequests && pullRequests.length > 0 && (
         <ActionSearchBar
@@ -72,7 +75,7 @@ export function ReviewRequest({ apiUrl, repositoryId, onClose }: Props) {
         </p>
       )}
       {/* The live region stays on the page while empty, because screen readers announce only changes to it. */}
-      <div aria-live="polite">{message && <p className="text-neutral-600">{message}</p>}</div>
+      <div aria-live="polite">{message && <p className="text-zinc-600">{message}</p>}</div>
       {error && (
         <p role="alert" className="text-destructive">
           {error}

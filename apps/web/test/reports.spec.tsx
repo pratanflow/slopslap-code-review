@@ -1,0 +1,223 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LoadStatus } from '../src/components/load-status.js';
+import { ReportView } from '../src/components/report-view.js';
+import { ReviewTable } from '../src/components/review-table.js';
+import {
+  describeDuration,
+  fetchReview,
+  fetchReviews,
+  type Finding,
+  type ListedReview,
+  matchesFilter,
+  type Report,
+  type ReviewDetails,
+} from '../src/lib/reports.js';
+import { AccessError, RequestError, SignedOutError } from '../src/lib/request.js';
+
+const api = 'http://api.test';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/** The text that a reader sees, without markup. */
+const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+const base = {
+  id: 'v1',
+  pullRequest: 7,
+  headSha: 'abcdef1234567890',
+  status: 'completed' as const,
+  isPublishing: false,
+  isCurrent: true,
+  createdAt: '2027-01-01T10:00:00.000Z',
+  finishedAt: '2027-01-01T10:01:30.000Z',
+};
+const finding: Finding = {
+  id: 'f1',
+  kind: 'defect',
+  category: 'edge-case',
+  severity: 'high',
+  location: { path: 'src/a b.ts', startLine: 5, endLine: 6 },
+  claim: 'Divides by zero.',
+  trigger: 'The cart is empty.',
+  consequence: 'The request fails.',
+  evidence: [{ path: 'src/cart.ts', startLine: 2, endLine: 2, observation: 'Returns 0.' }],
+  question: null,
+};
+const report: Report = { filesTotal: 2, filesReviewed: 2, gaps: [], defects: [], advisories: [], unresolved: [] };
+
+const renderReport = (review: Partial<ReviewDetails> = {}, changes: Partial<Report> | null = {}) =>
+  renderToStaticMarkup(
+    <ReportView
+      review={{ ...base, repository: { owner: 'acme', name: 'shop' }, report: changes && { ...report, ...changes }, ...review }}
+    />,
+  );
+const renderRow = (changes: Partial<ListedReview>) =>
+  textOf(renderToStaticMarkup(<ReviewTable repositoryId="r1" reviews={[{ ...base, counts: null, ...changes }]} />));
+
+describe('FR-DASH-002: review history', () => {
+  it('names the pull request, revision, status, duration, and counts', () => {
+    const text = renderRow({ counts: { defects: 1, unresolved: 0, advisories: 2 } });
+
+    for (const part of ['#7', 'abcdef1', 'Completed', 'Current', '1 confirmed defect', '2 advisories', 'took 1 min 30 s']) {
+      expect(text).toContain(part);
+    }
+  });
+
+  it('never calls an older result current', () => {
+    expect(renderRow({ isCurrent: false })).not.toContain('Current');
+  });
+
+  it.each([
+    ['queued', 'Waiting', 'No report yet'],
+    ['running', 'Running', 'No report yet'],
+    ['failed', 'Failed', 'No report'],
+    ['cancelled', 'Cancelled', 'No report'],
+  ] as const)('shows a %s review without zeros', (status, label, note) => {
+    const text = renderRow({ status, isCurrent: false });
+    expect(text).toContain(label);
+    expect(text).toContain(note);
+    expect(text).not.toContain('defect');
+  });
+
+  it('filters by progress, defects, and missing results', () => {
+    const found = { defects: 1, unresolved: 0, advisories: 0 };
+    const filtersOf = (changes: Partial<ListedReview>) =>
+      (['all', 'active', 'defects', 'unfinished'] as const).filter((filter) =>
+        matchesFilter({ ...base, counts: null, ...changes }, filter),
+      );
+
+    expect(filtersOf({ status: 'running' })).toEqual(['all', 'active']);
+    expect(filtersOf({ counts: found })).toEqual(['all', 'defects']);
+    expect(filtersOf({ status: 'partial', counts: found })).toEqual(['all', 'defects', 'unfinished']);
+    expect(filtersOf({ status: 'failed' })).toEqual(['all', 'unfinished']);
+    expect(filtersOf({ status: 'cancelled' })).toEqual(['all']);
+  });
+
+  it('describes durations', () => {
+    const after = (seconds: number) =>
+      describeDuration({ ...base, finishedAt: new Date(Date.parse(base.createdAt) + seconds * 1000).toISOString() });
+    expect([after(42), after(60), after(3720)]).toEqual(['42 s', '1 min 0 s', '1 h 2 min']);
+    expect(describeDuration({ ...base, finishedAt: null })).toBeNull();
+  });
+});
+
+describe('FR-DASH-002: one report', () => {
+  it('shows a defect with its evidence, linked to the reviewed revision', () => {
+    const html = renderReport({}, { defects: [finding] });
+
+    expect(html).toContain('https://github.com/acme/shop/blob/abcdef1234567890/src/a%20b.ts#L5-L6');
+    expect(html).toContain('https://github.com/acme/shop/blob/abcdef1234567890/src/cart.ts#L2"');
+    for (const part of ['High', 'Divides by zero.', 'The cart is empty.', 'The request fails.', 'Returns 0.']) {
+      expect(textOf(html)).toContain(part);
+    }
+  });
+
+  it('puts the most severe defects first', () => {
+    const defects = (['low', 'critical', 'high'] as const).map((severity) => ({
+      ...finding,
+      id: severity,
+      severity,
+      claim: `Claim ${severity}.`,
+    }));
+    const claims = textOf(renderReport({}, { defects })).match(/Claim \w+/g);
+    expect(claims).toEqual(['Claim critical', 'Claim high', 'Claim low']);
+  });
+
+  it('separates open questions and advisories from defects', () => {
+    const text = textOf(
+      renderReport(
+        {},
+        {
+          unresolved: [{ ...finding, id: 'f2', claim: 'Maybe wrong.', question: 'Who calls this?' }],
+          advisories: [{ ...finding, id: 'f3', kind: 'advisory', severity: null, claim: 'Long function.' }],
+        },
+      ),
+    );
+    const order = ['None found.', 'Needs human verification', 'Maybe wrong.', 'Who calls this?', 'Optional advisories', 'Long function.'];
+    const positions = order.map((part) => text.indexOf(part));
+    expect(positions).not.toContain(-1);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  });
+
+  it('says what was not reviewed, apart from what had less context', () => {
+    const text = textOf(
+      renderReport(
+        { status: 'partial' },
+        {
+          filesReviewed: 1,
+          gaps: [
+            { path: 'big.ts', text: 'Too large', specifier: null, isReviewed: false },
+            { path: 'a.ts', text: 'Import missing', specifier: './gen', isReviewed: true },
+          ],
+        },
+      ),
+    );
+    expect(text).toMatch(/The review is incomplete\. 1 of 2 reviewable files reviewed\./);
+    expect(text).toMatch(/The rest of the change may contain defects/);
+    expect(text).toMatch(/Not reviewed.*big\.ts.*Too large.*less context.*a\.ts.*Import missing.*\.\/gen/);
+  });
+
+  it('warns that an older report is not current', () => {
+    expect(textOf(renderReport({ isCurrent: false }))).toContain('This is not the current report.');
+    expect(textOf(renderReport())).not.toContain('This is not the current report.');
+  });
+
+  it.each([
+    [{ status: 'failed' as const }, /failed before it had a result/],
+    [{ status: 'running' as const }, /is running/],
+    [{ status: 'queued' as const }, /waits for its turn/],
+    [{ status: 'queued' as const, isPublishing: true }, /once its summary is on GitHub/],
+    [{ status: 'cancelled' as const }, /was cancelled/],
+  ])('explains why there is no report: %o', (review, reason) => {
+    const text = textOf(renderReport({ ...review, isCurrent: false }, null));
+    expect(text).toMatch(reason);
+    expect(text).not.toMatch(/Confirmed defects|None found/);
+  });
+
+  it('shows text from the model as plain text', () => {
+    const html = renderReport({}, { defects: [{ ...finding, claim: '<img src=x onerror=alert(1)>' }] });
+    expect(html).not.toContain('<img');
+  });
+});
+
+describe('FR-AUTH-002: end of access', () => {
+  const stub = (status: number) =>
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status })));
+
+  it.each([
+    [401, SignedOutError],
+    [404, AccessError],
+  ])('treats HTTP %i as the end of access', async (status, type) => {
+    stub(status);
+    await expect(fetchReviews(api, 'r1')).rejects.toBeInstanceOf(type);
+    await expect(fetchReview(api, 'r1', 'v1')).rejects.toBeInstanceOf(type);
+  });
+
+  it.each([500, 503])('treats HTTP %i as temporary', async (status) => {
+    stub(status);
+    const error = await fetchReview(api, 'r1', 'v1').catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(RequestError);
+    expect(error).not.toBeInstanceOf(AccessError);
+  });
+
+  it('keeps IDs from the page address inside their part of the path', async () => {
+    const fetch = vi.fn(async (_: string) => Response.json({}));
+    vi.stubGlobal('fetch', fetch);
+    await fetchReview(api, '../me', 'a?b');
+    await fetchReviews(api, 'r1', 'a&b');
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${api}/repositories/..%2Fme/reviews/a%3Fb`,
+      `${api}/repositories/r1/reviews?after=a%26b`,
+    ]);
+  });
+
+  it('offers to sign in only to visitors who are signed out', () => {
+    const render = (error: Error) =>
+      renderToStaticMarkup(<LoadStatus apiUrl={api} subject="the report" isLoaded={false} error={error} />);
+    expect(render(new SignedOutError(''))).toContain('Sign in with GitHub');
+    expect(render(new AccessError('No access.'))).not.toContain('Sign in with GitHub');
+  });
+});

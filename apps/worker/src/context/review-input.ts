@@ -1,5 +1,5 @@
-import type { RevisionFiles } from '@slopslap/backend';
-import type { Change, ChangedFile, CoverageGap } from './change.js';
+import type { CoverageGap, RevisionFiles } from '@slopslap/backend';
+import type { Change, ChangedFile } from './change.js';
 import { findImports, isCode, isUnsupportedCode } from './imports.js';
 import { isSensitiveFile, redactSecrets } from './secrets.js';
 

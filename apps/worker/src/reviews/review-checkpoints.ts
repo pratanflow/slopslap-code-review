@@ -3,13 +3,13 @@ import {
   type Attempt,
   type Finding,
   heldBy,
+  type CoverageGap,
   type InferenceFailure,
   type InferenceStage,
   leaseEnd,
   type Prisma,
   type PrismaClient,
 } from '@slopslap/backend';
-import type { CoverageGap } from '../context/change.js';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
 import { type InferenceClient, UnusableAnswerError, type Usage } from '../inference/inference-client.js';
 import {

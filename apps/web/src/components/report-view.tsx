@@ -1,0 +1,273 @@
+import { Bug, CircleHelp, Lightbulb } from 'lucide-react';
+import type { ReactNode } from 'react';
+import AIStackTrace from '@/components/kokonutui/ai-stack-trace';
+import { Panel, StatusMark, Ticks, type Tone } from '@/components/kokonutui/ai-test-results';
+import InlineAlert from '@/components/kokonutui/inline-alert';
+import Loader from '@/components/kokonutui/loader';
+import MetricCard from '@/components/kokonutui/metric-card';
+import { CurrentBadge, Time, toneOf } from '@/components/review-status';
+import {
+  type CodeRange,
+  count,
+  describeDuration,
+  describeStatus,
+  type Finding,
+  type Gap,
+  isActive,
+  linkToCode,
+  type Report,
+  type ReviewDetails,
+} from '@/lib/reports';
+
+const SEVERITIES = [
+  { id: 'critical', label: 'Critical', tone: 'rose', className: 'bg-rose-700' },
+  { id: 'high', label: 'High', tone: 'rose', className: 'bg-rose-400' },
+  { id: 'medium', label: 'Medium', tone: 'amber', className: 'bg-amber-400' },
+  { id: 'low', label: 'Low', tone: 'zinc', className: 'bg-zinc-400' },
+] as const;
+/** Enough to fill the width. More files share the ticks. */
+const MAX_TICKS = 40;
+
+/** Shows one review and its report. Every text from the model is plain text, so it cannot add links or markup. */
+export function ReportView({ review }: { review: ReviewDetails }) {
+  const { repository, pullRequest, headSha, isCurrent, createdAt, report } = review;
+  const url = `https://github.com/${repository.owner}/${repository.name}`;
+  const duration = describeDuration(review);
+  return (
+    <article>
+      <header className="mt-3">
+        <h1 className="text-3xl font-semibold tracking-tight">Review of pull request #{pullRequest}</h1>
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-zinc-600">
+          <span className="flex items-center gap-1.5 font-medium text-zinc-900">
+            <StatusMark tone={toneOf(review)} />
+            {describeStatus(review)}
+          </span>
+          {isCurrent && <CurrentBadge />}
+          <ExternalLink href={`${url}/pull/${pullRequest}`}>
+            {repository.owner}/{repository.name}#{pullRequest}
+          </ExternalLink>
+          <ExternalLink href={`${url}/commit/${headSha}`}>
+            <code className="font-mono text-[13px]">{headSha.slice(0, 7)}</code>
+          </ExternalLink>
+          <span>
+            <Time value={createdAt} />
+            {duration && ` · took ${duration}`}
+          </span>
+        </div>
+      </header>
+      {report ? <ReportBody review={review} report={report} /> : <MissingReport review={review} />}
+    </article>
+  );
+}
+
+function MissingReport({ review }: { review: ReviewDetails }) {
+  const explanation = explainMissingReport(review);
+  if (isActive(review)) {
+    return <Loader className="min-h-96" title={describeStatus(review)} subtitle={explanation} />;
+  }
+  const isFailed = review.status === 'failed';
+  return (
+    <InlineAlert className="mt-8" tone={isFailed ? 'error' : 'neutral'} title="There is no report">
+      {explanation}
+    </InlineAlert>
+  );
+}
+
+function ReportBody({ review, report }: { review: ReviewDetails; report: Report }) {
+  const { advisories, unresolved, gaps } = report;
+  const defects = SEVERITIES.flatMap(({ id }) => report.defects.filter(({ severity }) => severity === id));
+  const notReviewed = gaps.filter(({ isReviewed }) => !isReviewed);
+  const show = (finding: Finding) => <FindingItem key={finding.id} finding={finding} review={review} />;
+  return (
+    <>
+      {!review.isCurrent && (
+        <InlineAlert className="mt-6" tone="warning" title="This is not the current report.">
+          The pull request has changed, was reviewed again, or needs no review now.
+        </InlineAlert>
+      )}
+      <div className="mt-6 grid items-stretch gap-4 sm:grid-cols-2">
+        <MetricCard
+          label="Confirmed defects"
+          value={defects.length}
+          parts={SEVERITIES.map(({ id, label, className }) => ({
+            label,
+            className,
+            value: defects.filter(({ severity }) => severity === id).length,
+          }))}
+        />
+        <Panel className="flex h-full flex-col p-5">
+          <p className="text-sm text-zinc-600">Coverage</p>
+          <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums">
+            {report.filesReviewed}
+            <span className="text-zinc-400"> / {report.filesTotal}</span>
+          </p>
+          <div className="mt-4">
+            <Ticks tones={coverageTones(report)} />
+          </div>
+          <p className="mt-3 text-sm text-zinc-600">{describeCoverage(review, report)}</p>
+          <p className="mt-auto pt-3 text-sm text-zinc-600">
+            {count(unresolved.length, 'open question')} · {count(advisories.length, 'advisory', 'advisories')}
+          </p>
+        </Panel>
+      </div>
+
+      <Section title="Confirmed defects">
+        {defects.length > 0 ? defects.map(show) : <NoDefects review={review} />}
+      </Section>
+      {unresolved.length > 0 && (
+        <Section title="Needs human verification" note="Slopslap could neither confirm nor refute these.">
+          {unresolved.map(show)}
+        </Section>
+      )}
+      <Gaps title="Not reviewed" tone="warn" gaps={notReviewed} />
+      {advisories.length > 0 && (
+        <Section title="Optional advisories" note="Ideas for easier maintenance. They are not defects.">
+          {advisories.map(show)}
+        </Section>
+      )}
+      <Gaps title="Reviewed with less context" tone="skip" gaps={gaps.filter(({ isReviewed }) => isReviewed)} />
+      <p className="mt-12 border-t pt-4 text-sm text-zinc-600">
+        Written by AI, which can be wrong or miss problems. The decision to merge is yours.
+      </p>
+    </>
+  );
+}
+
+function coverageTones({ filesReviewed, filesTotal }: Report): Tone[] {
+  const length = Math.min(filesTotal, MAX_TICKS);
+  // Round down, so that a missing file always shows.
+  const reviewed = filesTotal === 0 ? 0 : Math.floor((filesReviewed / filesTotal) * length);
+  return Array.from({ length }, (_, index) => (index < reviewed ? 'pass' : 'warn'));
+}
+
+function NoDefects({ review }: { review: ReviewDetails }) {
+  return (
+    <Panel className="flex items-center gap-3 p-4 text-sm">
+      <StatusMark tone={toneOf(review)} />
+      <p>{describeNoDefects(review)}</p>
+    </Panel>
+  );
+}
+
+function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <section className="mt-10">
+      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+      {note && <p className="text-sm text-zinc-600">{note}</p>}
+      <div className="mt-3 flex flex-col gap-4">{children}</div>
+    </section>
+  );
+}
+
+function FindingItem({ finding, review }: { finding: Finding; review: ReviewDetails }) {
+  const { severity, category, location, claim, trigger, consequence, evidence, question } = finding;
+  return (
+    <AIStackTrace
+      {...describeKind(finding)}
+      category={category.replaceAll('-', ' ')}
+      title={claim}
+      framesTitle="Evidence"
+      frames={evidence.map((item) => ({
+        place: describePlace(item),
+        href: linkToCode(review.repository, review.headSha, item),
+        observation: item.observation,
+      }))}
+    >
+      <p className="text-[13px]">
+        <ExternalLink href={linkToCode(review.repository, review.headSha, location)}>
+          <code className="font-mono break-all">{describePlace(location)}</code>
+        </ExternalLink>
+      </p>
+      <dl className="mt-3 grid gap-x-4 gap-y-0.5 text-sm break-words sm:grid-cols-[8rem_1fr] sm:gap-y-2">
+        {question && <Detail label="To find out">{question}</Detail>}
+        {trigger && <Detail label="When it happens">{trigger}</Detail>}
+        <Detail label="Possible impact">{consequence}</Detail>
+        {question && severity && <Detail label="Severity if true">{severity}</Detail>}
+      </dl>
+    </AIStackTrace>
+  );
+}
+
+function describeKind({ kind, severity, question }: Finding) {
+  if (question !== null) return { tone: 'sky', icon: CircleHelp, label: 'Open question' } as const;
+  if (kind === 'advisory') return { tone: 'zinc', icon: Lightbulb, label: 'Advisory' } as const;
+  const { tone, label } = SEVERITIES.find(({ id }) => id === severity) ?? SEVERITIES[3];
+  return { tone, icon: Bug, label };
+}
+
+function describePlace({ path, startLine, endLine }: CodeRange): string {
+  return `${path}:${startLine === endLine ? startLine : `${startLine}-${endLine}`}`;
+}
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-zinc-500">{label}</dt>
+      <dd className="mb-2 min-w-0 sm:mb-0">{children}</dd>
+    </>
+  );
+}
+
+function Gaps({ title, tone, gaps }: { title: string; tone: Tone; gaps: Gap[] }) {
+  if (gaps.length === 0) return null;
+  return (
+    <Section title={title}>
+      <Panel>
+        <ul className="divide-y divide-zinc-100 px-4 text-sm">
+          {gaps.map(({ path, text, specifier }, index) => (
+            <li key={index} className="flex gap-3 py-3">
+              <StatusMark tone={tone} />
+              <div className="min-w-0">
+                {path && <code className="block font-mono text-[13px] break-all">{path}</code>}
+                <p className="text-zinc-600">
+                  {text}
+                  {specifier && (
+                    <>
+                      {' '}
+                      (<code className="font-mono text-[13px] break-all">{specifier}</code>)
+                    </>
+                  )}
+                  .
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    </Section>
+  );
+}
+
+function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="underline decoration-zinc-300 underline-offset-4 transition-colors hover:text-zinc-900 hover:decoration-zinc-900"
+    >
+      {children}
+    </a>
+  );
+}
+
+function describeCoverage({ status }: ReviewDetails, { filesReviewed, filesTotal }: Report): string {
+  const files = `${filesReviewed} of ${count(filesTotal, 'reviewable file')} reviewed.`;
+  if (status === 'failed') return `The review failed. ${files}`;
+  if (status === 'partial') return `The review is incomplete. ${files}`;
+  return `The review is complete. ${files}`;
+}
+
+function describeNoDefects({ status }: ReviewDetails): string {
+  if (status === 'failed') return 'Nothing was checked, so this says nothing about the change.';
+  if (status === 'partial') return 'None in the reviewed part. The rest of the change may contain defects.';
+  return 'None found. The change may still contain problems that the review did not find.';
+}
+
+function explainMissingReport({ status, isPublishing }: ReviewDetails): string {
+  if (isPublishing) return 'The review is finished. The report appears here once its summary is on GitHub.';
+  if (status === 'queued') return 'This review waits for its turn. The report appears here when it is ready.';
+  if (status === 'running') return 'This review is running. The report appears here when it is ready.';
+  if (status === 'cancelled') return 'This review was cancelled, because its result was no longer needed.';
+  return 'The review failed before it had a result, so nothing is known about this change.';
+}
