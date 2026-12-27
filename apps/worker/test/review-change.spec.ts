@@ -460,6 +460,32 @@ describe('FR-EVAL-001: record what each answer used', () => {
   });
 });
 
+it('FR-EVAL-001: adds up a failed attempt and its retry, also if the job runs again', async () => {
+  const none = { defects: [], advisories: [] };
+  const input = inputOf(['a.ts', 'b.ts']);
+  answers = { 'find a.ts': none, 'find b.ts': [new TransientInferenceError('Timeout'), none] };
+  const metered = {
+    async ask<T>(question: Question<T>) {
+      const { answer, usage } = await client.ask(question);
+      return { answer, usage: { ...usage, inputTokens: question.content.includes('Diff of "a.ts"') ? 100 : 300 } };
+    },
+  };
+  const attempt = (attempts: number) => {
+    const checkpoints = new ReviewCheckpoints(prisma, { ...review, attempts });
+    return reviewChange(input, 'lab/model', metered, checkpoints, new AbortController().signal);
+  };
+  const tokens = async () => (await prisma.inferenceUsage.aggregate({ _sum: { inputTokens: true } }))._sum.inputTokens;
+
+  expect(await attempt(1)).toHaveLength(1);
+  expect(await tokens()).toBe(100);
+  await takeOver(2);
+  expect(await attempt(2)).toEqual([]);
+  expect(await tokens()).toBe(400);
+  await takeOver(3);
+  expect(await attempt(3)).toEqual([]);
+  expect(await tokens()).toBe(400);
+});
+
 describe('cancellation', () => {
   it('asks nothing more after the signal', async () => {
     await expect(start(inputOf(['a.ts']), 1, AbortSignal.abort())).rejects.toThrow('aborted');
