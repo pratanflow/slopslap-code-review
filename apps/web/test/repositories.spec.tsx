@@ -1,12 +1,15 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DataDisclosure } from '../src/components/data-disclosure.js';
+import { ConnectionStatus } from '../src/components/repository-settings.js';
 import {
   connectRepository,
   disconnectRepository,
   fetchAvailableRepositories,
   fetchRepositories,
+  fetchSettings,
 } from '../src/lib/repositories.js';
+import { AccessError } from '../src/lib/request.js';
 
 const api = 'http://api.test';
 
@@ -71,6 +74,24 @@ describe('repository requests', () => {
     await expect(fetchAvailableRepositories(api)).rejects.toThrow(/could not load/);
 
     await expect(fetchRepositories(api)).rejects.toThrow(/could not load/);
+  });
+});
+
+describe('FR-DASH-003: repository settings', () => {
+  it('hides everything from a user who is not an administrator', async () => {
+    const fetch = stubFetch(404);
+
+    await expect(fetchSettings(api, 'r1')).rejects.toBeInstanceOf(AccessError);
+    expect(fetch).toHaveBeenCalledWith(`${api}/repositories/r1/settings`, { credentials: 'include' });
+  });
+
+  it('names the missing permissions instead of calling the connection healthy', () => {
+    const show = (missingPermissions: string[]) =>
+      renderToStaticMarkup(<ConnectionStatus settings={{ owner: 'acme', name: 'shop', missingPermissions }} />);
+
+    expect(show([])).toContain('Slopslap has the GitHub permissions');
+    expect(show(['pull_requests (write)'])).toContain('pull_requests (write)');
+    expect(show(['pull_requests (write)'])).not.toContain('Slopslap has the GitHub permissions');
   });
 });
 

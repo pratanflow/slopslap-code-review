@@ -1,4 +1,4 @@
-import { RequestError, send } from './request';
+import { AccessError, RequestError, send } from './request';
 
 export interface RepositoryName {
   owner: string;
@@ -44,6 +44,20 @@ export async function connectRepository(apiUrl: string, owner: string, name: str
     );
   }
   throw new RequestError('The repository could not be connected. Try again later.');
+}
+
+export interface RepositorySettings extends RepositoryName {
+  /** What the GitHub App may not do, although reviews need it. */
+  missingPermissions: string[];
+}
+
+export async function fetchSettings(apiUrl: string, id: string): Promise<RepositorySettings> {
+  const response = await send(`${apiUrl}/repositories/${encodeURIComponent(id)}/settings`, {});
+  if (response.status === 404) {
+    throw new AccessError('This repository does not exist, or you are not an administrator of it.');
+  }
+  if (!response.ok) throw new RequestError('Slopslap could not load the settings.');
+  return response.json();
 }
 
 export async function disconnectRepository(apiUrl: string, id: string): Promise<void> {

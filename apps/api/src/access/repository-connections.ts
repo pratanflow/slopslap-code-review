@@ -91,9 +91,7 @@ export class RepositoryConnections {
     if (!found) throw new NotFoundException();
     if ((await this.access.check(userId, found)) !== 'admin') throw new NotFoundException();
 
-    const missing = Object.entries(REVIEW_PERMISSIONS)
-      .filter(([permission, level]) => !allows(found.permissions[permission], level))
-      .map(([permission, level]) => `${permission} (${level})`);
+    const missing = listMissing(found.permissions);
     if (missing.length > 0) {
       throw new ConflictException(`The GitHub App needs these permissions: ${missing.join(', ')}.`);
     }
@@ -116,6 +114,11 @@ export class RepositoryConnections {
     });
   }
 
+  /** List the permissions that the App lacks, such as "contents (read)". Without them, reviews fail. */
+  async listMissingPermissions(repository: Repository): Promise<string[]> {
+    return listMissing((await this.github.readPermissions(repository)) ?? {});
+  }
+
   /** Disconnect a repository. Repeating this keeps the original time, so the deadline cannot move. */
   async disconnect(repositoryId: string): Promise<void> {
     await this.prisma.repository.updateMany({
@@ -123,6 +126,12 @@ export class RepositoryConnections {
       data: { disconnectedAt: new Date() },
     });
   }
+}
+
+function listMissing(granted: Readonly<Record<string, string>>): string[] {
+  return Object.entries(REVIEW_PERMISSIONS)
+    .filter(([permission, level]) => !allows(granted[permission], level))
+    .map(([permission, level]) => `${permission} (${level})`);
 }
 
 function allows(granted: string | undefined, required: 'read' | 'write'): boolean {

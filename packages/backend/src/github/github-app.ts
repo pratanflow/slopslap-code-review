@@ -100,7 +100,8 @@ export type RepositoryIdentity = Pick<Repository, 'installationId' | 'githubId'>
 export class RepositoryClient {
   constructor(
     private readonly token: string,
-    private readonly permissions: Record<string, string>,
+    /** What the App may do in the repository. */
+    readonly permissions: Readonly<Record<string, string>>,
   ) {}
 
   /**
@@ -219,6 +220,11 @@ export class GitHubApp {
       if (error instanceof GitHubUnavailableError) return 'unknown';
       throw error;
     }
+  }
+
+  /** Read what the App may do in a repository, or return null if it can no longer access it. */
+  async readPermissions(repository: RepositoryIdentity): Promise<Readonly<Record<string, string>> | null> {
+    return (await this.reuseRepository(repository))?.permissions ?? null;
   }
 
   /** Read a pull request. One that the App can no longer see is not eligible. */
