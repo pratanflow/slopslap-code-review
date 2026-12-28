@@ -168,6 +168,8 @@ beforeAll(async () => {
   const url = `http://${GATEWAY_ADDRESS}:${address.port}`;
   const redirect = fileURLToPath(new URL('redirect.mjs', import.meta.url));
   await kubectl('create', 'configmap', 'simulation', `--from-literal=url=${url}`, `--from-file=redirect.mjs=${redirect}`);
+  const migration = join(ROOT, 'deploy/kubernetes/rehearsal-next/migration.sql');
+  await kubectl('create', 'configmap', 'next-migration', `--from-file=${migration}`);
   await release('rehearsal');
   // They use the real GitHub.
   await waitForPrevious();

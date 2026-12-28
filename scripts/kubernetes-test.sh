@@ -118,15 +118,11 @@ restarts=$(k get pods -o jsonpath='{.items[*].status.containerStatuses[*].restar
 
 # ---- Releases and failures while reviews run ----
 if [ "${1:-}" = --rehearse ]; then
-  # The next release: the same apps, and a migration that the current version does not know.
-  mkdir "$work/next"
-  echo 'ALTER TABLE "Review" ADD COLUMN "rehearsal" TEXT;' >"$work/next/migration.sql"
-  docker build -q -t slopslap-operations:next -f - "$work/next" <<'DOCKERFILE'
-FROM slopslap-operations:dev
-COPY migration.sql /app/prisma/migrations/29990101000000_rehearsal/migration.sql
-DOCKERFILE
-  for app in api web worker; do docker tag "slopslap-$app:dev" "slopslap-$app:next"; done
-  for app in api web worker operations; do kind load docker-image "slopslap-$app:next" --name "$cluster"; done
+  # The next release has the same images under another name.
+  for app in api web worker operations; do
+    docker tag "slopslap-$app:dev" "slopslap-$app:next"
+    kind load docker-image "slopslap-$app:next" --name "$cluster"
+  done
 
   network() { docker network inspect kind -f "{{range .IPAM.Config}}{{println $1}}{{end}}" | grep -F . | head -n 1; }
   NODE_ADDRESS=$(docker inspect "$cluster-control-plane" -f '{{.NetworkSettings.Networks.kind.IPAddress}}') \
