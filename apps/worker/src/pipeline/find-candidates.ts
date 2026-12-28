@@ -1,6 +1,6 @@
 import type { CoverageGap } from '@slopslap/backend';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
-import type { InferenceClient } from '../inference/inference-client.js';
+import { CutOffAnswerError, type InferenceClient, UnusableAnswerError } from '../inference/inference-client.js';
 import {
   type AdvisoryCandidate,
   CANDIDATE_INSTRUCTIONS,
@@ -25,7 +25,12 @@ export interface Candidates {
   promptVersion: string;
 }
 
-/** Ask a model what may be wrong with one bundle. A failed request throws, so that the caller can record the gap. */
+type Found = Omit<Candidates, 'promptVersion'>;
+
+/**
+ * Ask a model what may be wrong with one bundle. If the answer is too long, ask about each half of the files. That
+ * happens only once, which limits the cost. A failed request throws, so that the caller can record the gap.
+ */
 export async function findCandidates(
   bundle: Bundle,
   input: ReviewInput,
@@ -33,9 +38,55 @@ export async function findCandidates(
   client: Pick<InferenceClient, 'ask'>,
   signal: AbortSignal,
 ): Promise<Candidates> {
-  const description = describeBundle(bundle, input);
-  const result = { gaps: description.gaps, promptVersion: CANDIDATE_PROMPT_VERSION };
-  if (description.changed.size === 0) return { ...result, defects: [], advisories: [], unsupported: 0 };
+  const find = (part: Bundle) => findInPart(part, input, model, client, signal);
+  let found: Found;
+  try {
+    found = await find(bundle);
+  } catch (error) {
+    if (!(error instanceof CutOffAnswerError) || bundle.files.length === 1) throw error;
+    found = await findInHalves(bundle, find);
+  }
+  return { ...found, promptVersion: CANDIDATE_PROMPT_VERSION };
+}
+
+async function findInHalves(bundle: Bundle, find: (part: Bundle) => Promise<Found>): Promise<Found> {
+  const middle = Math.ceil(bundle.files.length / 2);
+  const halves = [bundle.files.slice(0, middle), bundle.files.slice(middle)];
+  const found: Found[] = [];
+  const gaps: CoverageGap[] = [];
+  let failure: unknown;
+  for (const [i, files] of halves.entries()) {
+    // The other half stays visible, because the files depend on each other.
+    const others = halves[1 - i]!.map(({ path }) => path);
+    try {
+      found.push(await find({ ...bundle, files, related: [...others, ...bundle.related] }));
+    } catch (error) {
+      if (!(error instanceof UnusableAnswerError)) throw error;
+      failure = error;
+      gaps.push(...files.map(({ path }): CoverageGap => ({ reason: 'review-failed', path, cause: 'unusable' })));
+    }
+  }
+  if (found.length === 0) throw failure;
+  gaps.unshift(...found.flatMap((part) => part.gaps));
+  return {
+    defects: found.flatMap(({ defects }) => defects),
+    advisories: found.flatMap(({ advisories }) => advisories),
+    unsupported: found.reduce((sum, { unsupported }) => sum + unsupported, 0),
+    // Both halves can leave out the same file.
+    gaps: [...new Map(gaps.map((gap) => [JSON.stringify(gap), gap])).values()],
+  };
+}
+
+async function findInPart(
+  part: Bundle,
+  input: ReviewInput,
+  model: string,
+  client: Pick<InferenceClient, 'ask'>,
+  signal: AbortSignal,
+): Promise<Found> {
+  const description = describeBundle(part, input);
+  const { gaps } = description;
+  if (description.changed.size === 0) return { gaps, defects: [], advisories: [], unsupported: 0 };
 
   const { answer } = await client.ask(
     {
@@ -52,7 +103,7 @@ export async function findCandidates(
   );
   const advisories = answer.advisories.filter((advisory) => isSupported(advisory, description));
   const unsupported = answer.defects.length + answer.advisories.length - defects.length - advisories.length;
-  return { ...result, defects, advisories, unsupported };
+  return { gaps, defects, advisories, unsupported };
 }
 
 /** Check that a claim is about the change, and that all code it cites was shown to the model. */

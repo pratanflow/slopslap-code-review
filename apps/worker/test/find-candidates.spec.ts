@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { type ChangedFile, describeChange } from '../src/context/change.js';
 import { collectInput, type ReviewInput } from '../src/context/review-input.js';
-import type { Question, Usage } from '../src/inference/inference-client.js';
+import { CutOffAnswerError, type Question, TransientInferenceError, UnusableAnswerError, type Usage } from '../src/inference/inference-client.js';
 import { CANDIDATE_INSTRUCTIONS, CANDIDATE_PROMPT_VERSION, candidateAnswer } from '../src/pipeline/candidate-prompt.js';
 import { describeBundle } from '../src/pipeline/describe-bundle.js';
 import { findCandidates } from '../src/pipeline/find-candidates.js';
@@ -219,6 +219,105 @@ describe('NFR-REL-001: disclose changes that were not reviewed', () => {
 
     expect(ask).not.toHaveBeenCalled();
     expect(result).toMatchObject({ defects: [], gaps: [{ reason: 'change-not-reviewed', path: 'big.ts' }] });
+  });
+});
+
+describe('NFR-REL-001: review the halves of a bundle whose answer was cut off', () => {
+  const added = (path: string): ChangedFile => ({ path, status: 'added', patch: `@@ -0,0 +1 @@\n+${path}` });
+  const defectIn = (path: string) => {
+    const line = { path, startLine: 1, endLine: 1 };
+    return { ...emptyInput, location: line, evidence: [{ ...line, observation: 'Shows it.' }] };
+  };
+  const three = inputOf(
+    ['a.ts', 'b.ts', 'c.ts'].map(added),
+    { 'a.ts': 'a.ts\n', 'b.ts': 'b.ts\n', 'c.ts': 'c.ts\n', 'lib.ts': 'lib\n' },
+    ['lib.ts'],
+  );
+  const cutOff = () => new CutOffAnswerError(usage);
+
+  /** Let the model give one answer after the other. An answer is an error, or the files with a defect. */
+  async function findWith(answers: (Error | string[])[], input = three) {
+    const ask = vi.fn(async (question: Question<any>) => {
+      const next = answers.shift();
+      if (!next) throw new Error('Unexpected request');
+      if (next instanceof Error) throw next;
+      return { answer: question.answer.parse({ defects: next.map(defectIn), advisories: [] }), usage };
+    });
+    const result = findCandidates(input.bundles[0]!, input, 'lab/model', { ask }, signal);
+    await result.catch(() => {});
+    return { result, contents: ask.mock.calls.map(([{ content }]) => content) };
+  }
+  const titles = (content: string) => content.split('\n').filter((line) => line.startsWith('==='));
+
+  it('asks about each half and still shows the other one', async () => {
+    const { result, contents } = await findWith([cutOff(), ['a.ts', 'b.ts'], ['c.ts']]);
+
+    const { defects, gaps } = await result;
+    expect(defects.map(({ location }) => location.path)).toEqual(['a.ts', 'b.ts', 'c.ts']);
+    expect(gaps).toEqual([]);
+    expect(contents.slice(1).map(titles)).toEqual([
+      [
+        '=== Diff of "a.ts" (added) ===',
+        '=== Diff of "b.ts" (added) ===',
+        '=== Changed file, reviewed separately "c.ts" ===',
+        '=== Unchanged file "lib.ts" ===',
+      ],
+      [
+        '=== Diff of "c.ts" (added) ===',
+        '=== Changed file, reviewed separately "a.ts" ===',
+        '=== Changed file, reviewed separately "b.ts" ===',
+        '=== Unchanged file "lib.ts" ===',
+      ],
+    ]);
+  });
+
+  it('drops a claim about the other half, which has its own review', async () => {
+    const { result } = await findWith([cutOff(), ['c.ts'], ['c.ts']]);
+
+    expect(await result).toMatchObject({ defects: [defectIn('c.ts')], unsupported: 1 });
+  });
+
+  it.each([cutOff(), new UnusableAnswerError(usage)])('keeps one half and names the files of the other: %s', async (error) => {
+    const { result, contents } = await findWith([cutOff(), error, ['c.ts']]);
+
+    expect(await result).toMatchObject({
+      defects: [defectIn('c.ts')],
+      gaps: [
+        { reason: 'review-failed', path: 'a.ts', cause: 'unusable' },
+        { reason: 'review-failed', path: 'b.ts', cause: 'unusable' },
+      ],
+    });
+    expect(contents).toHaveLength(3);
+  });
+
+  it('names a file once that both halves leave out', async () => {
+    const sources = new Map([...three.sources, ['lib.ts', 'x'.repeat(200_000)]]);
+    const { result } = await findWith([cutOff(), [], []], { ...three, sources });
+
+    expect((await result).gaps).toEqual([{ reason: 'context-limit', path: 'lib.ts' }]);
+  });
+
+  it('fails if neither half has an answer', async () => {
+    const { result, contents } = await findWith([cutOff(), cutOff(), cutOff()]);
+
+    await expect(result).rejects.toBeInstanceOf(CutOffAnswerError);
+    expect(contents).toHaveLength(3);
+  });
+
+  it('leaves a failure that may pass to the retry of the review', async () => {
+    const { result } = await findWith([cutOff(), ['a.ts'], new TransientInferenceError('Timeout')]);
+
+    await expect(result).rejects.toBeInstanceOf(TransientInferenceError);
+  });
+
+  it.each([
+    ['one file', inputOf([firstItem]), cutOff()],
+    ['an answer in the wrong form', three, new UnusableAnswerError(usage)],
+  ])('does not ask again for %s', async (_, input, error) => {
+    const { result, contents } = await findWith([error], input);
+
+    await expect(result).rejects.toBe(error);
+    expect(contents).toHaveLength(1);
   });
 });
 

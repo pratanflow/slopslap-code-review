@@ -2,6 +2,7 @@ import { cancelReviews, type PrismaClient, PrismaService, type Review } from '@s
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ReviewInput } from '../src/context/review-input.js';
 import {
+  CutOffAnswerError,
   InferenceError,
   NoPrivateRouteError,
   type Question,
@@ -310,12 +311,12 @@ describe('NFR-REL-002 and NFR-REL-003: recover a finished partial review', () =>
   }
 
   /** Request another review, and make it the one that start() and measure() use. */
-  async function recover(headSha = 'head') {
+  async function recover(headSha = 'head', change = input) {
     const { id: recoversId, pullRequestId } = review;
     review = await prisma.review.create({
       data: { pullRequestId, headSha, recoversId, status: 'running', attempts: 1 },
     });
-    await new ReviewCheckpoints(prisma, review).reuse(recoversId, { ...input, headSha });
+    await new ReviewCheckpoints(prisma, review).reuse(recoversId, { ...change, headSha });
     asked = [];
   }
   const reviewed = () =>
@@ -342,6 +343,31 @@ describe('NFR-REL-002 and NFR-REL-003: recover a finished partial review', () =>
     ).toEqual(original);
     // Each review has only the usage of its own requests.
     expect(await prisma.inferenceUsage.count({ where: { reviewId: review.id } })).toBe(3);
+  });
+
+  it('repeats a bundle of which only one half was reviewed', async () => {
+    const [first, second] = inputOf(['a.ts', 'b.ts']).bundles;
+    const joined = { ...input, bundles: [{ ...first!, files: [...first!.files, ...second!.files] }] };
+    const cutOff = (id: string) => new CutOffAnswerError(usageOf(id));
+    answers = {
+      'find a.ts': [cutOff('gen-1'), { defects: [defect('a.ts', 'A1')], advisories: [] }],
+      'find b.ts': cutOff('gen-2'),
+      'check A1': verdict('a.ts', 'valid'),
+    };
+    expect(await start(joined)).toEqual([]);
+    expect(await measure(joined)).toEqual({
+      ...{ status: 'partial', filesTotal: 2, filesReviewed: 1 },
+      gaps: [{ reason: 'review-failed', path: 'b.ts', cause: 'unusable' }],
+    });
+    expect(await reviewed()).toMatchObject([{ outcome: 'valid' }]);
+    // The answers that were cut off cost something too.
+    expect(await prisma.inferenceUsage.count()).toBe(4);
+
+    await recover('head', joined);
+    answers = { 'find a.ts': nothing };
+    await start(joined);
+    expect(asked).toEqual(['find a.ts']);
+    expect(await measure(joined)).toMatchObject({ status: 'completed', filesReviewed: 2 });
   });
 
   it('copies the results once, even if the recovery is retried', async () => {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
+  CutOffAnswerError,
   InferenceClient,
   InferenceError,
   NoPrivateRouteError,
@@ -110,6 +111,30 @@ describe('ask', () => {
     const error = await failure();
     expect(error).toBeInstanceOf(UnusableAnswerError);
     expect((error as UnusableAnswerError).usage.cost).toBe(0.0025);
+  });
+});
+
+describe('answers that reach the token limit', () => {
+  const cutOff = (content: string | null, finish_reason = 'length') =>
+    Response.json({
+      ...completion,
+      choices: [{ index: 0, finish_reason, message: { role: 'assistant', content } }],
+    });
+
+  it.each(['{"defects":["a","b', '', null])('tells the cut-off answer %j apart from one in the wrong form', async (content) => {
+    answer = () => cutOff(content);
+    const error = await failure();
+    expect(error).toBeInstanceOf(CutOffAnswerError);
+    expect((error as CutOffAnswerError).usage.cost).toBe(0.0025);
+
+    answer = () => cutOff(content, 'stop');
+    expect(await failure()).not.toBeInstanceOf(CutOffAnswerError);
+  });
+
+  it('keeps an answer that was complete at the limit', async () => {
+    answer = () => cutOff('{"defects":["a"]}');
+
+    expect((await ask()).answer).toEqual({ defects: ['a'] });
   });
 });
 
