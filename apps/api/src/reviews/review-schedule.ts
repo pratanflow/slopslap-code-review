@@ -52,13 +52,21 @@ export class ReviewSchedule {
     const repository = await this.prisma.repository.findFirst({
       where: { githubId: String(reported.id), disconnectedAt: null },
     });
-    if (!repository) return null;
+    return repository && this.compare(repository, number, trigger, receivedAt);
+  }
 
+  /** Compare a pull request with GitHub and return the change it requires, or null if there is none. */
+  async compare(
+    repository: Repository,
+    number: number,
+    trigger: 'ready' | 'push',
+    noticedAt: Date,
+  ): Promise<ScheduleChange | null> {
     // Read the row before asking GitHub. If the row changes in between, the answer may be outdated.
     const pullRequest = await this.findOrCreate(repository.id, number);
     // Events can arrive late or out of order, so use the current state instead of the event's.
     const current = await this.github.readPullRequest(repository, number);
-    const decision = decideSchedule(pullRequest.scheduledSha, current, trigger, receivedAt);
+    const decision = decideSchedule(pullRequest.scheduledSha, current, trigger, noticedAt);
     return decision.action === 'keep' ? null : { pullRequest, decision };
   }
 

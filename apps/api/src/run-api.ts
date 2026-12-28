@@ -5,6 +5,7 @@ import { type BaseConfig, loadBaseConfig } from './config/config.js';
 import { readSavedApp } from './config/config.module.js';
 import { configureApp, configureSetup } from './configure-app.js';
 import { AlertLoop } from './operations/alert-loop.js';
+import { PullRequestChecks } from './reviews/pull-request-checks.js';
 import { ReviewLoop } from './reviews/review-loop.js';
 import { SetupChange } from './setup/setup-change.js';
 import { FirstSetupModule } from './setup/setup.module.js';
@@ -36,6 +37,7 @@ async function startApi({ port }: BaseConfig, logger: LoggerService): Promise<IN
   await app.listen(port);
   // Started here and not by a lifecycle hook, so tests can run each step themselves.
   app.get(ReviewLoop).start();
+  app.get(PullRequestChecks).start();
   app.get(AlertLoop).start();
   return app;
 }

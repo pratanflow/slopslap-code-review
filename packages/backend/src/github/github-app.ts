@@ -9,12 +9,18 @@ const TIMEOUT_MS = 10_000;
 const PAGE_SIZE = 100;
 /** Long enough for the steps of one user request, and too short to hide a lost installation for long. */
 const CLIENT_REUSE_MS = 10 * 1000;
+/** Tokens are valid for an hour. GitHub only recognizes an unchanged answer if the token is the same. */
+const CHECK_CLIENT_REUSE_MS = 50 * 60 * 1000;
 
 interface GitHubResponse<T> {
   status: number;
   body: T;
   /** Set if GitHub limits the rate of requests: how long it asks to wait. */
   rateLimitMs?: number;
+  /** Identifies this answer, to ask later whether it changed. */
+  etag?: string;
+  /** The part of the requests per hour that is left, from 0 to 1. */
+  remaining?: number;
 }
 
 /** GitHub gave no usable answer, so the caller cannot know whether access is allowed. */
@@ -51,6 +57,22 @@ export interface CurrentPullRequest {
   baseSha: string;
   /** Open and not a draft. */
   isEligible: boolean;
+}
+
+/** An open pull request in the list of a repository. */
+export interface OpenPullRequest {
+  number: number;
+  headSha: string;
+  isDraft: boolean;
+}
+
+/** The answer to the regular question what changed in a repository. */
+export interface OpenPullRequests {
+  /** Null if nothing changed since the answer with the given etag. */
+  pullRequests: OpenPullRequest[] | null;
+  etag: string | null;
+  /** The part of the requests per hour that is left, from 0 to 1. */
+  remaining: number;
 }
 
 /** A file as GitHub describes it in a comparison. */
@@ -125,6 +147,11 @@ export class RepositoryClient {
     return body;
   }
 
+  /** Read one resource if it changed. Return the answer as it is, for example with status 304 if it did not. */
+  getIfChanged<T>(path: string, etag: string | null): Promise<GitHubResponse<T>> {
+    return request<T>('GET', path, this.token, undefined, etag);
+  }
+
   /** Create or change one resource, or return null if GitHub reports that it does not exist. */
   async send<T>(method: 'POST' | 'PATCH', path: string, content: object, missing = [404]): Promise<T | null> {
     const { status, body, rateLimitMs } = await request<T>(method, path, this.token, content);
@@ -153,6 +180,7 @@ export class RepositoryClient {
 @Injectable()
 export class GitHubApp {
   private readonly recentClients = new Map<string, { client: RepositoryClient; openedAt: number }>();
+  private readonly checkClients = new Map<string, { client: RepositoryClient; openedAt: number }>();
 
   constructor(@Inject(CONFIG) private readonly config: BackendConfig) {}
 
@@ -291,6 +319,45 @@ export class GitHubApp {
     return (open ?? []).filter(({ draft }) => !draft).map(({ number, title }) => ({ number, title }));
   }
 
+  /**
+   * List the open pull requests, with drafts, if they changed since an earlier answer. An unchanged answer does not
+   * count towards GitHub's limit. Return null if the App can no longer access the repository.
+   */
+  async listChangedPullRequests(repository: RepositoryIdentity, etag: string | null): Promise<OpenPullRequests | null> {
+    const key = `${repository.installationId}/${repository.githubId}`;
+    // Every change of a pull request moves it to the first page, so one page is enough to notice it.
+    const path = `/repositories/${repository.githubId}/pulls?state=open`;
+    const firstPage = `${path}&sort=updated&direction=desc&per_page=${PAGE_SIZE}&page=1`;
+    for (let attempt = 1; ; attempt++) {
+      const known = this.checkClients.get(key);
+      const isUsable = known && performance.now() - known.openedAt < CHECK_CLIENT_REUSE_MS;
+      const client = isUsable
+        ? known.client
+        : await this.openRepository(repository.installationId, { repository_ids: [Number(repository.githubId)] });
+      if (!client) {
+        this.checkClients.delete(key);
+        return null;
+      }
+      if (!isUsable) this.checkClients.set(key, { client, openedAt: performance.now() });
+
+      const answer = await client.getIfChanged<ListedPullRequest[]>(firstPage, etag);
+      const { status, body, rateLimitMs, remaining = 1 } = answer;
+      if (status === 304) return { pullRequests: null, etag, remaining };
+      if (status === 200) {
+        // The order by change can shift between two pages, so read a long list in the order of creation.
+        const found = body.length < PAGE_SIZE ? body : await client.list<ListedPullRequest>(path);
+        const pullRequests = found.map(({ number, draft, head }) => ({ number, isDraft: draft, headSha: head.sha }));
+        return { pullRequests, etag: answer.etag ?? null, remaining };
+      }
+      // An old token stops working when the installation changes. A new one tells whether access is lost.
+      this.checkClients.delete(key);
+      const isRefused = [401, 403, 404].includes(status) && rateLimitMs === undefined;
+      if (!isUsable || !isRefused) {
+        throw new GitHubUnavailableError(`GET ${path} returned HTTP ${status}.`, { retryAfterMs: rateLimitMs });
+      }
+    }
+  }
+
   /** Find a comment that this App wrote on a pull request. Anyone can copy the marker, so the author counts too. */
   async findComment(repository: RepositoryIdentity, number: number, marker: string): Promise<string | null> {
     const client = await this.requireRepository(repository);
@@ -376,6 +443,12 @@ export class GitHubApp {
   }
 }
 
+interface ListedPullRequest {
+  number: number;
+  draft: boolean;
+  head: { sha: string };
+}
+
 export interface UserRepository {
   githubId: string;
   owner: string;
@@ -450,6 +523,7 @@ async function request<T>(
   path: string,
   token: string,
   body?: object,
+  etag?: string | null,
 ): Promise<GitHubResponse<T>> {
   return limitRequests(async () => {
     try {
@@ -461,10 +535,20 @@ async function request<T>(
           authorization: `Bearer ${token}`,
           'user-agent': 'slopslap',
           'x-github-api-version': '2022-11-28',
+          ...(etag && { 'if-none-match': etag }),
         },
         ...(body && { body: JSON.stringify(body) }),
       });
-      return { status: response.status, body: (await response.json()) as T, rateLimitMs: readRateLimit(response) };
+      const { status, headers } = response;
+      const limit = Number(headers.get('x-ratelimit-limit'));
+      return {
+        status,
+        // An unchanged answer has no body.
+        body: (status === 304 ? undefined : await response.json()) as T,
+        rateLimitMs: readRateLimit(response),
+        etag: headers.get('etag') ?? undefined,
+        remaining: limit > 0 ? Number(headers.get('x-ratelimit-remaining')) / limit : undefined,
+      };
     } catch (cause) {
       throw new GitHubUnavailableError(`${method} ${path} failed.`, { cause });
     }

@@ -57,7 +57,7 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...env, PORT })).toThrow(/PORT/);
   });
 
-  it.each(Object.keys(env))('requires %s', (name) => {
+  it.each(Object.keys(env).filter((name) => name !== 'GITHUB_WEBHOOK_SECRET'))('requires %s', (name) => {
     expect(() => loadConfig({ ...env, [name]: '' })).toThrow(`${name} is required`);
   });
 
@@ -114,6 +114,10 @@ describe('loadConfig', () => {
   it('reads the operators, and rejects a login in place of an ID', () => {
     expect(loadConfig({ ...env, OPERATOR_GITHUB_IDS: '101, 102' }).operatorGithubIds).toEqual(['101', '102']);
     expect(() => loadConfig({ ...env, OPERATOR_GITHUB_IDS: 'alice' })).toThrow(/numeric GitHub user IDs/);
+  });
+
+  it('needs no webhook secret, because webhooks are optional', () => {
+    expect(loadConfig({ ...env, GITHUB_WEBHOOK_SECRET: '' }).githubWebhookSecret).toBeNull();
   });
 
   it.each(['BETTER_AUTH_SECRET', 'GITHUB_WEBHOOK_SECRET'])('rejects a short %s without exposing it', (name) => {

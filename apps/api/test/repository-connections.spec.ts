@@ -307,10 +307,16 @@ describe('FR-REPO-004: recover a disconnected repository', () => {
   it('restores the same records at hour 719', async () => {
     stubRepositoryAccess(ADMIN);
     const { id } = (await connect()).body;
+    await prisma.repositoryCheck.create({ data: { repositoryId: id, dueAt: new Date(), hasBaseline: true } });
+    // Connecting twice changes nothing.
+    await connect();
+    expect(await prisma.repositoryCheck.count()).toBe(1);
     await setDisconnected(id, 719);
 
     expect((await connect()).body.id).toBe(id);
     expect((await show(id)).status).toBe(200);
+    // What was opened meanwhile must not start reviews by itself.
+    expect(await prisma.repositoryCheck.count()).toBe(0);
   });
 
   it('starts without the previous records at hour 720', async () => {

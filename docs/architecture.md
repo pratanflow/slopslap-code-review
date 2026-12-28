@@ -16,15 +16,17 @@ The [software requirements](requirements.md) define acceptance criteria. [Sectio
 
 ### Change to self-hosting
 
-**Direction of 2026-12-28.** Two parts are built: the worker can review with an installed AI tool, and the operator can set Slopslap up in the browser. Slopslap becomes software that users install on their own Linux machine. This document describes the current system. Three decisions change it in [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine):
+**Direction of 2026-12-28.** Three parts are built: the worker can review with an installed AI tool, the operator can set Slopslap up in the browser, and Slopslap notices changes without webhooks. The installer is missing. Slopslap becomes software that users install on their own Linux machine. This document describes the current system. Three decisions change it in [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine):
 
 | Today | Planned | Record |
 | --- | --- | --- |
 | Containers, or Kubernetes for a hosted beta | Docker Compose on one machine, with the worker as a systemd service | [0020](adr/0020-self-hosted-on-one-linux-machine.md) |
 | Every request goes through OpenRouter | Claude Code, Codex, or OpenRouter. Built. | [0021](adr/0021-use-installed-ai-tools.md) |
-| GitHub sends webhooks | Slopslap asks GitHub about once a minute. Webhooks are optional. | [0022](adr/0022-ask-github-for-changes.md) |
+| GitHub sends webhooks | Slopslap asks GitHub about once a minute. Webhooks are optional. Built. | [0022](adr/0022-ask-github-for-changes.md) |
 
 [Section 15](#15-deployment-architecture) shows the planned installation.
+
+**Changes without webhooks.** The API checks each connected repository about once a minute. `RepositoryCheck` holds the time of the next check, so several API processes share the work. The check compares the list of open pull requests with `PullRequest`. If something differs, it asks GitHub about that pull request and changes the schedule in the same way as a webhook. The first check after connecting only notes what is open, in `baselineSha`.
 
 **Setup in the browser.** If `INSTALLATION_KEY` is set, the environment does not name the GitHub App or the AI. The operator chooses both in the dashboard, and the API saves them in `Installation`:
 
@@ -598,7 +600,7 @@ The decision records explain the alternatives considered and when to revisit eac
 | Background jobs | Dispatch through a transactional outbox to Redis and BullMQ. Monitor with Bull Board. | [0008](adr/0008-redis-and-bullmq.md) |
 | Removal | Apply the 720-hour disconnect window to confirmed removal. | [0009](adr/0009-repository-removal-recovery.md) |
 | Installation | Planned. Docker Compose and a systemd service on one Linux machine. Replaces Kubernetes for a hosted beta. | [0020](adr/0020-self-hosted-on-one-linux-machine.md), before [0010](adr/0010-kubernetes-for-early-beta.md) |
-| GitHub events | Planned. Ask GitHub regularly, with webhooks as an option. One GitHub App for each installation. | [0022](adr/0022-ask-github-for-changes.md) |
+| GitHub events | Ask GitHub regularly, with webhooks as an option. One GitHub App for each installation. | [0022](adr/0022-ask-github-for-changes.md) |
 | Sign-in and sessions | Use Better Auth with GitHub sign-in and PostgreSQL sessions. | [0014](adr/0014-use-better-auth-for-sign-in.md) |
 | Live review retrieval | Read the diff and selected files by commit through the GitHub API. Keep them in memory. | [0015](adr/0015-selective-retrieval-for-live-reviews.md) |
 | Operational records | Keep review traces in PostgreSQL. Write logs as JSON lines without error messages. | [0016](adr/0016-operational-records.md) |

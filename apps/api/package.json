@@ -13,6 +13,7 @@
     "test": "vitest run",
     "measure": "vitest run --config vitest.measure.config.ts dashboard",
     "measure:system": "vitest run --config vitest.measure.config.ts system",
+    "measure:checks": "vitest run --config vitest.measure.config.ts checks",
     "rehearse": "vitest run --config vitest.rehearsal.config.ts"
   },
   "dependencies": {

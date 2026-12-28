@@ -259,7 +259,7 @@ A pull request is eligible for automatic review while its repository is connecte
 
 **Actors** — Developer, GitHub.
 
-**Preconditions** — The repository is connected under FR-REPO-001. GitHub reports a pull request state change, or a regular check finds one (planned, [ADR 0022](adr/0022-ask-github-for-changes.md)).
+**Preconditions** — The repository is connected under FR-REPO-001. GitHub reports a pull request state change, or a regular check finds one ([ADR 0022](adr/0022-ask-github-for-changes.md)).
 
 **Main flow**
 
@@ -273,6 +273,7 @@ A pull request is eligible for automatic review while its repository is connecte
 - Opening a ready pull request schedules one review without waiting 60 seconds.
 - Opening a draft and pushing three commits schedules no reviews. Marking it ready schedules one review of the latest commit.
 - Replaying the same opening event produces no additional review, even after the first review finishes.
+- Without webhooks, a pull request that was open before the repository was connected starts no review until it changes.
 
 #### FR-PR-002 — Combine consecutive pushes into one review
 
@@ -881,7 +882,7 @@ Use the [product success metrics](product.md#10-success-metrics) to distinguish 
 
 #### NFR-PERF-006 — Notice changes without webhooks
 
-**Status** — Planned for M13.
+**Status** — Built, and [measured with a simulated GitHub](setup.md#changes-without-webhooks).
 
 **Acceptance criteria** — Without webhooks, a new revision is noticed within 120 seconds while GitHub is available and its request limit is not reached. A revision that is reported twice starts one review.
 

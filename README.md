@@ -58,7 +58,7 @@ The API and the worker are separate processes of one modular codebase. PostgreSQ
 
 ```mermaid
 flowchart TB
-    GH[GitHub] -->|Signed webhooks| API[NestJS API]
+    GH[GitHub] -->|Changes| API[NestJS API]
     UI[Next.js dashboard] --> API
     API -->|Review and outbox entry<br/>in one transaction| DB[(PostgreSQL)]
     DB -->|Due entries| D[Outbox dispatcher]
@@ -208,7 +208,7 @@ docs/         Product, architecture, decisions, and experiments
 
 - Have people check the labels, then measure the review quality again
 - Improve the detection of defects in large pull requests
-- **Make it self-hosted.** One command installs Slopslap on a Linux machine, and you set it up in the browser. It will review with the AI tools that are already installed there, such as Claude Code or Codex, and work without a public address. The [plan](docs/roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine) has four parts. Two are built: the worker can [review with an installed AI tool](docs/setup.md#review-with-an-installed-ai-tool), and you can [set Slopslap up in the browser](docs/setup.md#set-up-in-the-browser).
+- **Make it self-hosted.** One command installs Slopslap on a Linux machine, and you set it up in the browser. It will review with the AI tools that are already installed there, such as Claude Code or Codex, and work without a public address. The [plan](docs/roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine) has four parts. Three are built: the worker can [review with an installed AI tool](docs/setup.md#review-with-an-installed-ai-tool), you can [set Slopslap up in the browser](docs/setup.md#set-up-in-the-browser), and it [notices changes without webhooks](docs/setup.md#how-slopslap-notices-changes).
 - Later: [browser testing, visual evidence, and suggested fixes](docs/roadmap.md#6-future-roadmap)
 
 ## License

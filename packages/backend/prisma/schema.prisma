@@ -24,6 +24,18 @@ model Repository {
   updatedAt      DateTime  @updatedAt
 
   pullRequests PullRequest[]
+  check        RepositoryCheck?
+}
+
+// The regular question to GitHub what changed in a connected repository (ADR 0022).
+model RepositoryCheck {
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  repositoryId String     @id
+  dueAt        DateTime
+  // False until the first check has noted what was already open. Those revisions are not reviewed automatically.
+  hasBaseline  Boolean    @default(false)
+
+  @@index([dueAt])
 }
 
 // A pull request and its next automatic review.
@@ -35,6 +47,8 @@ model PullRequest {
   number           Int
   // The last revision that was scheduled. It stays after the review starts, so a repeated event is ignored.
   scheduledSha     String?
+  // The revision that was already open when the repository was connected, so the regular check leaves it alone.
+  baselineSha      String?
   // When to request the review. Null if none is waiting.
   reviewDueAt      DateTime?
   // The event that set this time last, and when it arrived. For the trace of the review.
