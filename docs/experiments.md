@@ -413,6 +413,26 @@ The two largest groups hold most of the labels that were never found. Generation
 
 The two runs cost $0.75.
 
+#### Verification of the additional claims
+
+`verdict-3` checked all 110 claims of the second run, 92 defects and 18 advisories. In `2026-12-28T14-06-19-b33d38`, OpenRouter rejected every request from the middle of the third case on. The same request worked a few minutes later, and the records do not say why it had failed. `2026-12-28T14-09-53-c350a3` and `2026-12-28T14-12-24-4e412e` checked only the 30 claims that were left. The first of these two was cut off before its last case, so its record still says `running`.
+
+| Measure | Result |
+| --- | --- |
+| Defects confirmed, unresolved, and refuted | 60, 29, and 3 of 92 |
+| Advisories confirmed and unresolved | 16 and 2 of 18 |
+| Labels in confirmed claims, without those that the first pilot run added | 18 of 37 |
+| High labels in confirmed claims | 8 of 12 |
+| Known defects that the check refuted | 0 of 22 |
+| Cost of verification for a pull request | $0.087 |
+
+- **The known defects survive.** 18 of the 22 are confirmed. `apilix-11`, `disaster-ninja-3`, `gimmes-1`, and `statswales-1` stay unresolved, so a person would see them as questions.
+- **The check removes little.** It refuted three of 92 defects. About 40 confirmed defects match no label. They can be real defects that the labels miss, or wrong claims that the check accepted. Only decisions about them can tell, so the precision remains unknown.
+- **A large pull request gets a long report.** `codebase-conversion` has 28 confirmed defects, and `apilix` has 22.
+- **The whole review is slower and costs more.** Search and verification together cost about $0.13 for a pull request. For `apilix`, they took 270 seconds.
+
+The checks cost $0.78.
+
 #### Other models
 
 Three cheaper models with private endpoints ran on the design before this one, with `candidates-4`. Labels in parentheses include debatable matches.
@@ -427,7 +447,7 @@ Three cheaper models with private endpoints ran on the design before this one, w
 
 None of them was clearly better than the current model, which found 12 and 12 for $0.16 a run. The last run was stopped after six of nine cases to stay within the budget, so its record still says `running`. DeepSeek lost the largest group of `codebase-conversion` in both runs. It has not been tried with the smaller groups.
 
-**Next.** Verify the claims of one new run, and let a person check labels and decisions, to learn the precision. Then decide whether the gain is worth the cost and the time.
+**Next.** Decide which of the confirmed defects without a label are right, to learn the precision. Then decide whether the gain is worth the cost and the time. Also record why OpenRouter rejects a request, because the worker does not repeat such a request.
 
 ### Documentation progress
 
