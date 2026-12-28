@@ -327,9 +327,15 @@ For each claim, capture the affected location, trigger, observed code behavior, 
 
 For example, a reviewer sees a disabled Submit button after a user edits a form. If the requirement explicitly blocks submission until the user confirms an address and the code implements that rule, suppress the claim. If the requirement is unavailable and the intended behavior remains unclear, ask whether confirmation is required. If the code still blocks submission after confirmation, cite the failing condition and explain which user action it prevents.
 
+### Groups and the second look
+
+Changed files that import each other are reviewed as one bundle. A bundle holds at most ten files and 40,000 characters of diff, unless one file alone is longer. A larger group is split, and files with the most imports between them stay together. Each part still shows the changed files of the other parts that it imports or that import it, but only their own part may report defects in them.
+
+If the first answer about code contains a claim, the worker asks once more with the same message and the claims found so far, and the model looks for what is missing. A claim at the same lines with the same category counts once. If the second answer is unusable, the first one stands and the files count as reviewed. A document gets no second look. Both ideas come from Alibaba OpenCodeReview. They make the search for candidates more expensive, and their effect on quality is [not measured yet](experiments.md#smaller-groups-and-a-second-look).
+
 ### Answers that are too long
 
-The token limit of an answer includes the tokens that a model uses to think, so a large bundle can reach it before the findings are complete. The worker then asks once more about each half of the files. The other half stays in the message as context if it fits. This happens once per bundle, so a cut-off answer adds at most two requests. If one half fails again, the review keeps the findings of the other half and names the files that were not reviewed. A recovery reviews the whole bundle again.
+The token limit of an answer includes the tokens that a model uses to think, so a large bundle can reach it before the findings are complete. The worker then asks once more about each half of the files. The other half stays in the message as context if it fits. This happens once per bundle, so a cut-off answer adds at most two requests, and a second look at each half. If one half fails again, the review keeps the findings of the other half and names the files that were not reviewed. A recovery reviews the whole bundle again.
 
 ### Verification limits
 

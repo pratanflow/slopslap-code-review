@@ -79,12 +79,16 @@ export class ScriptedModel {
 }
 
 /** The model is asked what else it must read, before it looks for defects. */
+/** Whether the model is asked for what its first answer missed. */
+export const isSecondLook = (content: string) => content.includes('=== Already reported ===');
+
 export const isSelection = (content: string) =>
   content.includes('=== Files you can ask for ===') && !content.includes('=== Claim to check ===');
 
 function answerTo(content: string): object {
   if (content.includes('=== Known defect ===')) return comparePair(content);
   if (isSelection(content)) return { neededFiles: [] };
+  if (isSecondLook(content)) return { defects: [], advisories: [] };
   const path = Object.keys(CLAIMS).find((name) => content.includes(`Diff of "${name}"`))!;
   if (!content.includes('=== Claim to check ===')) return CLAIMS[path]!;
   const verdict = checkClaim(content);

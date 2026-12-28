@@ -48,6 +48,40 @@ describe('M05: retrieve evidence from other files', () => {
       [['a.ts', 'a.test.ts'], ['shared.ts']],
     ]);
   });
+
+  describe('splits a large group', () => {
+    const names = (bundles: { files: { path: string }[] }[]) => bundles.map(({ files }) => files.map(({ path }) => path));
+
+    it('keeps at most ten files together, and shows the linked files of the other part', async () => {
+      const users = Array.from({ length: 11 }, (_, i) => `u${String(i).padStart(2, '0')}.ts`);
+      const files = { 'lib.ts': "import './base.js';", 'base.ts': '', ...Object.fromEntries(users.map((path) => [path, "import './lib.js';"])) };
+      const { bundles } = await collect(files, ['lib.ts', ...users]);
+
+      expect(names(bundles)).toEqual([['lib.ts', ...users.slice(0, 9)], users.slice(9)]);
+      expect(bundles.map(({ related }) => related)).toEqual([[...users.slice(9), 'base.ts'], ['lib.ts']]);
+    });
+
+    it('limits the length of the diffs, and keeps the files with the most links together', async () => {
+      const long = 'export const one = 1;\n'.repeat(700);
+      const files = {
+        'a.ts': `import './d.js';\n${long}`,
+        'b.ts': `import './c.js';\n${long}`,
+        'c.ts': `import './d.js';\n${long}`,
+        'd.ts': long,
+      };
+      const { bundles } = await collect(files, Object.keys(files));
+
+      expect(names(bundles)).toEqual([['a.ts', 'd.ts'], ['b.ts', 'c.ts']]);
+      expect(bundles.map(({ related }) => related)).toEqual([['c.ts'], ['d.ts']]);
+    });
+
+    it('still reviews a file that is too long alone', async () => {
+      const files = { 'a.ts': `import './b.js';\n${'export const one = 1;\n'.repeat(2_000)}`, 'b.ts': '' };
+      const { bundles } = await collect(files, ['a.ts', 'b.ts']);
+
+      expect(names(bundles)).toEqual([['a.ts'], ['b.ts']]);
+    });
+  });
 });
 
 describe('FR-REVIEW-001: add the rules and packages of the project', () => {

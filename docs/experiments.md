@@ -393,7 +393,13 @@ Generation now also gets the rules and packages of the project, and up to five c
 
 The three runs cost $0.82.
 
-**Next.** Let a person check the labels and decisions. Then test whether smaller groups of files help generation, because the two largest groups hold most of the labels that were never found.
+#### Smaller groups and a second look
+
+The two largest groups hold most of the labels that were never found. Generation with `candidates-5` therefore [splits large groups and asks twice](architecture.md#groups-and-the-second-look). No model has been measured with it.
+
+In the pilot, the 15 changed files of `codebase-conversion` with 160,000 characters of diff become five groups, and the 14 files of `apilix` become three. A calculation without a model, in which every first answer has one claim, gives 5.8 million characters for all reviews instead of 2.0 million. The input of the search therefore costs up to about three times as much.
+
+**Next.** Measure this design on the same cases. Let a person check the labels and decisions.
 
 ### Documentation progress
 

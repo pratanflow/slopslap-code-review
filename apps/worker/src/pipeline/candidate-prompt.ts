@@ -3,7 +3,7 @@ import { READING_GUIDE } from './describe-bundle.js';
 import { evidence, lineRange } from './line-range.js';
 
 /** Names the instructions and answers of both questions below. Increase it whenever one changes (NFR-MAINT-003). */
-export const CANDIDATE_PROMPT_VERSION = 'candidates-4';
+export const CANDIDATE_PROMPT_VERSION = 'candidates-5';
 
 export const SELECTION_INSTRUCTIONS = `You prepare the review of a change to a code repository. Choose the files that a reviewer must read to find defects in this change.
 
@@ -32,6 +32,8 @@ Report defects that this change introduces or exposes: wrong logic, runtime erro
 Report a conflict with a requirement only if the shown text states that requirement, and cite it. A design that you would have chosen differently is not a defect. If the behavior may be intended, say in openQuestion what a person must confirm.
 
 Report advisories separately. They are optional and cover code that works but costs avoidable maintenance: unnecessary abstractions, dead code, duplicated logic, overengineering, redundant dependencies, and excessive complexity. Name a concrete consequence, such as having to change the same rule in two places. Leave out formatting, naming, speculative refactoring, and architecture advice without a demonstrated effect. If a problem causes a failure, report it once, as a defect.
+
+If the message ends with "Already reported", an earlier review of this change made those claims. They may be wrong. Do not repeat them, not even in other words or at other lines. Look for what that review missed: files and functions without a claim, other inputs, failures, and the effect on code that uses the change. An empty list is the right answer if nothing is left.
 
 For each finding:
 - location: the lines that cause the problem, in a file with a "Diff" section. For removed code, use the closest line that still has a number.

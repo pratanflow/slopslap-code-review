@@ -11,7 +11,7 @@ import {
   SELECTION_INSTRUCTIONS,
   selectionAnswer,
 } from './candidate-prompt.js';
-import { type BundleDescription, describeBundle } from './describe-bundle.js';
+import { type BundleDescription, describeBundle, quote } from './describe-bundle.js';
 import { wasShown } from './line-range.js';
 import { describeOffer, offeredFiles, pickOffered, readMore } from './more-files.js';
 
@@ -19,6 +19,8 @@ import { describeOffer, offeredFiles, pickOffered, readMore } from './more-files
 const MAX_ANSWER_TOKENS = 32_000;
 const MAX_SELECTION_TOKENS = 8_000;
 const MAX_SELECTED_FILES = 5;
+/** Keeps the second message below the limit at which some models cost several times as much. */
+const MAX_REPORTED = 30;
 
 /** Claims about one bundle. None of them is verified, so none may be published yet (FR-VERIFY-001). */
 export interface Candidates {
@@ -118,6 +120,7 @@ async function findInHalves(bundle: Bundle, find: (part: Bundle) => Promise<Foun
   };
 }
 
+/** Ask twice. The second question names the claims of the first, because one answer rarely covers everything. */
 async function findInPart(
   part: Bundle,
   input: ReviewInput,
@@ -130,11 +133,56 @@ async function findInPart(
   const { gaps } = description;
   if (description.changed.size === 0) return { gaps, defects: [], advisories: [], unsupported: 0 };
 
+  const first = await findOnce(description, description.text, model, client, signal);
+  const reported = [...first.defects, ...first.advisories];
+  // A second look at a document mostly finds remarks about its wording.
+  if (reported.length === 0 || !part.files.some(({ path }) => isCode(path))) return { gaps, ...first };
+  try {
+    const content = `${description.text}\n\n${describeReported(reported)}`;
+    const second = await findOnce(description, content, model, client, signal);
+    const isNew = (claim: Claim) => !reported.some((other) => isSameClaim(claim, other));
+    return {
+      gaps,
+      defects: [...first.defects, ...second.defects.filter(isNew)],
+      advisories: [...first.advisories, ...second.advisories.filter(isNew)],
+      unsupported: first.unsupported + second.unsupported,
+    };
+  } catch (error) {
+    // The files were reviewed once, so there is no gap.
+    if (error instanceof UnusableAnswerError) return { gaps, ...first };
+    throw error;
+  }
+}
+
+type Claim = DefectCandidate | AdvisoryCandidate;
+
+/** The claims come from a model that read untrusted code, so they are quoted like paths (NFR-SEC-007). */
+function describeReported(claims: Claim[]): string {
+  const lines = claims.slice(0, MAX_REPORTED).map(({ location, claim }) => quote({ ...location, claim }));
+  return `=== Already reported ===\n${lines.join('\n')}`;
+}
+
+function isSameClaim(a: Claim, b: Claim): boolean {
+  return (
+    a.category === b.category &&
+    a.location.path === b.location.path &&
+    a.location.startLine === b.location.startLine &&
+    a.location.endLine === b.location.endLine
+  );
+}
+
+async function findOnce(
+  description: BundleDescription,
+  content: string,
+  model: string,
+  client: Pick<InferenceClient, 'ask'>,
+  signal: AbortSignal,
+): Promise<Omit<Found, 'gaps'>> {
   const { answer } = await client.ask(
     {
       model,
       instructions: CANDIDATE_INSTRUCTIONS,
-      content: description.text,
+      content,
       answer: candidateAnswer,
       maxTokens: MAX_ANSWER_TOKENS,
     },
@@ -145,14 +193,11 @@ async function findInPart(
   );
   const advisories = answer.advisories.filter((advisory) => isSupported(advisory, description));
   const unsupported = answer.defects.length + answer.advisories.length - defects.length - advisories.length;
-  return { gaps, defects, advisories, unsupported };
+  return { defects, advisories, unsupported };
 }
 
 /** Check that a claim is about the change, and that all code it cites was shown to the model. */
-function isSupported(
-  { location, evidence }: DefectCandidate | AdvisoryCandidate,
-  description: BundleDescription,
-): boolean {
+function isSupported({ location, evidence }: Claim, description: BundleDescription): boolean {
   return (
     description.changed.has(location.path) &&
     evidence.length > 0 &&
