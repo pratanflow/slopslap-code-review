@@ -372,7 +372,28 @@ To see how much of this is chance, generation ran twice more on the same input w
 
 A model compared the new reports with the labels, and no decisions were recorded, so the precision of the new runs is unknown. Two comparisons are debatable and not counted: `disaster-ninja-2` in both new runs, and `statswales-1` in the second. The split into nine and 13 is also a judgment. The three new runs cost $0.24.
 
-**Next.** Let a person check the labels and decisions. Test whether more evidence and smaller messages help generation.
+#### More evidence for generation
+
+Generation now also gets the rules and packages of the project, and up to five code files that the model chooses first. It ran three times on the same cases. After the first run, the design changed: the model chooses from the change and the names alone, only for groups that contain code, and a request stays below about 90,000 tokens. The second and third runs measure the current design.
+
+| Measure | Before, three runs | First design | Current design, two runs |
+| --- | --- | --- | --- |
+| Run | See [above](#where-defects-are-lost) | `2026-12-28T10-54-08-ed2908` | `2026-12-28T11-01-47-022f61`, `2026-12-28T11-01-49-48419f` |
+| Labels found, without those that the first pilot run added | 15, 11, and 11 of 37 | 18 of 37 | 12 and 12 of 37 |
+| The nine labels that needed more evidence | 0, 0, and 0 of 9 | 6 of 9 | 4 and 1 of 9 |
+| The other labels | 15, 11, and 11 of 28 | 12 of 28 | 8 and 11 of 28 |
+| High labels found | 8, 6, and 7 of 12 | 7 of 12 | 6 and 4 of 12 |
+| Defects claimed | 36, 34, and 40 | 37 | 35 and 35 |
+| Cost of a pull request | $0.012 | $0.055 | $0.018 |
+
+- **The evidence works.** Six of the nine labels were found at least once, including the high one `apilix-8`. None of them was found in the three runs before.
+- **The total did not improve.** The current design found about as many labels as before, and not more high ones. The number of claims also stayed about the same, so new findings may take the place of others. That is a guess. Two runs cannot separate it from chance.
+- **Long requests are expensive.** From 100,000 tokens, the provider charges five times as much for the whole request. In the first design, four such requests cost more than half of the run. In the verification with `verdict-2`, two of 61 requests cost a quarter of the total.
+- **What this cannot show.** The same limits apply as above: a model compared the reports with the labels, and the precision is unknown. The comparison was not blind. `disaster-ninja-2`, `gimmes-1`, and `apilix-9` or `apilix-15` were debatable in some runs and not counted there.
+
+The three runs cost $0.82.
+
+**Next.** Let a person check the labels and decisions. Then test whether smaller groups of files help generation, because the two largest groups hold most of the labels that were never found.
 
 ### Documentation progress
 
