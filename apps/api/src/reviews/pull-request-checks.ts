@@ -50,12 +50,17 @@ export class PullRequestChecks implements OnApplicationShutdown {
 
   /** Check the repositories whose time has come. */
   async checkDue(now: Date): Promise<void> {
-    const due = await this.prisma.repository.findMany({
-      where: { disconnectedAt: null, OR: [{ check: null }, { check: { dueAt: { lte: now } } }] },
-      orderBy: { check: { dueAt: 'asc' } },
+    // Two small questions. As one, PostgreSQL can expect millions of rows while it knows little about the tables, and
+    // then prepares for them every second.
+    const due = await this.prisma.repositoryCheck.findMany({
+      where: { dueAt: { lte: now }, repository: { disconnectedAt: null } },
+      include: { repository: true },
+      orderBy: { dueAt: 'asc' },
       take: BATCH_SIZE,
     });
-    await Promise.all(due.map((repository) => this.checkOne(repository, now)));
+    const added = await this.prisma.repository.findMany({ where: { disconnectedAt: null, check: null }, take: BATCH_SIZE });
+    const repositories = [...due.map(({ repository }) => repository), ...added].slice(0, BATCH_SIZE);
+    await Promise.all(repositories.map((repository) => this.checkOne(repository, now)));
   }
 
   private async run(): Promise<void> {

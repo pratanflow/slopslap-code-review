@@ -173,6 +173,17 @@ describe('ADR 0022: the use of the limit of GitHub', () => {
     expect(fetch.mock.calls.length).toBeLessThanOrEqual(3);
   });
 
+  it('stays cheap for the database while it knows little about the tables', async () => {
+    // As soon after the installation: only one of the tables has statistics.
+    await prisma.$executeRaw`TRUNCATE "RepositoryCheck"`;
+    await prisma.$executeRaw`ANALYZE "Repository"`;
+    await checkAt(0);
+    const startedAt = performance.now();
+    for (let count = 1; count <= 30; count++) await checkAt(count);
+    // One question that joined the tables three times took 100 ms, every second.
+    expect(performance.now() - startedAt).toBeLessThan(1500);
+  });
+
   it('asks less often when little is left', async () => {
     github.remaining = 0.1;
     await checkAt(0);

@@ -1088,10 +1088,10 @@ The built API and worker watched 200 connected repositories with a simulated Git
 
 | From opening the pull request | Median | Longest | Target |
 | --- | ---: | ---: | --- |
-| To the request of the review (NFR-PERF-006) | 39 s | 56 s | 120 s |
-| To the published summary, with a fast simulated model | 43 s | 62 s | None |
+| To the request of the review (NFR-PERF-006) | 33 s | 57 s | 120 s |
+| To the published summary, with a fast simulated model | 36 s | 68 s | None |
 
-Each pull request got one review and one summary. The API and the worker sent about 550 requests a minute, because the simulated GitHub never says that an answer is unchanged. The real one should, and those answers do not count.
+Each pull request got one review and one summary. The API and the worker sent about 600 requests a minute, because the simulated GitHub never says that an answer is unchanged. The real one should, and those answers do not count.
 
 ### Limits
 
