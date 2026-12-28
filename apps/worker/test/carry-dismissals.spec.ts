@@ -156,6 +156,16 @@ describe('FR-FEEDBACK-002: keep a dismissal in later reviews', () => {
       expect((await dismissalOf(after.ids[0]!)) !== null).toBe(asks === 1);
     });
 
+    it('does not ask if the claim itself cites it and it is changed now', async () => {
+      const claim = { ...defect('high'), evidence: [{ path: 'main.ts', startLine: 1, endLine: 1, observation: 'Calls it.' }] };
+      await dismiss((await review([claim], withOther(false))).ids[0]!);
+      const after = await review([claim], withOther(true));
+      await carry(after.row, withOther(true));
+
+      expect(asked).toEqual([]);
+      expect(await dismissalOf(after.ids[0]!)).toBeNull();
+    });
+
     it('does not ask if only the new check rests on it', async () => {
       await dismiss((await review([defect('high')], withOther(true))).ids[0]!);
       const after = await review([defect('high')], withOther(true));

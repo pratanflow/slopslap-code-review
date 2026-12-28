@@ -308,7 +308,8 @@ The worker and evaluation CLI share the following decision path. Production uses
 flowchart TD
     diff["Revision-scoped diff"] --> bundle["Group related changes"]
     bundle --> context["Retrieve relevant code and requirements"]
-    context --> review["Generate candidate defects and advisories"]
+    context --> choose["Let the model choose up to five more files"]
+    choose --> review["Generate candidate defects and advisories"]
     review --> verify{"Assess each candidate"}
     verify -->|Valid| report["Keep original category"]
     verify -->|Invalid| suppress["Suppress"]
@@ -352,7 +353,7 @@ Public visibility alone never grants access to a report. Manual reviews, ratings
 
 ### 11.2 Repository data and inference
 
-Before connection, explain what leaves Slopslap and which providers may process it. Limit retrieval to the authorized repository and revision. Exclude unrelated files and credential values. A check that stays uncertain may ask for up to three more code files. For this, the model sees the names of at most 300 code files of the repository, and only those can be read. Treat repository text, pull request descriptions, and model output as untrusted data. They cannot expand retrieval permissions, execute code, change routing, or authorize a merge. Render findings as inert content.
+Before connection, explain what leaves Slopslap and which providers may process it. Limit retrieval to the authorized repository and revision. Exclude unrelated files and credential values. Each request also includes the project files `AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`, `setup.py`, and `requirements.txt` from the folders of the changed files and the folders above. Before the review of a bundle, the model may choose up to five more code files, and a check that stays uncertain may ask for up to three. For this, the model sees the names of at most 300 code files of the repository, and only those can be read. Treat repository text, pull request descriptions, and model output as untrusted data. They cannot expand retrieval permissions, execute code, change routing, or authorize a merge. Render findings as inert content.
 
 Verify provider terms and settings, disable optional sharing and content logging, and require both zero data retention and no training for every inference call. Apply the rules to public and private repositories, including verification, additional context, retries, and fallback routes. Stop affected work if no compliant route exists. Exclude user data and feedback from training.
 

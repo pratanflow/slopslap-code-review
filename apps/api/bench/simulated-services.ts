@@ -143,6 +143,7 @@ export class SimulatedServices {
     const [instructions, { content }] = JSON.parse(body).messages as [{ content: string }, { content: string }];
     this.findLeaks(content);
     const isCheck = content.includes('=== Claim to check ===');
+    const isSelection = !isCheck && content.includes('=== Files you can ask for ===');
     const mean = (isCheck ? VERIFICATION_MS : CANDIDATES_MS) * (this.options.slowness ?? 1);
     // Most answers take about the mean, and a few much longer.
     await new Promise((resolve) => setTimeout(resolve, mean * (0.6 - 0.4 * Math.log(1 - Math.random()))));
@@ -151,7 +152,7 @@ export class SimulatedServices {
       const status = this.modelFailures % 2 ? 429 : 503;
       return { status, body: { error: { code: status, message: 'Simulated failure' } } };
     }
-    const answer = JSON.stringify(isCheck ? checkClaim(content) : findClaims(content));
+    const answer = JSON.stringify(isCheck ? checkClaim(content) : isSelection ? { neededFiles: [] } : findClaims(content));
     // About four characters are one token.
     const [promptTokens, completionTokens] = [Math.ceil((instructions.content.length + content.length) / 4), Math.ceil(answer.length / 4)];
     return {

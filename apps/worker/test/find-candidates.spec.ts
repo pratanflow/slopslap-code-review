@@ -1,10 +1,17 @@
 import { createHash } from 'node:crypto';
+import { GitHubUnavailableError } from '@slopslap/backend';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { type ChangedFile, describeChange } from '../src/context/change.js';
 import { collectInput, type ReviewInput } from '../src/context/review-input.js';
 import { CutOffAnswerError, type Question, TransientInferenceError, UnusableAnswerError, type Usage } from '../src/inference/inference-client.js';
-import { CANDIDATE_INSTRUCTIONS, CANDIDATE_PROMPT_VERSION, candidateAnswer } from '../src/pipeline/candidate-prompt.js';
+import {
+  CANDIDATE_INSTRUCTIONS,
+  CANDIDATE_PROMPT_VERSION,
+  candidateAnswer,
+  SELECTION_INSTRUCTIONS,
+  selectionAnswer,
+} from '../src/pipeline/candidate-prompt.js';
 import { describeBundle } from '../src/pipeline/describe-bundle.js';
 import { findCandidates } from '../src/pipeline/find-candidates.js';
 import { compareFixture, guardInAnotherFile, openFixture } from './fixtures/changes.js';
@@ -38,7 +45,7 @@ const describeInput = (input: ReviewInput) => describeBundle(input.bundles[0]!, 
 /** Let a scripted model answer, and return the result together with what the model was asked. */
 async function find(input: ReviewInput, answer: { defects?: object[]; advisories?: object[] } = {}) {
   const ask = vi.fn(async (question: Question<any>) => ({
-    answer: question.answer.parse({ defects: [], advisories: [], ...answer }),
+    answer: question.answer.parse({ neededFiles: [], defects: [], advisories: [], ...answer }),
     usage,
   }));
   const result = await findCandidates(input.bundles[0]!, input, 'lab/model', { ask }, signal);
@@ -91,7 +98,7 @@ describe('FR-REVIEW-001: identify potential defects', () => {
     const change = describeChange({ baseSha: 'base', headSha: 'head', files });
     const { ask } = await find(await collectInput(change, openFixture(guardInAnotherFile), signal));
 
-    const { content } = ask.mock.calls[0]![0];
+    const { content } = ask.mock.lastCall![0];
     expect(content).toContain('+5 |   return total / count;');
     expect(content).toContain('=== Unchanged file "src/check.ts" ===');
     expect(content).toContain(" 2 |   if (count === 0) throw new Error('No items');");
@@ -198,6 +205,67 @@ describe('describeBundle', () => {
     expect(text.length).toBeLessThan(200_100);
     expect([...shown.keys()]).toEqual(['src/first.ts', 'a.ts']);
     expect(gaps).toEqual([{ reason: 'context-limit', path: 'b.ts' }]);
+  });
+});
+
+describe('FR-REVIEW-001: let the model choose what else it must read', () => {
+  const caller = 'src/page.ts';
+  const wrongCall = { ...emptyInput, evidence: [{ path: caller, startLine: 1, endLine: 1, observation: 'Passes [].' }] };
+  const names = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => `src/${name}.ts`);
+
+  /** Script the choice, and return the claims that remain together with the questions. */
+  async function choose(choice: string[] | Error, readAvailable = async (path: string) => `// ${path}\nfirst([]);\n`) {
+    const input = inputOf([firstItem], { 'src/first.ts': firstItemSource });
+    const bundle = { ...input.bundles[0]!, available: ['src/a.ts'], nearby: [...names.slice(1), caller] };
+    const read = vi.fn(readAvailable);
+    const ask = vi.fn(async (question: Question<any>) => {
+      const isChoice = question.instructions === SELECTION_INSTRUCTIONS;
+      if (isChoice && choice instanceof Error) throw choice;
+      const answer = isChoice ? { neededFiles: choice } : { defects: [wrongCall], advisories: [] };
+      return { answer: question.answer.parse(answer), usage };
+    });
+    const change = { ...input, bundles: [bundle], readAvailable: read };
+    const result = findCandidates(bundle, change, 'lab/model', { ask }, signal);
+    await result.catch(() => {});
+    return { result, read, contents: ask.mock.calls.map(([{ content }]) => content) };
+  }
+
+  it('shows a caller that it chose, so a claim can cite it', async () => {
+    const { result, contents } = await choose([caller]);
+
+    expect(contents).toHaveLength(2);
+    expect(contents[0]).toContain('=== Files you can ask for ===\n"src/a.ts"\n"src/b.ts"');
+    expect(contents[1]).toContain('=== Requested file "src/page.ts" ===\n 1 | // src/page.ts\n 2 | first([]);');
+    expect(contents[1]).not.toContain('Files you can ask for');
+    expect(await result).toMatchObject({ defects: [wrongCall], unsupported: 0 });
+  });
+
+  it('reads at most five files, and only offered ones', async () => {
+    const { read } = await choose(['.env', '../other/secret.ts', ...names, 'src/a.ts']);
+
+    expect(read.mock.calls.map(([path]) => path)).toEqual(names.slice(0, 5));
+  });
+
+  it.each([new UnusableAnswerError(usage), new CutOffAnswerError(usage)])('continues without them after %s', async (error) => {
+    const { result, read, contents } = await choose(error);
+
+    expect(read).not.toHaveBeenCalled();
+    expect(contents).toHaveLength(2);
+    // The claim cites a file that the model did not see.
+    expect(await result).toMatchObject({ defects: [], unsupported: 1 });
+  });
+
+  it('continues if GitHub does not give a file', async () => {
+    const { result, contents } = await choose([caller], () => Promise.reject(new GitHubUnavailableError('HTTP 503')));
+
+    expect(contents[1]).not.toContain('Requested file');
+    expect(await result).toMatchObject({ defects: [], unsupported: 1 });
+  });
+
+  it('leaves a failure that may pass to the retry of the review', async () => {
+    const { result } = await choose(new TransientInferenceError('Timeout'));
+
+    await expect(result).rejects.toBeInstanceOf(TransientInferenceError);
   });
 });
 
@@ -373,10 +441,13 @@ describe('NFR-SEC-007: treat code as untrusted', () => {
 
 describe('NFR-MAINT-003: identify the prompt that produced a result', () => {
   it('changes the version together with the prompt', () => {
-    const prompt = JSON.stringify([CANDIDATE_INSTRUCTIONS, z.toJSONSchema(candidateAnswer)]);
+    const prompt = JSON.stringify([
+      ...[SELECTION_INSTRUCTIONS, z.toJSONSchema(selectionAnswer)],
+      ...[CANDIDATE_INSTRUCTIONS, z.toJSONSchema(candidateAnswer)],
+    ]);
     const hash = createHash('sha256').update(prompt).digest('hex').slice(0, 12);
 
     // If this fails, increase the version and update both values.
-    expect([CANDIDATE_PROMPT_VERSION, hash]).toEqual(['candidates-2', '020ca27c4637']);
+    expect([CANDIDATE_PROMPT_VERSION, hash]).toEqual(['candidates-3', '5a505b6fe3e1']);
   });
 });

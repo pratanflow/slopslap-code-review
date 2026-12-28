@@ -7,12 +7,17 @@ import {
   CANDIDATE_PROMPT_VERSION,
   candidateAnswer,
   type DefectCandidate,
+  SELECTION_INSTRUCTIONS,
+  selectionAnswer,
 } from './candidate-prompt.js';
 import { type BundleDescription, describeBundle } from './describe-bundle.js';
 import { wasShown } from './line-range.js';
+import { describeOffer, offeredFiles, pickOffered, readMore } from './more-files.js';
 
 /** Includes the tokens that a model uses to think. */
 const MAX_ANSWER_TOKENS = 16_000;
+const MAX_SELECTION_TOKENS = 8_000;
+const MAX_SELECTED_FILES = 5;
 
 /** Claims about one bundle. None of them is verified, so none may be published yet (FR-VERIFY-001). */
 export interface Candidates {
@@ -28,7 +33,7 @@ export interface Candidates {
 type Found = Omit<Candidates, 'promptVersion'>;
 
 /**
- * Ask a model what may be wrong with one bundle. If the answer is too long, ask about each half of the files. That
+ * Ask a model what may be wrong with one bundle, after it chose what else it must read. If the answer is too long, ask about each half of the files. That
  * happens only once, which limits the cost. A failed request throws, so that the caller can record the gap.
  */
 export async function findCandidates(
@@ -38,7 +43,9 @@ export async function findCandidates(
   client: Pick<InferenceClient, 'ask'>,
   signal: AbortSignal,
 ): Promise<Candidates> {
-  const find = (part: Bundle) => findInPart(part, input, model, client, signal);
+  const selected = await selectFiles(bundle, input, model, client, signal);
+  const extended = await readMore(input, selected, signal);
+  const find = (part: Bundle) => findInPart(part, extended, selected, model, client, signal);
   let found: Found;
   try {
     found = await find(bundle);
@@ -47,6 +54,35 @@ export async function findCandidates(
     found = await findInHalves(bundle, find);
   }
   return { ...found, promptVersion: CANDIDATE_PROMPT_VERSION };
+}
+
+/** Let the model choose files that the change does not import, such as a caller. Without an answer, review without them. */
+async function selectFiles(
+  bundle: Bundle,
+  input: ReviewInput,
+  model: string,
+  client: Pick<InferenceClient, 'ask'>,
+  signal: AbortSignal,
+): Promise<string[]> {
+  const offered = offeredFiles(bundle);
+  const { text, changed } = describeBundle(bundle, input);
+  if (offered.length === 0 || changed.size === 0) return [];
+  try {
+    const { answer } = await client.ask(
+      {
+        model,
+        instructions: SELECTION_INSTRUCTIONS,
+        content: `${text}\n\n${describeOffer(offered)}`,
+        answer: selectionAnswer,
+        maxTokens: MAX_SELECTION_TOKENS,
+      },
+      signal,
+    );
+    return pickOffered(answer.neededFiles, offered, MAX_SELECTED_FILES);
+  } catch (error) {
+    if (error instanceof UnusableAnswerError) return [];
+    throw error;
+  }
 }
 
 async function findInHalves(bundle: Bundle, find: (part: Bundle) => Promise<Found>): Promise<Found> {
@@ -80,11 +116,12 @@ async function findInHalves(bundle: Bundle, find: (part: Bundle) => Promise<Foun
 async function findInPart(
   part: Bundle,
   input: ReviewInput,
+  selected: string[],
   model: string,
   client: Pick<InferenceClient, 'ask'>,
   signal: AbortSignal,
 ): Promise<Found> {
-  const description = describeBundle(part, input);
+  const description = describeBundle(part, input, selected);
   const { gaps } = description;
   if (description.changed.size === 0) return { gaps, defects: [], advisories: [], unsupported: 0 };
 

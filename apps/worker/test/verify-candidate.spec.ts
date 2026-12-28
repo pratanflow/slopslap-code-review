@@ -182,6 +182,25 @@ describe('FR-VERIFY-002: resolve uncertainty with one more round', () => {
     expect(result).toMatchObject({ outcome: 'invalid', evidence: second.evidence, assessments: 2 });
   });
 
+  it('shows a file that the claim cites from the start, and does not offer it again', async () => {
+    const files = {
+      'src/pay.ts': 'export const pay = (total: number, n: number) => total / n;\n',
+      'src/cart.ts': "import { pay } from './pay.js';\npay(1, 0);\n",
+      'src/tax.ts': 'export const tax = 1;\n',
+    };
+    const fixture = { id: 'cited', files, changed: ['src/pay.ts'] };
+    const candidate = { ...defect, evidence: [at('src/pay.ts', 1), at('src/cart.ts', 2, 'Passes 0.')] };
+    const evidence = [at('src/cart.ts', 2)];
+    const first = { ...uncertain, evidence, neededFiles: ['src/cart.ts', 'src/tax.ts'] };
+    const { result, contents } = await verify([first, { ...valid, evidence }], { fixture, candidate });
+
+    expect(contents[0]).toContain('=== Requested file "src/cart.ts" ===');
+    expect(contents[0]).toContain('=== Files you can ask for ===\n"src/tax.ts"\n\n');
+    expect(contents[1]).toContain('=== Requested file "src/cart.ts" ===');
+    expect(contents[1]).toContain('=== Requested file "src/tax.ts" ===');
+    expect(result).toMatchObject({ outcome: 'valid', evidence, assessments: 2 });
+  });
+
   it('has room for a requested file, although the change fills the message', async () => {
     const long = `${'// '.repeat(33)}\n`;
     const files = {

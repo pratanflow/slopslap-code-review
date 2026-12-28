@@ -78,8 +78,13 @@ export class ScriptedModel {
   }
 }
 
+/** The model is asked what else it must read, before it looks for defects. */
+export const isSelection = (content: string) =>
+  content.includes('=== Files you can ask for ===') && !content.includes('=== Claim to check ===');
+
 function answerTo(content: string): object {
   if (content.includes('=== Known defect ===')) return comparePair(content);
+  if (isSelection(content)) return { neededFiles: [] };
   const path = Object.keys(CLAIMS).find((name) => content.includes(`Diff of "${name}"`))!;
   if (!content.includes('=== Claim to check ===')) return CLAIMS[path]!;
   const verdict = checkClaim(content);

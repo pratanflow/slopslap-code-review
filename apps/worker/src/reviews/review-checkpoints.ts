@@ -268,9 +268,10 @@ export class ReviewCheckpoints {
       orderBy: [{ bundle: { createdAt: 'asc' } }, { position: 'asc' }],
     });
     // A check can also rest on a changed file that the hash does not cover, so nobody would notice an edit there.
-    const isNoticed = ({ evidence, bundle }: (typeof findings)[number]) => {
+    const isNoticed = ({ evidence, candidate, bundle }: (typeof findings)[number]) => {
       const changedThen = new Set(bundle.review.bundles.flatMap(({ paths }) => paths as string[]));
-      return ((evidence ?? []) as { path: string }[]).every(
+      const cited = [evidence ?? [], (candidate as unknown as DefectCandidate).evidence].flat() as { path: string }[];
+      return cited.every(
         ({ path }) => covered.get(bundle.contextHash!)!.has(path) || !(changed.has(path) || changedThen.has(path)),
       );
     };
