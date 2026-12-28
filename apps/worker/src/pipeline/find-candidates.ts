@@ -16,7 +16,7 @@ import { wasShown } from './line-range.js';
 import { describeOffer, offeredFiles, pickOffered, readMore } from './more-files.js';
 
 /** Includes the tokens that a model uses to think. */
-const MAX_ANSWER_TOKENS = 16_000;
+const MAX_ANSWER_TOKENS = 32_000;
 const MAX_SELECTION_TOKENS = 8_000;
 const MAX_SELECTED_FILES = 5;
 
