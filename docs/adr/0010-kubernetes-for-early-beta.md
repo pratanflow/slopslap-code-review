@@ -1,6 +1,6 @@
 # ADR 0010 — Deploy the early beta on Kubernetes
 
-**Status** — Accepted  
+**Status** — Superseded by [ADR 0020](0020-self-hosted-on-one-linux-machine.md)  
 **Date** — 2026-12-19
 
 ## Context

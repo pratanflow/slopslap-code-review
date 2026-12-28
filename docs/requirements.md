@@ -27,6 +27,7 @@ These roles describe responsibilities in the review workflow. One person may per
 | Repository administrator | Connects repositories and manages review settings within the authority granted by GitHub. |
 | Developer | Opens or updates pull requests, inspects findings, and responds to feedback. |
 | Reviewer | Assesses findings and evidence, reports whether findings are correct, and helps decide whether changes are ready to merge. |
+| Operator | Installs, sets up, and updates Slopslap on their machine, and monitors it. This gives no access to repositories. |
 
 ### External actors
 
@@ -34,6 +35,7 @@ These roles describe responsibilities in the review workflow. One person may per
 | --- | --- |
 | GitHub | Provides identity and repository permissions, supplies pull request events and changes, and receives review comments. |
 | OpenRouter and downstream inference providers | Process authorized review inputs and return candidate findings or verification results under NFR-SEC-006. |
+| Installed AI tool and its provider | Planned. Does the same through a tool such as Claude Code or Codex that the user installed and signed in to. |
 
 ### Access boundaries
 
@@ -237,7 +239,7 @@ Apply these minimum permissions separately for each repository. Read access requ
 
 #### Model training data policy
 
-**MVP policy** — Approved. Slopslap must exclude user data from model training and fine-tuning. This includes source code, diffs, prompts, findings, reports, and feedback collected through the product, including data from public repositories. The restriction also applies to training by external inference providers. Training experiments must use independently sourced datasets.
+**MVP policy** — Approved. Slopslap must exclude user data from model training and fine-tuning. This includes source code, diffs, prompts, findings, reports, and feedback collected through the product, including data from public repositories. The restriction also applies to training by providers that Slopslap selects through OpenRouter. An installed AI tool uses the account of the user, so its settings decide about training. FR-SETUP-003 requires a notice about this. Training experiments must use independently sourced datasets.
 
 Feedback may inform product quality metrics. Connecting a repository, submitting feedback, or retaining records under FR-REPO-004 grants no training permission.
 
@@ -257,7 +259,7 @@ A pull request is eligible for automatic review while its repository is connecte
 
 **Actors** — Developer, GitHub.
 
-**Preconditions** — The repository is connected under FR-REPO-001 and GitHub reports a pull request state change.
+**Preconditions** — The repository is connected under FR-REPO-001. GitHub reports a pull request state change, or a regular check finds one (planned, [ADR 0022](adr/0022-ask-github-for-changes.md)).
 
 **Main flow**
 
@@ -771,6 +773,70 @@ Use the [product success metrics](product.md#10-success-metrics) to distinguish 
 - An operator can retrieve the configuration and recompute quality metrics from saved matching decisions without invoking a model.
 - An incomplete run identifies failed or unprocessed cases and remains distinguishable from a completed run.
 
+### 3.10 Installation and Setup
+
+**Status** — Planned for [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine). Nothing in this section is built yet. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md) explain the decisions.
+
+#### FR-SETUP-001 — Install with one command
+
+**Description** — Install and start Slopslap on a Linux machine.
+
+**Actors** — Operator.
+
+**Acceptance criteria**
+
+- On a clean supported machine, one command installs and starts Slopslap and prints the address and a setup code. The supported systems are listed in the setup guide.
+- If something is missing, such as Docker, the installer names it and changes nothing.
+- Slopslap starts again after a restart of the machine.
+- Without further settings, no part of Slopslap accepts connections from another machine.
+
+#### FR-SETUP-002 — Set up in the browser
+
+**Description** — Guide the operator from the first visit to the first review.
+
+**Actors** — Operator, GitHub.
+
+**Main flow**
+
+1. The operator opens the address and enters the setup code.
+2. The operator creates the GitHub App for this installation and confirms it on GitHub.
+3. The operator signs in with GitHub and becomes the operator of the installation.
+4. The operator chooses an AI tool under FR-SETUP-003.
+5. The operator connects a repository under FR-REPO-001.
+
+**Acceptance criteria**
+
+- Without the setup code, nobody can change a setting or become the operator. The code works once and never appears in a log.
+- After an interruption, setup continues at the first unfinished step.
+- No step asks the operator to edit a file.
+
+#### FR-SETUP-003 — Choose an installed AI tool
+
+**Description** — Review with an AI tool that is installed on the machine, or with OpenRouter.
+
+**Actors** — Operator.
+
+**Acceptance criteria**
+
+- The dashboard lists the supported tools with their version and whether they are signed in, and tells how to fix what is missing.
+- A test request shows that a tool works before it can be chosen.
+- Before the first review, the operator sees which provider receives code, that the terms of their own account apply, and that Slopslap cannot enforce zero data retention for it. The operator must confirm this.
+- Slopslap never reads, copies, or saves the sign-in of a tool.
+- If the tool reaches the limit of its plan, the review waits and continues later. It does not switch to another tool or provider.
+- Usage shows tokens. A cost that is missing or only estimated is marked as such.
+
+#### FR-SETUP-004 — Update and uninstall
+
+**Description** — Keep an installation current, and remove it.
+
+**Actors** — Operator.
+
+**Acceptance criteria**
+
+- An update saves a backup, then migrates the database, then replaces the processes. If the migration fails, the previous version keeps running.
+- A review that is interrupted by an update continues and is published once.
+- Uninstalling keeps the data unless the operator asks to delete it.
+
 ## 4. Non-functional Requirements
 
 **Section status** — Approved
@@ -812,6 +878,12 @@ Use the [product success metrics](product.md#10-success-metrics) to distinguish 
 **Acceptance criteria** — For an authorized user with the dashboard open, P95 must be at most 5 seconds from a review status change in Slopslap to the updated status becoming visible in the active view. Include any refresh interval in the measurement.
 
 **Validation for NFR-PERF-002 through NFR-PERF-005** — Pending Validation. Test each operation separately under the early beta workload in NFR-SCALE-001. Record the test environment, request mix, sample size, concurrency, and P95 for each operation. Report errors, timeouts, and missing updates separately. An empty sample cannot establish compliance.
+
+#### NFR-PERF-006 — Notice changes without webhooks
+
+**Status** — Planned for M13.
+
+**Acceptance criteria** — Without webhooks, a new revision is noticed within 120 seconds while GitHub is available and its request limit is not reached. A revision that is reported twice starts one review.
 
 ### 4.2 Scalability
 
@@ -883,9 +955,11 @@ Follow [GitHub's webhook validation guidance](https://docs.github.com/en/webhook
 
 #### NFR-SEC-006 — Protect repository content during external inference
 
+**Scope** — This requirement applies to OpenRouter. For installed AI tools, NFR-SEC-009 applies, because Slopslap cannot control how the account of the user is handled.
+
 **Inference route** — Approved. Use OpenRouter for MVP review and finding verification as recorded in [ADR 0002](adr/0002-use-openrouter-for-mvp-inference.md). The [model training data policy](#model-training-data-policy) covers OpenRouter and every downstream provider.
 
-**Retention policy** — Approved. Every inference request involving repository data must use an OpenRouter Zero Data Retention (ZDR) endpoint, regardless of repository visibility. The no-training policy also applies. This restriction concerns external inference. FR-REPO-004 governs records held by Slopslap.
+**Retention policy** — Approved. Every inference request involving repository data must use an OpenRouter Zero Data Retention (ZDR) endpoint, regardless of repository visibility. The no-training policy also applies. This restriction concerns inference through OpenRouter. FR-REPO-004 governs records held by Slopslap.
 
 **Acceptance criteria**
 
@@ -917,6 +991,18 @@ See [OWASP LLM Prompt Injection Prevention](https://cheatsheetseries.owasp.org/c
 - Verify that audit records contain no credentials, session tokens, source code, prompts, or model responses. Repository access alone must not expose operational audit records.
 
 See [OWASP Logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html).
+
+#### NFR-SEC-009 — Limit installed AI tools
+
+**Status** — Planned for M13. See [ADR 0021](adr/0021-use-installed-ai-tools.md).
+
+**Acceptance criteria**
+
+- Code under review that tells the model to read a file, run a command, or open an address has no effect on the machine. Test this with every supported tool. A tool that fails is not offered.
+- The tool receives no secret of Slopslap in its input, its arguments, or its environment.
+- Detected secrets are removed from code before a tool receives it, and unrelated files are never sent.
+- The code under review does not appear in the arguments of a process, and no session with code stays on disk.
+- The operator has confirmed the notice of FR-SETUP-003 before a tool receives code.
 
 ### 4.4 Reliability
 
@@ -1127,7 +1213,7 @@ These rules summarize the approved MVP decisions. The referenced requirements de
 | BR-06 | A rating does not dismiss a finding. A dismissal applies only to the same unchanged behavior in the same pull request. | FR-FEEDBACK-001, FR-FEEDBACK-002 |
 | BR-07 | Preserve valid partial findings and disclose missing coverage. Count a partial result separately even after successful recovery. | NFR-REL-001 through NFR-REL-003, NFR-REL-005 |
 | BR-08 | Disconnecting a repository immediately blocks access to its retained data. Only an authorized reconnection of the same repository before expiry can restore access. | FR-REPO-003, FR-REPO-004, NFR-OBS-005 |
-| BR-09 | Exclude user data from training. Apply the same zero-retention routing and no-training restrictions across public and private repositories, including fallback routes. | [Model training data policy](#model-training-data-policy), NFR-SEC-006 |
+| BR-09 | Slopslap never uses user data for training. With OpenRouter, apply the same zero-retention routing and no-training restrictions across public and private repositories, including fallback routes. With an installed AI tool, tell the operator that the terms of their own account apply. | [Model training data policy](#model-training-data-policy), NFR-SEC-006, NFR-SEC-009 |
 | BR-10 | Evaluate detection quality against independent labels. User ratings cannot establish recall, and operational savings cannot offset a failed quality safeguard. | FR-EVAL-002 through FR-EVAL-004, NFR-AI-002, NFR-AI-003 |
 
 ## 6. External Integrations
@@ -1136,7 +1222,7 @@ These rules summarize the approved MVP decisions. The referenced requirements de
 
 ### 6.1 GitHub
 
-Use one GitHub App for user sign-in and repository installation. [ADR 0003](adr/0003-use-a-github-app.md) records the decision.
+Use one GitHub App for user sign-in and repository installation. [ADR 0003](adr/0003-use-a-github-app.md) records the decision. A self-hosted installation will have its own GitHub App ([ADR 0022](adr/0022-ask-github-for-changes.md)).
 
 | Interaction | Required behavior | References |
 | --- | --- | --- |
@@ -1151,6 +1237,10 @@ Verify that signing out ends the user's session without disconnecting an authori
 
 Route code review and finding verification through OpenRouter under [ADR 0002](adr/0002-use-openrouter-for-mvp-inference.md). Apply NFR-SEC-006 to every inference attempt and NFR-REL-006 to retries. Record the actual provider, model, and usage when available under NFR-OBS-002. An unavailable compliant route must result in an explicit coverage gap.
 
+### 6.3 Installed AI tools
+
+Planned for M13. Start Claude Code or Codex on the machine as [ADR 0021](adr/0021-use-installed-ai-tools.md) describes. Apply NFR-SEC-009 to every request and NFR-REL-006 to retries. Record the tool, its version, the model, and the usage when available.
+
 ## 7. Constraints
 
 **Section status** — Approved
@@ -1162,6 +1252,7 @@ Route code review and finding verification through OpenRouter under [ADR 0002](a
 | External inference | Model availability is limited to routes that satisfy the privacy policy, including during recovery. | NFR-SEC-006, NFR-REL-002 |
 | Evidence available to the reviewer | Code and available project context limit which claims can be verified. Disclose uncertainty and missing coverage. | FR-REVIEW-001, FR-VERIFY-002 |
 | Evaluation data | Use independently labeled cases for defect detection metrics. Exclude user data from training. | FR-EVAL-003, [Model training data policy](#model-training-data-policy) |
+| One Linux machine | The dashboard, API, worker, and database run together. The worker needs the AI tools of the user. | FR-SETUP-001, FR-SETUP-003 |
 | Early beta workload | Evaluate performance at the approved workload. Capacity targets do not define customer quotas or demonstrated capacity. | NFR-SCALE-001 |
 
 ## 8. Out of Scope
@@ -1175,7 +1266,8 @@ The following boundaries clarify how the approved decisions apply to the MVP.
 - Code evidence and reproduction guidance do not imply that Slopslap executed the application or verified an entire user journey.
 - A manual re-review requests analysis. It grants no authority to modify code or merge a pull request.
 - The CLI covers offline evaluation. Experiment management and internal operational dashboards are outside the product UI.
-- Self-hosted inference and hybrid routing are outside the MVP deployment. Independently sourced research experiments may continue separately.
+- Running a model on the machine is outside this release. An installed AI tool still sends code to its provider. Independently sourced research experiments may continue separately.
+- Slopslap does not combine several AI tools or switch between them during a review.
 
 ## 9. Open Questions
 
@@ -1190,3 +1282,7 @@ The following boundaries clarify how the approved decisions apply to the MVP.
 | OQ-05 | Which benchmark conditions and latency targets apply beyond the 1,000-line case? | Performance testing | NFR-PERF-001, NFR-SCALE-001 |
 | OQ-06 | How will observed review sessions measure human verification time against a comparable baseline? | Evaluation protocol | NFR-AI-004 |
 | OQ-07 | What evidence would justify revisiting explicit training consent after adoption? | Future product review | [Model training data policy](#model-training-data-policy) |
+| OQ-08 | Do the terms of Anthropic and OpenAI allow automatic reviews with the subscription of the user? | Before a public release. See [ADR 0021](adr/0021-use-installed-ai-tools.md). | FR-SETUP-003 |
+| OQ-09 | Can Claude Code and Codex be limited so that code under review has no effect on the machine? | First part of M13 | NFR-SEC-009 |
+| OQ-10 | Does GitHub accept a GitHub App whose addresses are on the user's own machine, without a webhook? | Second part of M13. See [ADR 0022](adr/0022-ask-github-for-changes.md). | FR-SETUP-002 |
+| OQ-11 | Under which license may others install Slopslap? | Decision of the owner before a public release | FR-SETUP-001 |

@@ -1,6 +1,6 @@
 # ADR 0019 — Describe deployments with Kustomize and migrate before each release
 
-**Status** — Accepted  
+**Status** — Accepted for the Kubernetes files. [ADR 0020](0020-self-hosted-on-one-linux-machine.md) describes installations and keeps the order of migration and update.  
 **Date** — 2026-12-28
 
 ## Context

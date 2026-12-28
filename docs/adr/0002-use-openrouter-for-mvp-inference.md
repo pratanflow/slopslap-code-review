@@ -1,6 +1,6 @@
 # ADR 0002 — Use OpenRouter for MVP inference
 
-**Status** — Accepted
+**Status** — Superseded in part by [ADR 0021](0021-use-installed-ai-tools.md), which adds installed AI tools. The rules below still apply to OpenRouter.  
 **Date** — 2026-12-18
 
 ## Context

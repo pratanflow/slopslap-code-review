@@ -2,6 +2,8 @@
 
 Run the dashboard, API, and worker from a clean checkout. No production credentials or Kubernetes cluster is needed.
 
+This guide is for development. An installer for users is [planned](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine), but does not exist yet.
+
 ## 1. Prerequisites
 
 | Tool | Version | Check |
