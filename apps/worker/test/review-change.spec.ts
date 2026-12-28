@@ -44,6 +44,7 @@ function inputOf(paths: string[], baseSha = 'base'): ReviewInput {
     headSha: 'head',
     bundles: paths.map((path) => ({
       files: [{ path, status: 'added', patch: `@@ -0,0 +1 @@\n+${path}` }],
+      project: [],
       related: [],
       available: ['more.ts'],
       nearby: [],
@@ -135,7 +136,7 @@ describe('BR-04: save the outcome of every claim', () => {
       { kind: 'advisory', candidate: { claim: 'A1' }, outcome: 'valid', assessments: 1 },
     ]);
     expect(await prisma.reviewedBundle.findMany()).toMatchObject([
-      { paths: ['a.ts'], gaps: [], unsupported: 0, promptVersion: 'candidates-1' },
+      { paths: ['a.ts'], gaps: [], unsupported: 0, promptVersion: 'candidates-2' },
     ]);
   });
 

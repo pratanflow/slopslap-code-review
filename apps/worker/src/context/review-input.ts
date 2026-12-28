@@ -2,6 +2,7 @@ import type { CoverageGap, RevisionFiles } from '@slopslap/backend';
 import type { Change, ChangedFile } from './change.js';
 import { findImports, isCode, isUnsupportedCode } from './imports.js';
 import { sortByCloseness } from './nearby.js';
+import { findProjectFiles } from './project-files.js';
 import { isSensitiveFile, redactSecrets } from './secrets.js';
 
 /** Limits the requests to GitHub and the memory that one review uses. */
@@ -14,6 +15,8 @@ const MAX_NEARBY = 300;
 /** Changed files that import each other, to be reviewed together. */
 export interface Bundle {
   files: ChangedFile[];
+  /** Files that state rules or declare packages for them. */
+  project: string[];
   /** Unchanged files that they import. */
   related: string[];
   /** Files that the related files import. They are read only if a check asks for them. */
@@ -30,7 +33,7 @@ export interface ReviewInput {
   baseSha: string;
   headSha: string;
   bundles: Bundle[];
-  /** The content of changed and related files at the reviewed revision, by path. Without credentials. */
+  /** The content of changed, project, and related files at the reviewed revision, by path. Without credentials. */
   sources: Map<string, string>;
   gaps: CoverageGap[];
   /** Read an available file of any bundle at the reviewed revision, without credentials. */
@@ -89,9 +92,13 @@ export async function collectInput(change: Change, revision: RevisionFiles, sign
   }
 
   const changed = new Set(changedPaths);
+  const exists = (path: string) => revision.sizes.has(path);
+  const projectFiles = new Map(files.map(({ path }) => [path, findProjectFiles(path, exists)]));
+  await read([...new Set([...projectFiles.values()].flat())].filter((path) => !changed.has(path)));
+
   // Styles and images say little about behavior, so read code only.
   const isRelated = (path: string) => !changed.has(path) && isCode(path);
-  await read([...new Set([...imported.values()].flatMap((targets) => [...targets]))].filter(isRelated));
+  await read([...new Set([...imported.values()].flatMap((targets) => [...targets]))].filter((path) => isRelated(path) && !sources.has(path)));
 
   const canOffer = (path: string) =>
     isCode(path) && !isSensitiveFile(path) && revision.sizes.get(path)! <= MAX_FILE_BYTES;
@@ -100,13 +107,16 @@ export async function collectInput(change: Change, revision: RevisionFiles, sign
   const bundles = groupByImport(files, imported).map((group) => {
     const targets = new Set(group.flatMap(({ path }) => [...(imported.get(path) ?? [])]));
     const related = [...targets].filter((path) => isRelated(path) && sources.has(path));
-    const shown = new Set([...group.map(({ path }) => path), ...related]);
+    const own = group.map(({ path }) => path);
+    const project = [...new Set(own.flatMap((path) => projectFiles.get(path)!))].filter(
+      (path) => !own.includes(path) && !related.includes(path) && sources.has(path),
+    );
+    const shown = new Set([...own, ...project, ...related]);
     const next = new Set(related.flatMap((path) => [...resolveImports(path, sources.get(path)!, revision).targets]));
     const available = [...next].filter((path) => !shown.has(path) && canOffer(path));
     const others = offerable.filter((path) => !shown.has(path) && !next.has(path));
-    const own = group.map(({ path }) => path);
     const nearby = sortByCloseness(others, own, changed).slice(0, MAX_NEARBY);
-    return { files: group, related, available, nearby };
+    return { files: group, project, related, available, nearby };
   });
   const allAvailable = new Set(bundles.flatMap(({ available, nearby }) => [...available, ...nearby]));
   for (const path of withSecrets) gaps.push({ reason: 'secret-hidden', path });

@@ -124,6 +124,6 @@ function pythonFiles(path: string): string[] {
 }
 
 /** "a/b" gives "a/b", "a", and the root ".". */
-function parents(folder: string): string[] {
+export function parents(folder: string): string[] {
   return folder === '.' ? ['.'] : [folder, ...parents(posix.dirname(folder))];
 }

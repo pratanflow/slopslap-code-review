@@ -26,7 +26,7 @@ function inputOf(files: ChangedFile[], sources: Record<string, string> = {}, rel
   return {
     baseSha: 'base',
     headSha: 'head',
-    bundles: [{ files, related, available: [], nearby: [] }],
+    bundles: [{ files, project: [], related, available: [], nearby: [] }],
     sources: new Map(Object.entries(sources)),
     gaps: [],
     readAvailable: () => Promise.reject(new Error('Not available')),
@@ -201,6 +201,32 @@ describe('describeBundle', () => {
   });
 });
 
+describe('FR-REVIEW-001: show the rules and packages of the project', () => {
+  const withProject = (sources: Record<string, string>, project: string[]) => {
+    const input = inputOf([firstItem], { 'src/first.ts': firstItemSource, ...sources });
+    return { ...input, bundles: [{ ...input.bundles[0]!, project }] };
+  };
+
+  it('puts them before the full files, so that a large change cannot push them out', () => {
+    const { text, shown } = describeInput(withProject({ 'AGENTS.md': 'Paths must be absolute.' }, ['AGENTS.md']));
+
+    expect(text.split('\n').filter((line) => line.startsWith('==='))).toEqual([
+      '=== Diff of "src/first.ts" (modified) ===',
+      '=== Project file "AGENTS.md" ===',
+      '=== Full changed file "src/first.ts" ===',
+    ]);
+    expect(shown.get('AGENTS.md')).toEqual(new Set([1]));
+  });
+
+  it('leaves out what would take too much room, and names it', () => {
+    const big = 'x'.repeat(30_000);
+    const { shown, gaps } = describeInput(withProject({ 'AGENTS.md': big, 'package.json': '{}' }, ['AGENTS.md', 'package.json']));
+
+    expect([...shown.keys()]).toEqual(['src/first.ts', 'package.json']);
+    expect(gaps).toEqual([{ reason: 'context-limit', path: 'AGENTS.md' }]);
+  });
+});
+
 describe('NFR-REL-001: disclose changes that were not reviewed', () => {
   const tooLarge = { path: 'big.ts', status: 'added', patch: `@@ -0,0 +1 @@\n+${'x'.repeat(200_000)}` };
 
@@ -351,6 +377,6 @@ describe('NFR-MAINT-003: identify the prompt that produced a result', () => {
     const hash = createHash('sha256').update(prompt).digest('hex').slice(0, 12);
 
     // If this fails, increase the version and update both values.
-    expect([CANDIDATE_PROMPT_VERSION, hash]).toEqual(['candidates-1', '3a4e2c24edfc']);
+    expect([CANDIDATE_PROMPT_VERSION, hash]).toEqual(['candidates-2', '020ca27c4637']);
   });
 });

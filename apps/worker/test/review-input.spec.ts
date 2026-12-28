@@ -50,6 +50,44 @@ describe('M05: retrieve evidence from other files', () => {
   });
 });
 
+describe('FR-REVIEW-001: add the rules and packages of the project', () => {
+  const files = {
+    'AGENTS.md': 'Paths must be absolute.',
+    'package.json': '{"name":"root"}',
+    'packages/pay/package.json': '{"name":"pay"}',
+    'packages/pay/src/a.ts': "import './b.js';",
+    'packages/pay/src/b.ts': '',
+    'packages/user/CLAUDE.md': 'Not about pay.',
+    'packages/user/c.ts': '',
+  };
+
+  it('finds them in the folder of a changed file and above, the closest first', async () => {
+    const input = await collect(files, ['packages/pay/src/a.ts']);
+
+    expect(input.bundles).toMatchObject([
+      { project: ['packages/pay/package.json', 'AGENTS.md', 'package.json'], related: ['packages/pay/src/b.ts'] },
+    ]);
+    expect(input.sources.get('AGENTS.md')).toBe('Paths must be absolute.');
+    expect(input.sources.has('packages/user/CLAUDE.md')).toBe(false);
+  });
+
+  it('keeps a changed one in its own bundle, too', async () => {
+    const input = await collect(files, ['packages/user/c.ts', 'packages/user/CLAUDE.md']);
+
+    expect(input.bundles.map(({ files, project }) => [files[0]!.path, project])).toEqual([
+      ['packages/user/c.ts', ['packages/user/CLAUDE.md', 'AGENTS.md', 'package.json']],
+      ['packages/user/CLAUDE.md', ['AGENTS.md', 'package.json']],
+    ]);
+  });
+
+  it('NFR-SEC-006: hides credentials in them', async () => {
+    const input = await collect({ 'AGENTS.md': "password = 'SYNTHETIC-MARKER-6'", 'a.ts': '' }, ['a.ts']);
+
+    expect(input.sources.get('AGENTS.md')).not.toContain('SYNTHETIC-MARKER-6');
+    expect(input.gaps).toEqual([{ reason: 'secret-hidden', path: 'AGENTS.md' }]);
+  });
+});
+
 describe('FR-VERIFY-002: offer more evidence for a second look', () => {
   const files = {
     'a.ts': "import './b.js';",

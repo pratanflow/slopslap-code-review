@@ -14,7 +14,7 @@ const { signal } = new AbortController();
 const inputOf = (patch = '@@ -0,0 +1 @@\n+a', baseSha = 'base'): ReviewInput => ({
   baseSha,
   headSha: 'head',
-  bundles: [{ files: [{ path: defect('high').location.path, status: 'added', patch }], related: [], available: [], nearby: [] }],
+  bundles: [{ files: [{ path: defect('high').location.path, status: 'added', patch }], project: [], related: [], available: [], nearby: [] }],
   sources: new Map(),
   gaps: [],
   readAvailable: async () => '',
@@ -135,7 +135,7 @@ describe('FR-FEEDBACK-002: keep a dismissal in later reviews', () => {
     /** The other side of an interface, which the change may contain too. */
     const withOther = (isChanged: boolean): ReviewInput => {
       const [own] = inputOf().bundles;
-      const other = { files: [{ path: 'main.ts', status: 'added', patch: '+a' }], related: [], available: [], nearby: [] };
+      const other = { files: [{ path: 'main.ts', status: 'added', patch: '+a' }], project: [], related: [], available: [], nearby: [] };
       return { ...inputOf(), bundles: [{ ...own!, nearby: ['main.ts'] }, ...(isChanged ? [other] : [])] };
     };
     const restOn = (id: string, path: string) =>
