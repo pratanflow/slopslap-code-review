@@ -43,7 +43,12 @@ export interface Resources {
 
 export interface Report {
   /** The version of the labels that the scores use. They may be newer than the run. */
-  labels: { version: string; areNewer: boolean };
+  labels: {
+    version: string;
+    areNewer: boolean;
+    /** Cases whose labels no person has checked. */
+    provisional: string[];
+  };
   /** Of the finished cases. */
   coverage: { filesTotal: number; filesReviewed: number };
   /** Why there is no complete result. Empty if there is one. */
@@ -109,7 +114,10 @@ export function scoreRun(
   const scores = score(finished);
   const count = (read: (result: CaseResult) => number) => finished.reduce((total, one) => total + read(one), 0);
   return {
-    labels: { version: dataset.version, areNewer: run.dataset.labelsChecksum !== dataset.labelsChecksum },
+    labels: {
+      ...{ version: dataset.version, provisional: dataset.provisional },
+      areNewer: run.dataset.labelsChecksum !== dataset.labelsChecksum,
+    },
     coverage: { filesTotal: count((one) => one.filesTotal), filesReviewed: count((one) => one.filesReviewed) },
     problems,
     scores,

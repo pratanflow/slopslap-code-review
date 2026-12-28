@@ -21,6 +21,7 @@ import {
   RunStore,
 } from '../src/evaluation/run-record.js';
 import { type Report, scoreRun } from '../src/evaluation/score.js';
+import { showReport } from '../src/evaluation/show.js';
 import { InferenceError, TransientInferenceError, UnusableAnswerError } from '../src/inference/inference-client.js';
 import { DECISIONS, defect, ScriptedModel, usage } from './fixtures/scripted-model.js';
 
@@ -491,6 +492,7 @@ function scored(
     ...{ directory: '', version: 'v1', checksum: 'c', labelsChecksum: 'l' },
     cases: [{ caseId: 'one', language: 'python' } as EvaluationCase],
     labels: new Map([['one', { caseId: 'one', labelledBy: 'human', labelledAt: '2026-12-28', defects }]]),
+    provisional: [] as string[],
   } satisfies Dataset;
   const run = {
     ...{
@@ -625,6 +627,21 @@ describe('FR-EVAL-004 and NFR-AI-002: comparison', () => {
       obstacles: ['r is incomplete. Failed cases: one'],
       differences: [],
     });
+  });
+
+  it('never decides about quality with labels that no person has checked', () => {
+    const before = scored({ matched: 3, refuted: 1, missed: 1 }, { criteria }, true);
+    const after = scored({ matched: 3, missed: 1 }, { criteria }, true);
+    expect(compareRuns(before, after).decision.result).toBe('passed');
+    const dataset = { ...after.dataset, provisional: ['one'] };
+    const report = scoreRun(dataset, { run: after.run, results: [after.result] }, null, after.decisions);
+    const notice = 'PROVISIONAL. No person has checked the labels of 1 cases: one.';
+    expect(showReport(after.run, report)).toContain(notice);
+    expect(showReport(after.run, after.report)).not.toContain('PROVISIONAL');
+    const { obstacles, differences, decision } = compareRuns(before, { run: after.run, report });
+    expect(obstacles).toEqual([]);
+    expect(differences).not.toEqual([]);
+    expect(decision).toEqual({ result: 'inconclusive', reasons: [notice] });
   });
 
   it.each([

@@ -7,6 +7,7 @@ import { type Collected, collectCases } from './collect.js';
 import { compareRuns } from './compare.js';
 import {
   checksumOf,
+  describeProvisional,
   evaluationCase,
   EvaluationError,
   labels,
@@ -14,7 +15,9 @@ import {
   type Partition,
   parseJson,
   readDataset,
+  readDrafts,
   readLines,
+  readLinesIfAny,
   readText,
   requireHostedUse,
 } from './dataset.js';
@@ -25,7 +28,7 @@ import { labelCases } from './label.js';
 import { runDataset } from './run-dataset.js';
 import { criteria, RunStore } from './run-record.js';
 import { scoreRun } from './score.js';
-import { readDrafts, readLinesIfAny, readSources } from './sources.js';
+import { readSources } from './sources.js';
 import { showAudits, showComparison, showJudgment, showPairs, showReport } from './show.js';
 
 const USAGE = `Usage:
@@ -141,13 +144,22 @@ export async function main(
     }
     case 'validate': {
       need(1);
-      const { version, checksum, cases, labels: known } = readDataset(directory, readPartition(values.partition));
+      const {
+        version,
+        checksum,
+        cases,
+        labels: known,
+        provisional,
+      } = readDataset(directory, readPartition(values.partition));
       const defects = [...known.values()].flatMap((one) => one.defects);
       const critical = defects.filter(({ severity }) => severity === 'critical').length;
-      const summary = { version, checksum, cases: cases.length, defects: defects.length, critical };
+      const summary = { version, checksum, cases: cases.length, defects: defects.length, critical, provisional };
       show(
         summary,
-        `Version ${version} is valid: ${cases.length} cases with ${defects.length} defects, ${critical} of them critical.`,
+        [
+          `Version ${version} is valid: ${cases.length} cases with ${defects.length} defects, ${critical} of them critical.`,
+          ...(provisional.length > 0 ? [describeProvisional(provisional)] : []),
+        ].join('\n'),
       );
       return 0;
     }

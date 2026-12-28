@@ -6,9 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { collectInput } from '../src/context/review-input.js';
 import { describeChange } from '../src/context/change.js';
 import { main } from '../src/evaluation/cli.js';
-import { type EvaluationCase, type Labels, openWorkspace, readDataset } from '../src/evaluation/dataset.js';
+import {
+  type Draft,
+  type EvaluationCase,
+  type Labels,
+  openWorkspace,
+  readDataset,
+  readDrafts,
+} from '../src/evaluation/dataset.js';
 import type { LabelCheck } from '../src/evaluation/label.js';
-import { type Draft, readDrafts, readSources, type Source } from '../src/evaluation/sources.js';
+import { readSources, type Source } from '../src/evaluation/sources.js';
 
 const PILOT = 'evaluation/pilot';
 const { signal } = new AbortController();
@@ -42,6 +49,12 @@ async function evaluate(command: string, answers?: (string | null)[]) {
   const surroundings = { print: (text: string) => lines.push(text), ...(answers && { prompt }) };
   const status = await main([command, dataset, '--clones', join(directory, 'clones')], {}, signal, surroundings);
   return { status, text: lines.join('\n'), questions };
+}
+
+async function validateDataset(partition: string): Promise<string> {
+  const lines: string[] = [];
+  await main(['validate', dataset, '--partition', partition], {}, signal, { print: (text) => lines.push(text) });
+  return lines.join('\n');
 }
 
 const writeLines = (file: string, values: unknown[]) =>
@@ -356,7 +369,7 @@ describe('check suggested defects', () => {
       },
       { defectId: 'shop-2', checkedBy: 'human', validity: 'refuted', severity: null, rationale: 'Intended.' },
     ]);
-    expect(() => readDataset(dataset, 'development')).toThrow('bank has no labels.');
+    expect(readDataset(dataset, 'development').provisional).toEqual(['bank']);
 
     const second = await evaluate('label', ['y']);
     expect(second).toMatchObject({ status: 0, questions: [expect.any(String)] });
@@ -364,6 +377,39 @@ describe('check suggested defects', () => {
     expect(readDataset(dataset, 'development').labels.get('bank')!.defects).toMatchObject([
       { defectId: 'bank-1', severity: 'medium' },
     ]);
+  });
+
+  it('uses unchecked suggestions during development, and says so', async () => {
+    const before = readDataset(dataset, 'development');
+    expect(before.provisional).toEqual(['bank', 'shop']);
+    expect(before.labels.get('shop')).toEqual({
+      ...{ caseId: 'shop', labelledBy: 'model', labelledAt: '2026-12-28' },
+      defects: ['shop-1', 'shop-2'].map((defectId) => ({
+        ...{ defectId, severity: 'medium', location: { path: 'a.ts', startLine: 1, endLine: 1 } },
+        ...{ rootCause: 'The value is wrong.', trigger: 'Always.', impact: 'A wrong result.' },
+      })),
+    });
+    const validate = () => validateDataset('development');
+    expect(await validate()).toContain('PROVISIONAL. No person has checked the labels of 2 cases: bank, shop.');
+
+    // The answers of a person replace the suggestions, also the refuted ones.
+    await evaluate('label', ['n', 'Intended.', 'n', 'Intended.', 'y']);
+    const after = readDataset(dataset, 'development');
+    expect(after).toMatchObject({ provisional: [], checksum: before.checksum });
+    expect(after.labelsChecksum).not.toBe(before.labelsChecksum);
+    expect(after.labels.get('shop')!.defects).toEqual([]);
+    expect(await validate()).not.toContain('PROVISIONAL');
+  });
+
+  it('never uses suggestions for a final result, and takes no labels of a model from the labels file', () => {
+    const cases = readAll<EvaluationCase>('cases.jsonl');
+    writeLines(
+      'cases.jsonl',
+      cases.map((one) => ({ ...one, partition: 'final' })),
+    );
+    expect(() => readDataset(dataset, 'final')).toThrow('bank has no labels.');
+    writeLines('labels.jsonl', [{ caseId: 'shop', labelledBy: 'model', labelledAt: '2026-12-28', defects: [] }]);
+    expect(() => readDataset(dataset, 'final')).toThrow('labels.jsonl, line 1');
   });
 
   it('keeps answers after a stop in the middle, and asks again about a changed suggestion', async () => {

@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { EvaluationError, findRepeated, readLines } from './dataset.js';
@@ -42,48 +41,9 @@ const source = z
   });
 export type Source = z.infer<typeof source>;
 
-const draftDefect = z.strictObject({
-  defectId: id,
-  severity: z.enum(['critical', 'high', 'medium', 'low']),
-  location: z.strictObject({ path: text, startLine: z.int().positive(), endLine: z.int().positive() }),
-  rootCause: text,
-  trigger: text,
-  impact: text,
-  /** Where the suggestion comes from, such as the numbers of the findings in the benchmark. */
-  references: z.array(text).min(1),
-  /** What was looked at to confirm the suggestion. */
-  checked: text,
-});
-export type DraftDefect = z.infer<typeof draftDefect>;
-
-/** Suggested labels. A model prepared them, so they are no answer until a person has checked them. */
-const draft = z.strictObject({
-  caseId: id,
-  preparedBy: z.literal('model'),
-  preparedAt: z.iso.date(),
-  defects: z.array(draftDefect),
-  /** Findings of the benchmark that are no defects of this change, or say the same as another. */
-  leftOut: z.array(z.strictObject({ references: z.array(text).min(1), reason: text })),
-});
-export type Draft = z.infer<typeof draft>;
-
 export function readSources(directory: string): Source[] {
   const sources = readLines(join(directory, 'sources.jsonl'), source);
   const [repeated] = findRepeated(sources.map(({ caseId }) => caseId));
   if (repeated) throw new EvaluationError(`The source ${repeated} exists twice.`);
   return sources;
 }
-
-export function readDrafts(directory: string): Draft[] {
-  const drafts = readLines(join(directory, 'drafts.jsonl'), draft);
-  const [repeated] = [
-    ...findRepeated(drafts.map(({ caseId }) => caseId)),
-    ...findRepeated(drafts.flatMap(({ defects }) => defects.map(({ defectId }) => defectId))),
-  ];
-  if (repeated) throw new EvaluationError(`The draft ${repeated} exists twice.`);
-  return drafts;
-}
-
-/** Read a file that only exists after the first entry. */
-export const readLinesIfAny = <T>(path: string, schema: z.ZodType<T>): T[] =>
-  existsSync(path) ? readLines(path, schema) : [];
