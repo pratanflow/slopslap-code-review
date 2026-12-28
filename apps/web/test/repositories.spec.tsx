@@ -97,7 +97,7 @@ describe('data disclosure', () => {
   it('covers what is sent, who processes it, retention, and the exceptions', () => {
     const html = renderToStaticMarkup(<DataDisclosure />);
 
-    for (const text of ['Code changes', 'OpenRouter', 'zero data retention', 'training', 'token counts', 'comments on the pull request', '30']) {
+    for (const text of ['Code changes', 'names of other code files', 'OpenRouter', 'zero data retention', 'training', 'token counts', 'comments on the pull request', '30']) {
       expect(html).toContain(text);
     }
     expect(html).toContain('sends code to an AI provider when it reviews');

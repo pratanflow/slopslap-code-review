@@ -295,7 +295,7 @@ A rating changes feedback metrics. A dismissal changes active counts and remains
 
 A later review checks every claim as usual. Before it publishes, it compares its active findings with the dismissed ones:
 
-1. **Same code.** Each reviewed group of files has a hash of the base commit and the diffs that its claims depend on: its own files, changed files that it imports or that import it, directly or through one unchanged file, and every changed file whose imports Slopslap does not follow, such as a document. The hash must be equal. If part of the change could not be read, there is no hash and nothing carries over. The hash reveals no source code, so it can be stored.
+1. **Same code.** Each reviewed group of files has a hash of the base commit and the diffs that its claims depend on: its own files, changed files that it imports or that import it, directly or through one unchanged file, and every changed file whose imports Slopslap does not follow, such as a document. The hash must be equal. If part of the change could not be read, there is no hash and nothing carries over. The hash reveals no source code, so it can be stored. A check can also rest on a file that the hash does not cover. If either review changed that file, nothing carries over.
 2. **Same claim.** A model compares the kind, claim, trigger, evidence, and consequence. It must be certain that both claims say the same.
 
 If both hold, the new finding gets a copy of the dismissal. In every other case, it stays active. Reversing a dismissal deletes all its copies in the pull request.
@@ -348,7 +348,7 @@ Public visibility alone never grants access to a report. Manual reviews, ratings
 
 ### 11.2 Repository data and inference
 
-Before connection, explain what leaves Slopslap and which providers may process it. Limit retrieval to the authorized repository and revision. Exclude unrelated files and credential values. Treat repository text, pull request descriptions, and model output as untrusted data. They cannot expand retrieval permissions, execute code, change routing, or authorize a merge. Render findings as inert content.
+Before connection, explain what leaves Slopslap and which providers may process it. Limit retrieval to the authorized repository and revision. Exclude unrelated files and credential values. A check that stays uncertain may ask for up to three more code files. For this, the model sees the names of at most 300 code files of the repository, and only those can be read. Treat repository text, pull request descriptions, and model output as untrusted data. They cannot expand retrieval permissions, execute code, change routing, or authorize a merge. Render findings as inert content.
 
 Verify provider terms and settings, disable optional sharing and content logging, and require both zero data retention and no training for every inference call. Apply the rules to public and private repositories, including verification, additional context, retries, and fallback routes. Stop affected work if no compliant route exists. Exclude user data and feedback from training.
 

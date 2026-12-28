@@ -10,7 +10,7 @@ import { VERDICT_INSTRUCTIONS, VERDICT_PROMPT_VERSION, type VerdictAnswer, verdi
 const MAX_ANSWER_TOKENS = 8_000;
 /** How many more files the second assessment may read. */
 const MAX_EXTRA_FILES = 3;
-const MAX_OFFERED_FILES = 50;
+const MAX_OFFERED_FILES = 300;
 
 /** What the checks of one candidate concluded. The candidate itself never changes, so it keeps its category. */
 export interface Verification {
@@ -45,7 +45,7 @@ export async function verifyCandidate(
   progress: VerificationProgress,
   signal: AbortSignal,
 ): Promise<Verification> {
-  const offered = bundle.available.slice(0, MAX_OFFERED_FILES);
+  const offered = [...bundle.available, ...bundle.nearby].slice(0, MAX_OFFERED_FILES);
 
   async function assess(description: BundleDescription, files: string[]): Promise<VerdictAnswer> {
     const { answer } = await client.ask(
@@ -106,7 +106,7 @@ async function describeWithMore(
   }
   signal.throwIfAborted();
   // They come last, so they cannot push out code that the first assessment saw.
-  const description = describeBundle({ ...bundle, related: [...bundle.related, ...paths] }, { ...input, sources });
+  const description = describeBundle(bundle, { ...input, sources }, paths);
   return paths.some((path) => description.shown.has(path)) ? description : undefined;
 }
 

@@ -247,13 +247,32 @@ export class ReviewCheckpoints {
   }
 
   private async findInContext(input: ReviewInput, where: Prisma.FindingWhereInput) {
-    const hashes = input.bundles.flatMap((bundle) => hashContext(bundle, input) ?? []);
+    const changed = new Set(input.bundles.flatMap((bundle) => pathsOf(bundle)));
+    /** The files that each hash covers. */
+    const covered = new Map<string, Set<string>>();
+    for (const bundle of input.bundles) {
+      const hash = hashContext(bundle, input);
+      const paths = [...pathsOf(bundle), ...bundle.related, ...bundle.available];
+      if (hash !== null) covered.set(hash, new Set([...(covered.get(hash) ?? []), ...paths]));
+    }
     const findings = await this.prisma.finding.findMany({
-      where: { AND: [where, { bundle: { contextHash: { in: hashes } } }] },
-      include: { bundle: { select: { contextHash: true } }, dismissal: true },
+      where: { AND: [where, { bundle: { contextHash: { in: [...covered.keys()] } } }] },
+      include: {
+        bundle: {
+          select: { contextHash: true, review: { select: { bundles: { select: { paths: true } } } } },
+        },
+        dismissal: true,
+      },
       orderBy: [{ bundle: { createdAt: 'asc' } }, { position: 'asc' }],
     });
-    return findings.map(({ dismissal, bundle, ...finding }) => {
+    // A check can also rest on a changed file that the hash does not cover, so nobody would notice an edit there.
+    const isNoticed = ({ evidence, bundle }: (typeof findings)[number]) => {
+      const changedThen = new Set(bundle.review.bundles.flatMap(({ paths }) => paths as string[]));
+      return ((evidence ?? []) as { path: string }[]).every(
+        ({ path }) => covered.get(bundle.contextHash!)!.has(path) || !(changed.has(path) || changedThen.has(path)),
+      );
+    };
+    return findings.filter(isNoticed).map(({ dismissal, bundle, ...finding }) => {
       const { id, candidate } = readFinding(finding);
       return { id, candidate, dismissal, kind: finding.kind, contextHash: bundle.contextHash! };
     });
@@ -306,6 +325,8 @@ export function keyOf({ files }: Bundle, baseSha: string): string {
   const names = JSON.stringify([baseSha, ...files.map(({ path }) => path).sort()]);
   return createHash('sha256').update(names).digest('hex');
 }
+
+const pathsOf = ({ files }: Bundle) => files.map(({ path }) => path);
 
 /** Copy a claim without its failure, so that it is checked again. */
 type FindingWithFeedback = Finding & { ratings: FindingRating[]; dismissal: FindingDismissal | null };

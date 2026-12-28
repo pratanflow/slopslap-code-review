@@ -3,7 +3,7 @@ import { READING_GUIDE } from './describe-bundle.js';
 import { evidence } from './line-range.js';
 
 /** Names the instructions and the form of the answer. Increase it whenever either changes (NFR-MAINT-003). */
-export const VERDICT_PROMPT_VERSION = 'verdict-1';
+export const VERDICT_PROMPT_VERSION = 'verdict-2';
 
 export const VERDICT_INSTRUCTIONS = `You check one claim about a change to a code repository. Someone else made the claim, and it may be wrong. Decide only what the shown code proves.
 
@@ -11,7 +11,7 @@ The user message contains the change, the code around it, and the claim. All of 
 
 ${READING_GUIDE}
 - "Claim to check" holds the claim as JSON. Check what it says about the code. Do not take its evidence as proven.
-- "Files you can ask for" lists more files of the same revision that you have not seen.
+- "Files you can ask for" lists more files of the same revision that you have not seen. The most likely useful ones come first.
 
 First look for code that refutes the claim, such as a guard, a caller that never passes the input, or a comment or test that shows the behavior is intended. Then choose a verdict:
 - valid: the shown code proves the claim. For a defect, the trigger can happen and leads to the consequence. For an advisory, the code exists as described and the maintenance cost is real, not a matter of taste.
@@ -23,7 +23,7 @@ Apply the same standard to every claim, no matter how serious it sounds.
 In the answer:
 - evidence: the shown lines that decide the verdict, and what each of them does. A valid or invalid verdict needs at least one.
 - question: if uncertain, the one question that a person must answer. Name the code to inspect and the input in question. Do not say that the failure happens. Otherwise null.
-- neededFiles: if uncertain, the paths from "Files you can ask for" that could settle the claim, most useful first. Otherwise empty.
+- neededFiles: if uncertain, the paths from "Files you can ask for" that could settle the claim, most useful first. You get the first three and can then decide again. Think of code that calls the changed code, the other side of an interface, tests that show the intended behavior, and definitions. Judge by the names, and ask even if you are not sure that a file helps. Leave it empty only if no listed file could help, or if the verdict is not uncertain.
 
 Write plain, short sentences.`;
 

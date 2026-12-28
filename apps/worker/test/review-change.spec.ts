@@ -45,6 +45,7 @@ function inputOf(paths: string[], baseSha = 'base'): ReviewInput {
       files: [{ path, status: 'added', patch: `@@ -0,0 +1 @@\n+${path}` }],
       related: [],
       available: ['more.ts'],
+      nearby: [],
     })),
     sources: new Map(),
     gaps: [],

@@ -537,7 +537,7 @@ A local worker read a [test pull request](https://github.com/slopslap-perm-lab/p
 ### Limits
 
 - Redaction recognizes common formats and names. It cannot find every credential.
-- Only files that the change imports directly are read. Code that calls the change is not found.
+- Only files that the change imports directly are read at first. Since the prompt `verdict-2`, a check that stays uncertain can ask for up to three more code files by name, such as a caller or a test. It must guess from the name, and it sees at most 300 names.
 - Imports are followed in TypeScript, JavaScript, and Python. Workspace packages and custom path aliases count as external.
 - Coverage gaps are not saved or shown yet.
 
@@ -555,6 +555,7 @@ The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/action
 | --- | --- |
 | A claim refuted by a guard is suppressed | `ts-guard-in-another-file` in `end-to-end.spec.ts` and `verify-candidate.spec.ts` |
 | A guard two files away is found with the second assessment | `ts-guard-two-files-away` in `verify-candidate.spec.ts` |
+| A caller that never passes the input is found with the second assessment | `ts-guard-in-the-caller` in `verify-candidate.spec.ts` |
 | Behavior that a requirement asks for is not a defect | `ts-intended-disabled-submit` in `verify-candidate.spec.ts` |
 | A candidate gets at most two assessments, also after an interruption | `verify-candidate.spec.ts`, `review-change.spec.ts` |
 | Without an eligible route, no code is sent and the gap is recorded | `end-to-end.spec.ts`, `inference.spec.ts` |
