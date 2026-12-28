@@ -206,7 +206,7 @@ DATABASE_URL=<new database> BACKUP_PRIVATE_KEY_PATH=<path>/backup-private.pem BA
 DATABASE_URL=<new database> pnpm --filter @slopslap/backend db:deploy
 ```
 
-Then start the API and the worker with the new `DATABASE_URL`. Everybody must sign in again. A repository that was disconnected after the backup is connected again, so disconnect it once more.
+Then start the API and the worker with the new `DATABASE_URL`. Everybody must sign in again. A repository that was disconnected after the backup is connected again, so disconnect it once more. Open pull requests that changed after the backup are reviewed again, which costs a review each. Their summaries on GitHub are updated, not repeated.
 
 The commands run `pg_dump` and `pg_restore`, which must be at least as new as the server. To use the ones in the Docker container, set `BACKUP_POSTGRES_CONTAINER` to its name, such as `slopslap-code-review-postgres-1`. In PowerShell, set each variable with `$env:NAME = '...'` first.
 
