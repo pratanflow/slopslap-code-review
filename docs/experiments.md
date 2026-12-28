@@ -350,7 +350,29 @@ A third run repeated EXP-002 on the same candidates with the prompt `verdict-2`.
 - **What did not.** Precision and recall did not improve, and verification cost 62% more. It reported one more wrong defect, `apilix/334aad61/4`. It also refuted a real one, `statswales/b07005f2/0`, in the first assessment, so not because of another file. Nine defect claims stayed unresolved, all after a second look.
 - **What this cannot show.** Each prompt ran once. Some answers changed without a further file, such as the refuted Zod claim, so part of every difference is chance. The run started from code that was not committed yet, which the record marks. The compiled review code was the same as in the commit.
 
-**Next.** Let a person check the labels and decisions. Repeat each prompt several times before a decision about quality.
+#### Where defects are lost
+
+Of the 42 labels, generation missed 22 in EXP-001, and verification with `verdict-2` lost another 4. The changed lines of all 42 were in the message, so no label was lost because its own lines were missing.
+
+- **Nine of the 22 need evidence that the message did not contain**, such as a rule in `CLAUDE.md`, the dependencies in `pyproject.toml`, or a file that uses the changed code. Three of them are high.
+- **The other 13 were mostly visible**, all in the two largest messages (`apilix` and `codebase-conversion`). One is high.
+
+To see how much of this is chance, generation ran twice more on the same input with the same prompt and model.
+
+| Measure | First run | Second run | Third run | Found in any run |
+| --- | --- | --- | --- | --- |
+| Run | `2026-12-28T06-22-56-282f37` | `2026-12-28T08-48-28-104224` | `2026-12-28T08-48-29-6abcac` | |
+| Labels found | 20 of 42 | 11 of 42 | 12 of 42 | 23 of 42 |
+| Without the labels that the first run added | 15 of 37 | 11 of 37 | 11 of 37 | 18 of 37 |
+| High labels found | 8 of 12 | 6 of 12 | 7 of 12 | 8 of 12 |
+
+- **Repeating helps a little.** The new runs found three of the 22: `apilix-5`, `codebase-conversion-2`, and `codebase-conversion-8`. All three belong to the 13 visible ones. The other 19 were never found, including all four high ones.
+- **The results vary a lot.** Only eight labels were found in every run.
+- **An answer can be too long.** In the third run, the largest message of `codebase-conversion` used all 16,000 tokens of the answer, so the review lost the whole group of 15 files. The table uses a separate repetition of that case, `2026-12-28T08-53-06-1bef17`, which finished.
+
+A model compared the new reports with the labels, and no decisions were recorded, so the precision of the new runs is unknown. Two comparisons are debatable and not counted: `disaster-ninja-2` in both new runs, and `statswales-1` in the second. The split into nine and 13 is also a judgment. The three new runs cost $0.24.
+
+**Next.** Let a person check the labels and decisions. Keep the findings of an answer that is too long. Then test whether more evidence and smaller messages help generation.
 
 ### Documentation progress
 
