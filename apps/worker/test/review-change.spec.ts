@@ -311,12 +311,12 @@ describe('NFR-REL-002 and NFR-REL-003: recover a finished partial review', () =>
   }
 
   /** Request another review, and make it the one that start() and measure() use. */
-  async function recover(headSha = 'head') {
+  async function recover(headSha = 'head', change = input) {
     const { id: recoversId, pullRequestId } = review;
     review = await prisma.review.create({
       data: { pullRequestId, headSha, recoversId, status: 'running', attempts: 1 },
     });
-    await new ReviewCheckpoints(prisma, review).reuse(recoversId, { ...input, headSha });
+    await new ReviewCheckpoints(prisma, review).reuse(recoversId, { ...change, headSha });
     asked = [];
   }
   const reviewed = () =>
@@ -363,7 +363,7 @@ describe('NFR-REL-002 and NFR-REL-003: recover a finished partial review', () =>
     // The answers that were cut off cost something too.
     expect(await prisma.inferenceUsage.count()).toBe(4);
 
-    await recover();
+    await recover('head', joined);
     answers = { 'find a.ts': nothing };
     await start(joined);
     expect(asked).toEqual(['find a.ts']);
