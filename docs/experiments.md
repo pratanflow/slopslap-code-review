@@ -372,7 +372,100 @@ To see how much of this is chance, generation ran twice more on the same input w
 
 A model compared the new reports with the labels, and no decisions were recorded, so the precision of the new runs is unknown. Two comparisons are debatable and not counted: `disaster-ninja-2` in both new runs, and `statswales-1` in the second. The split into nine and 13 is also a judgment. The three new runs cost $0.24.
 
-**Next.** Let a person check the labels and decisions. Test whether more evidence and smaller messages help generation.
+#### More evidence for generation
+
+Generation now also gets the rules and packages of the project, and up to five code files that the model chooses first. It ran three times on the same cases. After the first run, the design changed: the model chooses from the change and the names alone, only for groups that contain code, and a request stays below about 90,000 tokens. The second and third runs measure the current design.
+
+| Measure | Before, three runs | First design | Current design, two runs |
+| --- | --- | --- | --- |
+| Run | See [above](#where-defects-are-lost) | `2026-12-28T10-54-08-ed2908` | `2026-12-28T11-01-47-022f61`, `2026-12-28T11-01-49-48419f` |
+| Labels found, without those that the first pilot run added | 15, 11, and 11 of 37 | 18 of 37 | 12 and 12 of 37 |
+| The nine labels that needed more evidence | 0, 0, and 0 of 9 | 6 of 9 | 4 and 1 of 9 |
+| The other labels | 15, 11, and 11 of 28 | 12 of 28 | 8 and 11 of 28 |
+| High labels found | 8, 6, and 7 of 12 | 7 of 12 | 6 and 4 of 12 |
+| Defects claimed | 36, 34, and 37 | 37 | 35 and 35 |
+| Cost of a pull request | $0.012 | $0.055 | $0.018 |
+
+- **The evidence works.** Six of the nine labels were found at least once, including the high one `apilix-8`. None of them was found in the three runs before.
+- **The total did not improve.** The current design found about as many labels as before, and not more high ones. The number of claims also stayed about the same, so new findings may take the place of others. That is a guess. Two runs cannot separate it from chance.
+- **Long requests are expensive.** From 100,000 tokens, the provider charges five times as much for the whole request. In the first design, four such requests cost more than half of the run. In the verification with `verdict-2`, two of 61 requests cost a quarter of the total.
+- **What this cannot show.** The same limits apply as above: a model compared the reports with the labels, and the precision is unknown. The comparison was not blind. `disaster-ninja-2`, `gimmes-1`, and `apilix-9` or `apilix-15` were debatable in some runs and not counted there.
+
+The three runs cost $0.82.
+
+#### Smaller groups and a second look
+
+The two largest groups hold most of the labels that were never found. Generation with `candidates-5` therefore [splits large groups and asks twice](architecture.md#groups-and-the-second-look). The 15 changed files of `codebase-conversion` with 160,000 characters of diff become five groups, and the 14 files of `apilix` become three. An answer may now use 32,000 tokens instead of 16,000. It ran twice with the same model as before.
+
+| Measure | `candidates-4`, two runs | `candidates-5`, two runs |
+| --- | --- | --- |
+| Run | `2026-12-28T11-01-47-022f61`, `2026-12-28T11-01-49-48419f` | `2026-12-28T13-39-58-1a26b4`, `2026-12-28T13-50-17-3b61ad` |
+| Labels found, without those that the first pilot run added | 12 and 12 of 37 | 19 and 22 of 37 |
+| High labels found | 6 and 4 of 12 | 8 and 9 of 12 |
+| The nine labels that needed more evidence | 4 and 1 of 9 | 3 and 4 of 9 |
+| Defects claimed | 35 and 35 | 82 and 92 |
+| Cost of the search for a pull request | $0.018 | $0.041 |
+
+- **Both runs found more than any run before.** The best earlier run found 18. Together, the two runs found 25, and 16 of them in both. Four of the 13 labels that no earlier run had found are among them. Most of the gain is in `codebase-conversion`, with nine and eight labels instead of two and five.
+- **The claims more than doubled.** Some of the new ones may be real defects without a label, and others wrong. Nobody has checked them, so the precision is unknown. More claims also raise the chance to match a label.
+- **The review gets slower and more expensive.** The search took 304 and 237 seconds for `codebase-conversion`, and 135 and 188 seconds for `apilix`. Every claim also needs a check, so verification should cost about twice as much, too.
+- **What this cannot show.** Three changes were measured together: the groups, the second look, and the longer answers. The same limits apply as above: a model compared the reports with the labels, and the comparison was not blind. Debatable matches, such as `apilix-7` and `codebase-conversion-9`, are not counted.
+
+The two runs cost $0.75.
+
+#### Verification of the additional claims
+
+`verdict-3` checked all 110 claims of the second run, 92 defects and 18 advisories. In `2026-12-28T14-06-19-b33d38`, OpenRouter rejected every request from the middle of the third case on. The same request worked a few minutes later, and the records do not say why it had failed. `2026-12-28T14-09-53-c350a3` and `2026-12-28T14-12-24-4e412e` checked only the 30 claims that were left. The first of these two was cut off before its last case, so its record still says `running`.
+
+| Measure | Result |
+| --- | --- |
+| Defects confirmed, unresolved, and refuted | 60, 29, and 3 of 92 |
+| Advisories confirmed and unresolved | 16 and 2 of 18 |
+| Labels in confirmed claims, without those that the first pilot run added | 18 of 37 |
+| High labels in confirmed claims | 8 of 12 |
+| Known defects that the check refuted | 0 of 22 |
+| Cost of verification for a pull request | $0.087 |
+
+- **The known defects survive.** 18 of the 22 are confirmed. `apilix-11`, `disaster-ninja-3`, `gimmes-1`, and `statswales-1` stay unresolved, so a person would see them as questions.
+- **The check removes little.** It refuted three of 92 defects. 40 confirmed defects matched no label at first. The next section decides about them.
+- **A large pull request gets a long report.** `codebase-conversion` has 28 confirmed defects, and `apilix` has 22.
+- **The whole review is slower and costs more.** Search and verification together cost about $0.13 for a pull request. For `apilix`, they took 270 seconds.
+
+The checks cost $0.78.
+
+#### Decisions about the confirmed defects
+
+A model read the code and decided about all 60 confirmed defects. It is not the model that made the reports. The decisions are drafts in `decisions.jsonl` of `2026-12-28T13-50-17-3b61ad`, and a person has not checked them.
+
+| Decision | Claims |
+| --- | --- |
+| Matches a label | 21 |
+| Real, but no label has it | 12 |
+| Wrong, or cannot happen at this commit | 13 |
+| Advice, or intended | 8 |
+| True, but unlikely to matter | 6 |
+
+- **Provisional precision is 55% (33 of 60).** The two earlier verified runs had 77% and 74%, also from drafts. So the new design finds more, but more of its reports are wrong or not worth reading. With the six unlikely ones as correct, it would be 65%.
+- **Twelve real defects were missing from the labels.** One example is a Git push that reports success after an earlier push failed. Another is a change in `httpx` that passes the query in `raw_path`. The labels do not contain them yet, so `evaluate` cannot score this run.
+- **Low severity is the weak part.** Only three of the 16 low reports are correct, against 19 of 31 medium and 11 of 13 high ones. Without the low reports, precision would be 68% (30 of 44), and 16 instead of 18 labels would remain. This rule comes from the same run that it is measured on, so it needs a new run.
+- **Two of the 40 are repeats.** `d64a685f/3` matches a label that another report also matches, and `eb4b9dab/5` repeats `d64a685f/2`.
+- **What this cannot show.** Nine of the decisions are debatable and say so. The 29 unresolved defects and the advisories were not decided.
+
+#### Other models
+
+Three cheaper models with private endpoints ran on the design before this one, with `candidates-4`. Labels in parentheses include debatable matches.
+
+| Model | Run | Labels found | Defects claimed | Cost | Files lost to unusable answers |
+| --- | --- | --- | --- | --- | --- |
+| `qwen/qwen4-35b-a3b` | `2026-12-28T12-02-07-ec3839` | 3 (5) of 37 | 23 | $0.08 | 7 |
+| `z-ai/glm-5.3-flash` | `2026-12-28T12-12-21-0f13b0` | 15 of 37 | 38 | $0.27 | 18 |
+| `z-ai/glm-5.3-flash`, longer answers | `2026-12-28T13-00-12-a95703` | 10 (13) of 37 | 54 | $0.25 | 0 |
+| `deepseek/deepseek-v4.1-flash-1214` | `2026-12-28T12-38-02-1b5d2c` | 11 (12) of 37 | 45 | $0.17 | 32 |
+| `deepseek/deepseek-v4.1-flash-1214`, longer answers | `2026-12-28T13-27-43-9364e5` | 11 (13) of 37 | 47 | $0.14 | 22 |
+
+None of them was clearly better than the current model, which found 12 and 12 for $0.16 a run. The last run was stopped after six of nine cases to stay within the budget, so its record still says `running`. DeepSeek lost the largest group of `codebase-conversion` in both runs. It has not been tried with the smaller groups.
+
+**Next.** Defects of low severity stay in the report. Raise the precision in another way, such as a stricter check, and measure that in a new run. A person should check the drafts and add the missing labels. Also record why OpenRouter rejects a request, because the worker does not repeat such a request.
 
 ### Documentation progress
 

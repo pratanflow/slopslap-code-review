@@ -48,6 +48,78 @@ describe('M05: retrieve evidence from other files', () => {
       [['a.ts', 'a.test.ts'], ['shared.ts']],
     ]);
   });
+
+  describe('splits a large group', () => {
+    const names = (bundles: { files: { path: string }[] }[]) => bundles.map(({ files }) => files.map(({ path }) => path));
+
+    it('keeps at most ten files together, and shows the linked files of the other part', async () => {
+      const users = Array.from({ length: 11 }, (_, i) => `u${String(i).padStart(2, '0')}.ts`);
+      const files = { 'lib.ts': "import './base.js';", 'base.ts': '', ...Object.fromEntries(users.map((path) => [path, "import './lib.js';"])) };
+      const { bundles } = await collect(files, ['lib.ts', ...users]);
+
+      expect(names(bundles)).toEqual([['lib.ts', ...users.slice(0, 9)], users.slice(9)]);
+      expect(bundles.map(({ related }) => related)).toEqual([[...users.slice(9), 'base.ts'], ['lib.ts']]);
+    });
+
+    it('limits the length of the diffs, and keeps the files with the most links together', async () => {
+      const long = 'export const one = 1;\n'.repeat(700);
+      const files = {
+        'a.ts': `import './d.js';\n${long}`,
+        'b.ts': `import './c.js';\n${long}`,
+        'c.ts': `import './d.js';\n${long}`,
+        'd.ts': long,
+      };
+      const { bundles } = await collect(files, Object.keys(files));
+
+      expect(names(bundles)).toEqual([['a.ts', 'd.ts'], ['b.ts', 'c.ts']]);
+      expect(bundles.map(({ related }) => related)).toEqual([['c.ts'], ['d.ts']]);
+    });
+
+    it('still reviews a file that is too long alone', async () => {
+      const files = { 'a.ts': `import './b.js';\n${'export const one = 1;\n'.repeat(2_000)}`, 'b.ts': '' };
+      const { bundles } = await collect(files, ['a.ts', 'b.ts']);
+
+      expect(names(bundles)).toEqual([['a.ts'], ['b.ts']]);
+    });
+  });
+});
+
+describe('FR-REVIEW-001: add the rules and packages of the project', () => {
+  const files = {
+    'AGENTS.md': 'Paths must be absolute.',
+    'package.json': '{"name":"root"}',
+    'packages/pay/package.json': '{"name":"pay"}',
+    'packages/pay/src/a.ts': "import './b.js';",
+    'packages/pay/src/b.ts': '',
+    'packages/user/CLAUDE.md': 'Not about pay.',
+    'packages/user/c.ts': '',
+  };
+
+  it('finds them in the folder of a changed file and above, the closest first', async () => {
+    const input = await collect(files, ['packages/pay/src/a.ts']);
+
+    expect(input.bundles).toMatchObject([
+      { project: ['packages/pay/package.json', 'AGENTS.md', 'package.json'], related: ['packages/pay/src/b.ts'] },
+    ]);
+    expect(input.sources.get('AGENTS.md')).toBe('Paths must be absolute.');
+    expect(input.sources.has('packages/user/CLAUDE.md')).toBe(false);
+  });
+
+  it('keeps a changed one in its own bundle, too', async () => {
+    const input = await collect(files, ['packages/user/c.ts', 'packages/user/CLAUDE.md']);
+
+    expect(input.bundles.map(({ files, project }) => [files[0]!.path, project])).toEqual([
+      ['packages/user/c.ts', ['packages/user/CLAUDE.md', 'AGENTS.md', 'package.json']],
+      ['packages/user/CLAUDE.md', ['AGENTS.md', 'package.json']],
+    ]);
+  });
+
+  it('NFR-SEC-006: hides credentials in them', async () => {
+    const input = await collect({ 'AGENTS.md': "password = 'SYNTHETIC-MARKER-6'", 'a.ts': '' }, ['a.ts']);
+
+    expect(input.sources.get('AGENTS.md')).not.toContain('SYNTHETIC-MARKER-6');
+    expect(input.gaps).toEqual([{ reason: 'secret-hidden', path: 'AGENTS.md' }]);
+  });
 });
 
 describe('FR-VERIFY-002: offer more evidence for a second look', () => {

@@ -2,6 +2,7 @@ import type { CoverageGap, RevisionFiles } from '@slopslap/backend';
 import type { Change, ChangedFile } from './change.js';
 import { findImports, isCode, isUnsupportedCode } from './imports.js';
 import { sortByCloseness } from './nearby.js';
+import { findProjectFiles } from './project-files.js';
 import { isSensitiveFile, redactSecrets } from './secrets.js';
 
 /** Limits the requests to GitHub and the memory that one review uses. */
@@ -10,11 +11,16 @@ const MAX_FILE_BYTES = 200_000;
 const CONCURRENT_READS = 10;
 /** Limits what the list of names adds to every check. */
 const MAX_NEARBY = 300;
+/** A model overlooks more in a large group, and its diffs leave less room for other files. */
+const MAX_GROUP_FILES = 10;
+const MAX_GROUP_CHARACTERS = 40_000;
 
-/** Changed files that import each other, to be reviewed together. */
+/** Changed files that import each other, to be reviewed together. Many or long files are split into several bundles. */
 export interface Bundle {
   files: ChangedFile[];
-  /** Unchanged files that they import. */
+  /** Files that state rules or declare packages for them. */
+  project: string[];
+  /** Files that they import. If related changes were split, also the changed files that import them. */
   related: string[];
   /** Files that the related files import. They are read only if a check asks for them. */
   available: string[];
@@ -30,7 +36,7 @@ export interface ReviewInput {
   baseSha: string;
   headSha: string;
   bundles: Bundle[];
-  /** The content of changed and related files at the reviewed revision, by path. Without credentials. */
+  /** The content of changed, project, and related files at the reviewed revision, by path. Without credentials. */
   sources: Map<string, string>;
   gaps: CoverageGap[];
   /** Read an available file of any bundle at the reviewed revision, without credentials. */
@@ -89,24 +95,36 @@ export async function collectInput(change: Change, revision: RevisionFiles, sign
   }
 
   const changed = new Set(changedPaths);
+  const exists = (path: string) => revision.sizes.has(path);
+  const projectFiles = new Map(files.map(({ path }) => [path, findProjectFiles(path, exists)]));
+  await read([...new Set([...projectFiles.values()].flat())].filter((path) => !changed.has(path)));
+
   // Styles and images say little about behavior, so read code only.
   const isRelated = (path: string) => !changed.has(path) && isCode(path);
-  await read([...new Set([...imported.values()].flatMap((targets) => [...targets]))].filter(isRelated));
+  await read([...new Set([...imported.values()].flatMap((targets) => [...targets]))].filter((path) => isRelated(path) && !sources.has(path)));
 
   const canOffer = (path: string) =>
     isCode(path) && !isSensitiveFile(path) && revision.sizes.get(path)! <= MAX_FILE_BYTES;
   const offerable = [...revision.sizes.keys()].filter(canOffer);
 
-  const bundles = groupByImport(files, imported).map((group) => {
-    const targets = new Set(group.flatMap(({ path }) => [...(imported.get(path) ?? [])]));
-    const related = [...targets].filter((path) => isRelated(path) && sources.has(path));
-    const shown = new Set([...group.map(({ path }) => path), ...related]);
+  const groups = groupByImport(files, imported).flatMap((group) => splitGroup(group, imported));
+  const bundles = groups.map((group) => {
+    const own = group.map(({ path }) => path);
+    const targets = new Set(own.flatMap((path) => [...(imported.get(path) ?? [])]));
+    // Linked changes come first, because a defect often lies between two changed files.
+    const linked = changedPaths.filter(
+      (path) => !own.includes(path) && own.some((other) => areLinked(path, other, imported)),
+    );
+    const related = [...linked, ...[...targets].filter(isRelated)].filter((path) => isCode(path) && sources.has(path));
+    const project = [...new Set(own.flatMap((path) => projectFiles.get(path)!))].filter(
+      (path) => !own.includes(path) && !related.includes(path) && sources.has(path),
+    );
+    const shown = new Set([...own, ...project, ...related]);
     const next = new Set(related.flatMap((path) => [...resolveImports(path, sources.get(path)!, revision).targets]));
     const available = [...next].filter((path) => !shown.has(path) && canOffer(path));
     const others = offerable.filter((path) => !shown.has(path) && !next.has(path));
-    const own = group.map(({ path }) => path);
     const nearby = sortByCloseness(others, own, changed).slice(0, MAX_NEARBY);
-    return { files: group, related, available, nearby };
+    return { files: group, project, related, available, nearby };
   });
   const allAvailable = new Set(bundles.flatMap(({ available, nearby }) => [...available, ...nearby]));
   for (const path of withSecrets) gaps.push({ reason: 'secret-hidden', path });
@@ -136,14 +154,41 @@ function resolveImports(path: string, source: string, { sizes }: RevisionFiles) 
   return { targets, missing };
 }
 
+function areLinked(a: string, b: string, imported: Map<string, Set<string>>): boolean {
+  return Boolean(imported.get(a)?.has(b) || imported.get(b)?.has(a));
+}
+
 /** Group changed files that import each other, directly or through another changed file. */
 function groupByImport(files: ChangedFile[], imported: Map<string, Set<string>>): ChangedFile[][] {
   let groups: ChangedFile[][] = [];
   for (const file of files) {
-    const isLinked = (other: ChangedFile) =>
-      imported.get(file.path)?.has(other.path) || imported.get(other.path)?.has(file.path);
-    const linked = groups.filter((group) => group.some(isLinked));
+    const linked = groups.filter((group) => group.some((other) => areLinked(file.path, other.path, imported)));
     groups = [...groups.filter((group) => !linked.includes(group)), [...linked.flat(), file]];
   }
   return groups;
+}
+
+/** Split a group that is too large. Each part grows by the file with the most links to it, so close files stay together. */
+function splitGroup(group: ChangedFile[], imported: Map<string, Set<string>>): ChangedFile[][] {
+  const sizeOf = (files: ChangedFile[]) => files.reduce((sum, { patch }) => sum + patch.length, 0);
+  const fits = (files: ChangedFile[]) => files.length <= MAX_GROUP_FILES && sizeOf(files) <= MAX_GROUP_CHARACTERS;
+  if (fits(group)) return [group];
+
+  const parts: ChangedFile[][] = [];
+  let rest = group;
+  while (rest.length > 0) {
+    // A file that is too long alone still gets a review.
+    const part = [rest[0]!];
+    rest = rest.slice(1);
+    const countLinks = ({ path }: ChangedFile) => part.filter((other) => areLinked(path, other.path, imported)).length;
+    for (;;) {
+      const candidates = rest.filter((file) => fits([...part, file]));
+      if (candidates.length === 0) break;
+      const next = candidates.reduce((best, file) => (countLinks(file) > countLinks(best) ? file : best));
+      part.push(next);
+      rest = rest.filter((file) => file !== next);
+    }
+    parts.push(part);
+  }
+  return parts;
 }

@@ -1,0 +1,43 @@
+{
+  "runId": "2026-12-28T10-54-08-ed2908",
+  "experimentId": "EXP-001",
+  "status": "complete",
+  "startedAt": "2026-12-28T10:54:08.120Z",
+  "finishedAt": "2026-12-28T10:59:00.069Z",
+  "candidatesFrom": null,
+  "dataset": {
+    "version": "pilot-2",
+    "checksum": "b3cba75d78a7075c390bb174f426b9fb6f100d56cadfb787fcc8171c99df2bb3",
+    "labelsChecksum": "ab9c385c6947125eacd2fc1fa1c125d93167dbeb5f4d67fd086f8c779bdc25e8",
+    "partition": "development",
+    "caseIds": [
+      "aafactory",
+      "apilix",
+      "codebase-conversion",
+      "disaster-ninja",
+      "gimmes",
+      "httpx-timeout",
+      "statswales",
+      "techdebt-mcp",
+      "zod-intersection"
+    ]
+  },
+  "configuration": {
+    "verification": "none",
+    "model": "anthropic/claude-haiku-5.5",
+    "prompts": {
+      "candidates": "candidates-3"
+    },
+    "temperature": "default of the provider",
+    "seed": "none"
+  },
+  "criteria": null,
+  "scoringRules": "scoring-1",
+  "costBasis": "US dollars as charged by OpenRouter",
+  "environment": {
+    "revision": "27c5def982be6e154c0d2080954f34666d58e9ef",
+    "hasUncommittedChanges": false,
+    "node": "v26.15.1",
+    "platform": "linux x64"
+  }
+}

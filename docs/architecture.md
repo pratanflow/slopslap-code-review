@@ -308,7 +308,8 @@ The worker and evaluation CLI share the following decision path. Production uses
 flowchart TD
     diff["Revision-scoped diff"] --> bundle["Group related changes"]
     bundle --> context["Retrieve relevant code and requirements"]
-    context --> review["Generate candidate defects and advisories"]
+    context --> choose["Let the model choose up to five more files"]
+    choose --> review["Generate candidate defects and advisories"]
     review --> verify{"Assess each candidate"}
     verify -->|Valid| report["Keep original category"]
     verify -->|Invalid| suppress["Suppress"]
@@ -326,9 +327,15 @@ For each claim, capture the affected location, trigger, observed code behavior, 
 
 For example, a reviewer sees a disabled Submit button after a user edits a form. If the requirement explicitly blocks submission until the user confirms an address and the code implements that rule, suppress the claim. If the requirement is unavailable and the intended behavior remains unclear, ask whether confirmation is required. If the code still blocks submission after confirmation, cite the failing condition and explain which user action it prevents.
 
+### Groups and the second look
+
+Changed files that import each other are reviewed as one bundle. A bundle holds at most ten files and 40,000 characters of diff, unless one file alone is longer. A larger group is split, and files with the most imports between them stay together. Each part still shows the changed files of the other parts that it imports or that import it, but only their own part may report defects in them.
+
+If the first answer about code contains a claim, the worker asks once more with the same message and the claims found so far, and the model looks for what is missing. A claim at the same lines with the same category counts once. If the second answer is unusable, the first one stands and the files count as reviewed. A document gets no second look. Both ideas come from Alibaba OpenCodeReview. In two pilot runs, the search [found more known defects and cost more than twice as much](experiments.md#smaller-groups-and-a-second-look). After verification, provisional precision was 55%, against 74% to 77% before.
+
 ### Answers that are too long
 
-The token limit of an answer includes the tokens that a model uses to think, so a large bundle can reach it before the findings are complete. The worker then asks once more about each half of the files. The other half stays in the message as context if it fits. This happens once per bundle, so a cut-off answer adds at most two requests. If one half fails again, the review keeps the findings of the other half and names the files that were not reviewed. A recovery reviews the whole bundle again.
+The token limit of an answer includes the tokens that a model uses to think, so a large bundle can reach it before the findings are complete. The worker then asks once more about each half of the files. The other half stays in the message as context if it fits. This happens once per bundle, so a cut-off answer adds at most two requests, and a second look at each half. If one half fails again, the review keeps the findings of the other half and names the files that were not reviewed. A recovery reviews the whole bundle again.
 
 ### Verification limits
 
@@ -352,7 +359,7 @@ Public visibility alone never grants access to a report. Manual reviews, ratings
 
 ### 11.2 Repository data and inference
 
-Before connection, explain what leaves Slopslap and which providers may process it. Limit retrieval to the authorized repository and revision. Exclude unrelated files and credential values. A check that stays uncertain may ask for up to three more code files. For this, the model sees the names of at most 300 code files of the repository, and only those can be read. Treat repository text, pull request descriptions, and model output as untrusted data. They cannot expand retrieval permissions, execute code, change routing, or authorize a merge. Render findings as inert content.
+Before connection, explain what leaves Slopslap and which providers may process it. Limit retrieval to the authorized repository and revision. Exclude unrelated files and credential values. Each request also includes the project files `AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`, `setup.py`, and `requirements.txt` from the folders of the changed files and the folders above. Before the review of a bundle, the model may choose up to five more code files, and a check that stays uncertain may ask for up to three. For this, the model sees the names of at most 300 code files of the repository, and only those can be read. Treat repository text, pull request descriptions, and model output as untrusted data. They cannot expand retrieval permissions, execute code, change routing, or authorize a merge. Render findings as inert content.
 
 Verify provider terms and settings, disable optional sharing and content logging, and require both zero data retention and no training for every inference call. Apply the rules to public and private repositories, including verification, additional context, retries, and fallback routes. Stop affected work if no compliant route exists. Exclude user data and feedback from training.
 

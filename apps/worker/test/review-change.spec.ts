@@ -13,6 +13,7 @@ import {
 import { loadConfig } from '../src/config/config.js';
 import { reviewChange } from '../src/reviews/review-change.js';
 import { ReviewCheckpoints } from '../src/reviews/review-checkpoints.js';
+import { isSecondLook, isSelection } from './fixtures/scripted-model.js';
 
 const line = (path: string) => ({ path, startLine: 1, endLine: 1 });
 const defect = (path: string, claim: string) => ({
@@ -38,14 +39,15 @@ const verdict = (path: string, name: string) => ({
 });
 
 /** Independent changed files, each in its own bundle. */
-function inputOf(paths: string[], baseSha = 'base'): ReviewInput {
+function inputOf(paths: string[], baseSha = 'base', available: string[] = []): ReviewInput {
   return {
     baseSha,
     headSha: 'head',
     bundles: paths.map((path) => ({
       files: [{ path, status: 'added', patch: `@@ -0,0 +1 @@\n+${path}` }],
+      project: [],
       related: [],
-      available: ['more.ts'],
+      available,
       nearby: [],
     })),
     sources: new Map(),
@@ -98,6 +100,10 @@ const usageOf = (generationId: string): Usage => ({
 
 const client = {
   async ask<T>({ content, answer }: Question<T>) {
+    // The model is only asked for files if some are available. Its choice is tested with the candidates.
+    if (isSelection(content)) return { answer: answer.parse({ neededFiles: [] }), usage: usageOf('gen-selection') };
+    // What the second question finds is tested with the candidates.
+    if (isSecondLook(content)) return { answer: answer.parse({ defects: [], advisories: [] }), usage: usageOf(`${review.id}-${asked.length}-second`) };
     const claim = /"claim":"([^"]+)"/.exec(content)?.[1];
     const request = claim ? `check ${claim}` : `find ${/Diff of "([^"]+)"/.exec(content)![1]}`;
     asked.push(request);
@@ -126,7 +132,7 @@ describe('BR-04: save the outcome of every claim', () => {
       'check D3': [verdict('a.ts', 'uncertain'), verdict('more.ts', 'uncertain')],
       'check A1': verdict('a.ts', 'valid'),
     };
-    expect(await start(inputOf(['a.ts']))).toEqual([]);
+    expect(await start(inputOf(['a.ts'], 'base', ['more.ts']))).toEqual([]);
 
     expect(await findings()).toMatchObject([
       { kind: 'defect', candidate: { claim: 'D1', severity: 'high' }, outcome: 'valid', assessments: 1, question: null },
@@ -135,7 +141,7 @@ describe('BR-04: save the outcome of every claim', () => {
       { kind: 'advisory', candidate: { claim: 'A1' }, outcome: 'valid', assessments: 1 },
     ]);
     expect(await prisma.reviewedBundle.findMany()).toMatchObject([
-      { paths: ['a.ts'], gaps: [], unsupported: 0, promptVersion: 'candidates-1' },
+      { paths: ['a.ts'], gaps: [], unsupported: 0, promptVersion: 'candidates-5' },
     ]);
   });
 
@@ -211,7 +217,7 @@ describe('NFR-REL-006: resume failed work without repeating the rest', () => {
       'find a.ts': { defects: [defect('a.ts', 'D1')], advisories: [] },
       'check D1': verdict('a.ts', 'uncertain'),
     };
-    const input = inputOf(['a.ts']);
+    const input = inputOf(['a.ts'], 'base', ['more.ts']);
     // The worker stops while it reads the next file.
     const crash = { ...input, readAvailable: () => Promise.reject(new Error('Stopped')) };
     await expect(start(crash)).rejects.toThrow('Stopped');
@@ -361,7 +367,7 @@ describe('NFR-REL-002 and NFR-REL-003: recover a finished partial review', () =>
     });
     expect(await reviewed()).toMatchObject([{ outcome: 'valid' }]);
     // The answers that were cut off cost something too.
-    expect(await prisma.inferenceUsage.count()).toBe(4);
+    expect(await prisma.inferenceUsage.count()).toBe(5);
 
     await recover('head', joined);
     answers = { 'find a.ts': nothing };
@@ -407,7 +413,7 @@ describe('NFR-REL-002 and NFR-REL-003: recover a finished partial review', () =>
       'find a.ts': { defects: [defect('a.ts', 'A1')], advisories: [] },
       'check A1': verdict('a.ts', 'uncertain'),
     };
-    const single = inputOf(['a.ts']);
+    const single = inputOf(['a.ts'], 'base', ['more.ts']);
     const crash = { ...single, readAvailable: () => Promise.reject(new Error('Stopped')) };
     await expect(start(crash)).rejects.toThrow('Stopped');
     await recover();
@@ -447,7 +453,7 @@ describe('NFR-REL-007: accept results only from the worker that holds the review
     );
 
     expect(await prisma.reviewedBundle.count()).toBe(0);
-    expect(await prisma.inferenceUsage.count()).toBe(1);
+    expect(await prisma.inferenceUsage.count()).toBe(2);
   });
 
   it('extends its claim with every result', async () => {
@@ -470,6 +476,7 @@ describe('FR-EVAL-001: record what each answer used', () => {
     const usage = await prisma.inferenceUsage.findMany({ orderBy: { createdAt: 'asc' } });
     expect(usage).toMatchObject([
       { stage: 'candidates', attempt: 1, inputTokens: 100, outputTokens: null, provider: 'Private Cloud' },
+      { stage: 'candidates', attempt: 1 },
       { stage: 'verification', attempt: 1 },
     ]);
     expect(usage[0]!.cost!.toString()).toBe('1e-7');

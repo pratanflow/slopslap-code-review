@@ -1,16 +1,15 @@
-import { GitHubUnavailableError } from '@slopslap/backend';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
 import { type InferenceClient, InferenceError } from '../inference/inference-client.js';
 import type { AdvisoryCandidate, DefectCandidate } from './candidate-prompt.js';
 import { type BundleDescription, describeBundle, quote } from './describe-bundle.js';
 import { type Evidence, wasShown } from './line-range.js';
+import { describeOffer, offeredFiles, pickOffered, readMore } from './more-files.js';
 import { VERDICT_INSTRUCTIONS, VERDICT_PROMPT_VERSION, type VerdictAnswer, verdictAnswer } from './verdict-prompt.js';
 
 /** Includes the tokens that a model uses to think. */
 const MAX_ANSWER_TOKENS = 8_000;
 /** How many more files the second assessment may read. */
 const MAX_EXTRA_FILES = 3;
-const MAX_OFFERED_FILES = 300;
 
 /** What the checks of one candidate concluded. The candidate itself never changes, so it keeps its category. */
 export interface Verification {
@@ -45,7 +44,13 @@ export async function verifyCandidate(
   progress: VerificationProgress,
   signal: AbortSignal,
 ): Promise<Verification> {
-  const offered = [...bundle.available, ...bundle.nearby].slice(0, MAX_OFFERED_FILES);
+  // The claim can rest on files that the model chose while it looked for defects.
+  const cited = pickOffered(
+    candidate.evidence.map(({ path }) => path),
+    offeredFiles(bundle),
+    Infinity,
+  );
+  const offered = offeredFiles(bundle).filter((path) => !cited.includes(path));
 
   async function assess(description: BundleDescription, files: string[]): Promise<VerdictAnswer> {
     const { answer } = await client.ask(
@@ -72,14 +77,14 @@ export async function verifyCandidate(
     };
   }
 
-  const first = progress.first ?? (await assess(describeBundle(bundle, input), offered));
+  const first = progress.first ?? (await assess(await describeWithMore(bundle, input, cited, [], signal), offered));
   if (first.verdict !== 'uncertain') return conclude(first, 1);
   if (!progress.first) await progress.saveFirst(first);
 
-  const needed = [...new Set(first.neededFiles)].filter((path) => offered.includes(path)).slice(0, MAX_EXTRA_FILES);
-  const description = await describeWithMore(bundle, input, needed, signal);
+  const needed = pickOffered(first.neededFiles, offered, MAX_EXTRA_FILES);
+  const description = await describeWithMore(bundle, input, cited, needed, signal);
   // Asking again about the same code would only repeat the first assessment.
-  if (!description) return conclude(first, 1);
+  if (!needed.some((path) => description.shown.has(path))) return conclude(first, 1);
 
   try {
     return conclude(await assess(description, []), 2);
@@ -90,24 +95,16 @@ export async function verifyCandidate(
   }
 }
 
-/** Describe the bundle together with further files, or return undefined if none of them could be added. */
+/** Describe the bundle together with further files, as far as they can be read and fit. */
 async function describeWithMore(
   bundle: Bundle,
   input: ReviewInput,
-  paths: string[],
+  cited: string[],
+  needed: string[],
   signal: AbortSignal,
-): Promise<BundleDescription | undefined> {
-  const sources = new Map(input.sources);
-  const reads = await Promise.allSettled(paths.map((path) => input.readAvailable(path)));
-  for (const [i, read] of reads.entries()) {
-    if (read.status === 'fulfilled') sources.set(paths[i]!, read.value);
-    // The other files can still help.
-    else if (!(read.reason instanceof GitHubUnavailableError)) throw read.reason;
-  }
-  signal.throwIfAborted();
-  // They come last, so they cannot push out code that the first assessment saw.
-  const description = describeBundle(bundle, { ...input, sources }, paths);
-  return paths.some((path) => description.shown.has(path)) ? description : undefined;
+): Promise<BundleDescription> {
+  // The needed files come last, so they cannot push out code that the first assessment saw.
+  return describeBundle(bundle, await readMore(input, [...cited, ...needed], signal), cited, needed);
 }
 
 function describeClaim(
@@ -118,7 +115,7 @@ function describeClaim(
   // The severity must not influence the verdict (FR-VERIFY-001).
   const { severity, ...claim } = 'severity' in candidate ? candidate : { ...candidate, severity: undefined };
   const sections = [text];
-  if (files.length > 0) sections.push(`=== Files you can ask for ===\n${files.map(quote).join('\n')}`);
+  if (files.length > 0) sections.push(describeOffer(files));
   sections.push(`=== Claim to check ===\n${quote({ type: severity ? 'defect' : 'advisory', ...claim })}`);
   return sections.join('\n\n');
 }

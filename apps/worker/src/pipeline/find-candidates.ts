@@ -1,4 +1,5 @@
 import type { CoverageGap } from '@slopslap/backend';
+import { isCode } from '../context/imports.js';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
 import { CutOffAnswerError, type InferenceClient, UnusableAnswerError } from '../inference/inference-client.js';
 import {
@@ -7,12 +8,19 @@ import {
   CANDIDATE_PROMPT_VERSION,
   candidateAnswer,
   type DefectCandidate,
+  SELECTION_INSTRUCTIONS,
+  selectionAnswer,
 } from './candidate-prompt.js';
-import { type BundleDescription, describeBundle } from './describe-bundle.js';
+import { type BundleDescription, describeBundle, quote } from './describe-bundle.js';
 import { wasShown } from './line-range.js';
+import { describeOffer, offeredFiles, pickOffered, readMore } from './more-files.js';
 
 /** Includes the tokens that a model uses to think. */
-const MAX_ANSWER_TOKENS = 16_000;
+const MAX_ANSWER_TOKENS = 32_000;
+const MAX_SELECTION_TOKENS = 8_000;
+const MAX_SELECTED_FILES = 5;
+/** Keeps the second message below the limit at which some models cost several times as much. */
+const MAX_REPORTED = 30;
 
 /** Claims about one bundle. None of them is verified, so none may be published yet (FR-VERIFY-001). */
 export interface Candidates {
@@ -28,7 +36,7 @@ export interface Candidates {
 type Found = Omit<Candidates, 'promptVersion'>;
 
 /**
- * Ask a model what may be wrong with one bundle. If the answer is too long, ask about each half of the files. That
+ * Ask a model what may be wrong with one bundle, after it chose what else it must read. If the answer is too long, ask about each half of the files. That
  * happens only once, which limits the cost. A failed request throws, so that the caller can record the gap.
  */
 export async function findCandidates(
@@ -38,7 +46,9 @@ export async function findCandidates(
   client: Pick<InferenceClient, 'ask'>,
   signal: AbortSignal,
 ): Promise<Candidates> {
-  const find = (part: Bundle) => findInPart(part, input, model, client, signal);
+  const selected = await selectFiles(bundle, input, model, client, signal);
+  const extended = await readMore(input, selected, signal);
+  const find = (part: Bundle) => findInPart(part, extended, selected, model, client, signal);
   let found: Found;
   try {
     found = await find(bundle);
@@ -47,6 +57,39 @@ export async function findCandidates(
     found = await findInHalves(bundle, find);
   }
   return { ...found, promptVersion: CANDIDATE_PROMPT_VERSION };
+}
+
+/** Let the model choose files that the change does not import, such as a caller. Without an answer, review without them. */
+async function selectFiles(
+  bundle: Bundle,
+  input: ReviewInput,
+  model: string,
+  client: Pick<InferenceClient, 'ask'>,
+  signal: AbortSignal,
+): Promise<string[]> {
+  const offered = offeredFiles(bundle);
+  // The names of callers and interfaces say nothing about a document or a style sheet.
+  if (offered.length === 0 || !bundle.files.some(({ path }) => isCode(path))) return [];
+  // The change and the names are enough to choose, and cost much less than the full files.
+  const sources = new Map([...input.sources].filter(([path]) => bundle.project.includes(path)));
+  const { text, changed } = describeBundle({ ...bundle, related: [] }, { ...input, sources });
+  if (changed.size === 0) return [];
+  try {
+    const { answer } = await client.ask(
+      {
+        model,
+        instructions: SELECTION_INSTRUCTIONS,
+        content: `${text}\n\n${describeOffer(offered)}`,
+        answer: selectionAnswer,
+        maxTokens: MAX_SELECTION_TOKENS,
+      },
+      signal,
+    );
+    return pickOffered(answer.neededFiles, offered, MAX_SELECTED_FILES);
+  } catch (error) {
+    if (error instanceof UnusableAnswerError) return [];
+    throw error;
+  }
 }
 
 async function findInHalves(bundle: Bundle, find: (part: Bundle) => Promise<Found>): Promise<Found> {
@@ -77,22 +120,69 @@ async function findInHalves(bundle: Bundle, find: (part: Bundle) => Promise<Foun
   };
 }
 
+/** Ask twice. The second question names the claims of the first, because one answer rarely covers everything. */
 async function findInPart(
   part: Bundle,
   input: ReviewInput,
+  selected: string[],
   model: string,
   client: Pick<InferenceClient, 'ask'>,
   signal: AbortSignal,
 ): Promise<Found> {
-  const description = describeBundle(part, input);
+  const description = describeBundle(part, input, selected);
   const { gaps } = description;
   if (description.changed.size === 0) return { gaps, defects: [], advisories: [], unsupported: 0 };
 
+  const first = await findOnce(description, description.text, model, client, signal);
+  const reported = [...first.defects, ...first.advisories];
+  // A second look at a document mostly finds remarks about its wording.
+  if (reported.length === 0 || !part.files.some(({ path }) => isCode(path))) return { gaps, ...first };
+  try {
+    const content = `${description.text}\n\n${describeReported(reported)}`;
+    const second = await findOnce(description, content, model, client, signal);
+    const isNew = (claim: Claim) => !reported.some((other) => isSameClaim(claim, other));
+    return {
+      gaps,
+      defects: [...first.defects, ...second.defects.filter(isNew)],
+      advisories: [...first.advisories, ...second.advisories.filter(isNew)],
+      unsupported: first.unsupported + second.unsupported,
+    };
+  } catch (error) {
+    // The files were reviewed once, so there is no gap.
+    if (error instanceof UnusableAnswerError) return { gaps, ...first };
+    throw error;
+  }
+}
+
+type Claim = DefectCandidate | AdvisoryCandidate;
+
+/** The claims come from a model that read untrusted code, so they are quoted like paths (NFR-SEC-007). */
+function describeReported(claims: Claim[]): string {
+  const lines = claims.slice(0, MAX_REPORTED).map(({ location, claim }) => quote({ ...location, claim }));
+  return `=== Already reported ===\n${lines.join('\n')}`;
+}
+
+function isSameClaim(a: Claim, b: Claim): boolean {
+  return (
+    a.category === b.category &&
+    a.location.path === b.location.path &&
+    a.location.startLine === b.location.startLine &&
+    a.location.endLine === b.location.endLine
+  );
+}
+
+async function findOnce(
+  description: BundleDescription,
+  content: string,
+  model: string,
+  client: Pick<InferenceClient, 'ask'>,
+  signal: AbortSignal,
+): Promise<Omit<Found, 'gaps'>> {
   const { answer } = await client.ask(
     {
       model,
       instructions: CANDIDATE_INSTRUCTIONS,
-      content: description.text,
+      content,
       answer: candidateAnswer,
       maxTokens: MAX_ANSWER_TOKENS,
     },
@@ -103,14 +193,11 @@ async function findInPart(
   );
   const advisories = answer.advisories.filter((advisory) => isSupported(advisory, description));
   const unsupported = answer.defects.length + answer.advisories.length - defects.length - advisories.length;
-  return { gaps, defects, advisories, unsupported };
+  return { defects, advisories, unsupported };
 }
 
 /** Check that a claim is about the change, and that all code it cites was shown to the model. */
-function isSupported(
-  { location, evidence }: DefectCandidate | AdvisoryCandidate,
-  description: BundleDescription,
-): boolean {
+function isSupported({ location, evidence }: Claim, description: BundleDescription): boolean {
   return (
     description.changed.has(location.path) &&
     evidence.length > 0 &&

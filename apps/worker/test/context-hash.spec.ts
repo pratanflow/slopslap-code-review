@@ -51,6 +51,7 @@ describe('FR-FEEDBACK-002: notice what a finding depends on', () => {
     ['a caller', edit('src/page.ts')],
     ['a caller of a caller', edit('src/wrapper.ts')],
     ['a document, which can state a requirement', edit('docs/rules.md')],
+    ['the packages of the project', edit('setup.py')],
     ['code whose imports are not followed', edit('main.go')],
     ['the revision that the pull request started from', { baseSha: 'other' }],
   ])('changes with %s', async (_, revision) => {

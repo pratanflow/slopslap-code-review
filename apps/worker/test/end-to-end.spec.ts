@@ -5,6 +5,7 @@ import { GitHubApp, PrismaService } from '@slopslap/backend';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ReviewExecution } from '../src/reviews/review-execution.js';
 import { WorkerModule } from '../src/worker.module.js';
+import { isSecondLook, isSelection } from './fixtures/scripted-model.js';
 import { compareFixture, guardInAnotherFile, openFixture } from './fixtures/changes.js';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -41,7 +42,7 @@ async function review(isPrivate: boolean) {
     const body = JSON.parse(await request.text());
     requests.push(body);
     const isCheck = body.messages[1].content.includes('=== Claim to check ===');
-    const answer = isCheck ? refuted : { defects: [falseClaim], advisories: [] };
+    const answer = isCheck ? refuted : isSelection(body.messages[1].content) ? { neededFiles: [] } : { defects: isSecondLook(body.messages[1].content) ? [] : [falseClaim], advisories: [] };
     return Response.json({
       id: `gen-e2e-${requests.length}`,
       object: 'chat.completion',
@@ -89,14 +90,15 @@ async function review(isPrivate: boolean) {
 it('M06: suppresses a claim that a guard in another file refutes', async () => {
   const { saved, requests, comments } = await review(true);
 
-  expect(requests).toHaveLength(2);
+  // The choice of further files, both looks for candidates, and the check.
+  expect(requests).toHaveLength(4);
   for (const { model, provider } of requests) {
     expect(model).toBe('lab/model');
     expect(provider).toMatchObject({ zdr: true, data_collection: 'deny', only: ['cloud'] });
   }
   expect(saved).toMatchObject({ status: 'completed', filesTotal: 1, filesReviewed: 1, gaps: [] });
   expect(saved.bundles[0]!.findings).toMatchObject([{ outcome: 'invalid', assessments: 1 }]);
-  expect(saved.usage).toHaveLength(2);
+  expect(saved.usage).toHaveLength(4);
   expect(saved.publishedAt).not.toBeNull();
   expect(comments).toEqual([expect.stringContaining('**0 confirmed defects**')]);
   expect(comments[0]).not.toContain('Divides by zero');

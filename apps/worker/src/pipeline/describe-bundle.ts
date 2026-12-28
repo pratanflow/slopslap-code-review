@@ -3,8 +3,11 @@ import type { ChangedFile } from '../context/change.js';
 import { readPatch } from '../context/patch.js';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
 
-/** About 60,000 tokens of code. */
-const MAX_CHARACTERS = 200_000;
+/** Between 45,000 and 90,000 tokens of code. Above 100,000 tokens, some models cost several times as much per token. */
+const MAX_CHARACTERS = 180_000;
+/** Leaves room for the code. */
+const MAX_PROJECT_CHARACTERS = 30_000;
+const MAX_SELECTED_CHARACTERS = 60_000;
 /** Kept for files that a check asked for, because a large bundle fills the limit above alone. */
 const MAX_REQUESTED_CHARACTERS = 100_000;
 
@@ -31,8 +34,10 @@ export interface BundleDescription {
  * starts with a prefix, so code cannot imitate the start of another section (NFR-SEC-007).
  */
 export function describeBundle(
-  { files, related }: Bundle,
+  { files, project, related }: Bundle,
   { sources, gaps: known, bundles }: ReviewInput,
+  /** Files that a model chose before the review. They count toward the limit, and come before other context. */
+  selected: string[] = [],
   requested: string[] = [],
 ): BundleDescription {
   const sections: string[] = [];
@@ -40,7 +45,7 @@ export function describeBundle(
   const shown = new Map<string, Set<number>>();
   const gaps: CoverageGap[] = [];
 
-  const paths = new Set([...files.map(({ path }) => path), ...related, ...requested]);
+  const paths = new Set([...files.map(({ path }) => path), ...project, ...selected, ...related, ...requested]);
   const missing = known.filter((gap) => !('path' in gap) || paths.has(gap.path));
   if (missing.length > 0) sections.push(`=== Not available ===\n${missing.map(quote).join('\n')}`);
   let size = sections.join().length;
@@ -65,17 +70,22 @@ export function describeBundle(
     if (source === undefined) return;
     if (!add(path, `${title} ${quote(path)}`, numberSource(source))) gaps.push({ reason: 'context-limit', path });
   };
+  const changedAnywhere = new Set(bundles.flatMap((bundle) => bundle.files.map(({ path }) => path)));
+  const addContext = (path: string, title: string) =>
+    addSource(path, changedAnywhere.has(path) ? 'Changed file, reviewed separately' : title);
+
+  // Without a change to review, nothing needs context.
+  if (changed.size === 0) return { text: sections.join('\n\n'), changed, shown, gaps };
+  limit = Math.min(MAX_CHARACTERS, size + MAX_PROJECT_CHARACTERS);
+  for (const path of project) addContext(path, 'Project file');
+  limit = Math.min(MAX_CHARACTERS, size + MAX_SELECTED_CHARACTERS);
+  for (const path of selected) addContext(path, 'Requested file');
+  limit = MAX_CHARACTERS;
   for (const { path, status } of files) {
     // The diff of a new file already shows all of it.
     if (changed.has(path) && status !== 'added') addSource(path, 'Full changed file');
   }
-  // Without a change to review, nothing needs context.
-  const changedAnywhere = new Set(bundles.flatMap((bundle) => bundle.files.map(({ path }) => path)));
-  if (changed.size > 0) {
-    for (const path of related) {
-      addSource(path, changedAnywhere.has(path) ? 'Changed file, reviewed separately' : 'Unchanged file');
-    }
-  }
+  for (const path of related) addContext(path, 'Unchanged file');
   limit = Math.max(MAX_CHARACTERS, size + MAX_REQUESTED_CHARACTERS);
   for (const path of requested) addSource(path, 'Requested file');
 

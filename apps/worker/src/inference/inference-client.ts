@@ -5,7 +5,7 @@ import type { CategorizedError, FailureCategory } from '@slopslap/backend';
 import { z } from 'zod';
 import { PrivateEndpoints } from './private-endpoints.js';
 
-const TIMEOUT_MS = 3 * 60 * 1000;
+const TIMEOUT_MS = 6 * 60 * 1000;
 /** Ignore longer waiting times, which can only be a mistake. */
 const MAX_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
 

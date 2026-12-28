@@ -39,7 +39,7 @@ function isLinked(bundle: Bundle, other: Bundle): boolean {
   return uses(bundle, other.files) || uses(other, bundle.files);
 }
 
-/** Whether a bundle imports one of the files, directly or through one unchanged file. */
-function uses({ related, available }: Bundle, files: ChangedFile[]): boolean {
-  return files.some(({ path }) => related.includes(path) || available.includes(path));
+/** Whether a bundle imports one of the files, directly or through one unchanged file, or follows its rules. */
+function uses({ project, related, available }: Bundle, files: ChangedFile[]): boolean {
+  return files.some(({ path }) => [project, related, available].some((paths) => paths.includes(path)));
 }
