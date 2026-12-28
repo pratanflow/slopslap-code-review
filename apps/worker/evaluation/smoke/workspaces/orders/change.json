@@ -1,0 +1,10 @@
+{
+  "files": [
+    {
+      "filename": "src/orders.ts",
+      "status": "added",
+      "changes": 16,
+      "patch": "@@ -0,0 +1,16 @@\n+import { db } from './db.js';\n+\n+/** Users may delete only their own orders. */\n+export async function deleteOrder(userId: string, orderId: string) {\n+  await db.orders.delete(orderId);\n+}\n+\n+/** Orders of a customer, newest first. New customers have none. */\n+export function latestTotal(orders: { total: number }[]): number {\n+  return orders[0]!.total;\n+}\n+\n+/** The number of pages. The last page can be partly filled. */\n+export function countPages(orders: number, pageSize: number): number {\n+  return Math.floor(orders / pageSize);\n+}"
+    }
+  ]
+}

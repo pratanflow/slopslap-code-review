@@ -4,3 +4,6 @@
 # Shell scripts and Dockerfiles break with CRLF line endings, even on Windows checkouts.
 *.sh text eol=lf
 Dockerfile text eol=lf
+
+# The evaluation compares these files with recorded checksums.
+apps/worker/evaluation/** text eol=lf

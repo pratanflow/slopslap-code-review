@@ -136,6 +136,8 @@ flowchart LR
 
 The TypeScript CLI runs the same review and verification code as the worker against labeled benchmark inputs. It writes evaluation records instead of publishing to GitHub. Offline describes the separation from live pull requests. A benchmark that calls a hosted model still requires an eligible inference route.
 
+The CLI is in `apps/worker/src/evaluation`. It keeps the steps of a review in memory instead of the database, and saves each run as files. A verification run starts from the saved candidates of an earlier run. Scores are always computed from the saved files. See [Evaluate the reviews](setup.md#evaluate-the-reviews).
+
 Python, PyTorch, and Hugging Face support separate training and evaluation experiments. The MVP can process reviews without running a Python service. See [ADR 0005](adr/0005-application-and-research-stack.md).
 
 ### 5.3 Deployment boundaries

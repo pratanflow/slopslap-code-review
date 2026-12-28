@@ -149,7 +149,7 @@ Keep the clone, Git object store, other workspaces, and evaluator records outsid
 
 ## 4. Data Schema
 
-**Design** — Approved on 2026-12-20. The schema separates the change under review, the claims a reviewer makes, and the evidence used to score those claims. Implementation and pilot validation are pending.
+**Design** — Approved on 2026-12-20. The schema separates the change under review, the claims a reviewer makes, and the evidence used to score those claims. The [evaluation CLI](setup.md#evaluate-the-reviews) implements cases, provenance, and reference defects, and checks them before each run. Context variants, assessments, and pilot validation are pending.
 
 ### 4.1 Record groups
 
