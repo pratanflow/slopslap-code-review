@@ -314,8 +314,38 @@ A dataset is a folder:
 | `labels.jsonl` | The known defects of each case. The reviewer never sees them. |
 | `workspaces/<case>/change.json` | The changed files with their patches, as GitHub lists them |
 | `workspaces/<case>/files/` | The files of the reviewed revision |
+| `sources.jsonl` | Only for real pull requests: every examined one, with its commits, license, permitted uses, and the decision about it |
+| `drafts.jsonl` | Only for real pull requests: defects that a model suggests as labels, and the findings that it left out, with the reasons |
+| `checks.jsonl` | What a person answered about each suggestion |
 
 `validate` names the actual checksum of a new or changed case. Copy it into `cases.jsonl` after you have checked the files. Outside the `smoke` partition, labels must come from a person.
+
+#### Evaluate real pull requests
+
+`apps/worker/evaluation/pilot` describes nine public pull requests ([results of the collection](dataset.md#35-pilot-collection-results)). Their code is not in this repository, so rebuild it first. This needs Git and access to github.com, and no key.
+
+1. Rebuild the files from the pinned commits. The command compares them with the recorded checksums, and keeps the repositories in `apps/worker/clones`.
+
+   ```sh
+   pnpm build
+   pnpm --filter @slopslap/worker evaluate collect evaluation/pilot
+   ```
+
+2. Check the suggested defects. For each one, the command shows the code, the suggestion, and what the model looked at. It saves each answer at once, so you can stop and continue later. A case gets its labels when all its suggestions have an answer.
+
+   ```sh
+   pnpm --filter @slopslap/worker evaluate label evaluation/pilot
+   ```
+
+   Answer `n` if the described failure does not happen at this commit, or if the behavior is intended. Answer `u` if you cannot settle it. Such a suggestion becomes no label. If you know a defect that nobody suggested, add it to the case in `labels.jsonl`. To check a case again, remove its lines from `checks.jsonl` and `labels.jsonl`.
+
+3. Commit `checks.jsonl` and `labels.jsonl`, and check the dataset.
+
+   ```sh
+   pnpm --filter @slopslap/worker evaluate validate evaluation/pilot --partition development
+   ```
+
+The files are code of other people. Do not install or run it because of this evaluation.
 
 These rules come from [NFR-MAINT-001](requirements.md#nfr-maint-001--keep-requirements-and-tests-traceable) and [NFR-MAINT-002](requirements.md#nfr-maint-002--make-behavior-repeatable-without-live-services).
 

@@ -32,3 +32,7 @@ packages/backend/src/generated/
 
 # Evaluation runs
 apps/worker/runs/
+
+# Evaluation cases that `evaluate collect` rebuilds
+apps/worker/clones/
+apps/worker/evaluation/pilot/workspaces/
