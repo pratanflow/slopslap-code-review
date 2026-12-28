@@ -8,7 +8,9 @@ import {
   UnusableAnswerError,
   type Usage,
 } from './inference-client.js';
-import { readEvents, runTool } from './run-tool.js';
+import { readEvents, readVersion, runTool } from './run-tool.js';
+
+export const CODEX = { name: 'Codex', command: 'codex', variables: ['CODEX_HOME', 'CODEX_API_KEY'] };
 
 /** Codex does not say in a fixed form when the limit of the plan ends. The shorter limit is for five hours. */
 const LIMIT_DELAY_MS = 2.5 * 60 * 60 * 1000;
@@ -39,12 +41,11 @@ export class CodexClient implements Pick<InferenceClient, 'ask'> {
   /** Codex has no limit for the length of an answer, so `maxTokens` has no effect. */
   async ask<T>(question: Question<T>, signal: AbortSignal): Promise<{ answer: T; usage: Usage }> {
     const { model, instructions, content, answer } = question;
-    const tool = { name: 'Codex', command: 'codex', variables: ['CODEX_HOME', 'CODEX_API_KEY'] };
-    const version = (await runTool({ ...tool, args: ['--version'], input: '' }, signal)).match(/\d+\.\d+\.\S+/)?.[0];
+    const version = await readVersion(CODEX, signal);
     const start = performance.now();
-    const output = await runTool(
+    const { output } = await runTool(
       {
-        ...tool,
+        ...CODEX,
         args: [
           ...['exec', '--json', '--ephemeral', '--skip-git-repo-check', '--color', 'never'],
           ...['--model', model, '--output-schema', `../${SCHEMA}`],

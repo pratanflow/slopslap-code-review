@@ -1,5 +1,5 @@
 import { Controller, Get, Header, Inject, Req, UseGuards } from '@nestjs/common';
-import { PrismaService } from '@slopslap/backend';
+import { PrismaService, readInstallation } from '@slopslap/backend';
 import type { Config } from '../config/config.js';
 import { CONFIG } from '../config/config.module.js';
 import { isOperator } from '../operations/require-operator.js';
@@ -18,6 +18,9 @@ export class MeController {
   async show(@Req() request: SignedInRequest) {
     const { id, name, image } = request.user;
     // Only decides whether the dashboard shows a link. The operator pages check it again.
-    return { id, name, image, isOperator: await isOperator(this.prisma, this.config.operatorGithubIds, id) };
+    const mayOperate = await isOperator(this.prisma, this.config, id);
+    // Tells people who gets their code. Null if the environment of the worker decides it.
+    const reviewAi = this.config.setup ? ((await readInstallation(this.prisma))?.reviewAi ?? null) : null;
+    return { id, name, image, isOperator: mayOperate, reviewAi };
   }
 }

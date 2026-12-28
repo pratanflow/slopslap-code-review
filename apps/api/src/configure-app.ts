@@ -7,7 +7,7 @@ import type { Queue } from 'bullmq';
 import type { NextFunction, Request, Response } from 'express';
 import { AUTH_PATH, type Auth } from './auth/auth.js';
 import { AUTH } from './auth/auth.token.js';
-import type { Config } from './config/config.js';
+import type { BaseConfig, Config } from './config/config.js';
 import { CONFIG } from './config/config.module.js';
 import { AccessDenials } from './operations/access-denials.js';
 import { createQueueBoard, QUEUE_BOARD_PATH } from './operations/queue-board.js';
@@ -19,6 +19,14 @@ import { WEBHOOK_PATH } from './webhooks/webhook.controller.js';
 // Better Auth ships many more endpoints, including one that returns the user's GitHub token.
 // Only these are reachable, so an upgrade cannot expose a new one.
 const AUTH_ENDPOINTS = new Set(['/sign-in/social', '/callback/github', '/sign-out']);
+
+/** The HTTP setup while no GitHub App is connected. */
+export function configureSetup(app: INestApplication): void {
+  const { webUrl } = app.get<BaseConfig>(CONFIG);
+  app.use(logRequests([]));
+  app.enableCors({ origin: webUrl, credentials: true });
+  app.use(requireDashboardOrigin(webUrl, app.get(AccessDenials, { strict: false })));
+}
 
 // Shared by main.ts and the tests, so the tests exercise the real HTTP setup.
 // Call it before the app starts: Better Auth must read the request body before NestJS parses it.
@@ -52,7 +60,7 @@ export function configureApp(app: INestApplication): void {
     isWebhook(request) ? next() : checkOrigin(request, response, next),
   );
 
-  const isOperator = requireOperator(app.get<Auth>(AUTH), prisma, config.operatorGithubIds, denials);
+  const isOperator = requireOperator(app.get<Auth>(AUTH), prisma, config, denials);
   const queue = app.get<Queue>(getQueueToken(REVIEW_QUEUE), { strict: false });
   app.use(OPERATIONS_PATH, isOperator);
   app.use(QUEUE_BOARD_PATH, createQueueBoard(queue));

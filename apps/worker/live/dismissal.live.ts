@@ -121,9 +121,9 @@ const different: [string, DefectCandidate][] = [
 ];
 
 describe('live comparison with dismissed claims', () => {
-  const client = connectAi(config);
+  const client = connectAi(config.ai!);
   const ask = (claim: DefectCandidate) =>
-    Promise.all(Array.from({ length: RUNS }, () => matchClaim(claim, dismissed, config.reviewModel, client, signal)));
+    Promise.all(Array.from({ length: RUNS }, () => matchClaim(claim, dismissed, config.ai!.reviewModel, client, signal)));
 
   // A missed match only shows a known finding again, so it is reported and does not fail the check.
   it.concurrent.each(same)('same: %s', async (name, index, claim) => {

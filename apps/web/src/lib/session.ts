@@ -1,8 +1,12 @@
+import type { ReviewAi } from './setup';
+
 export interface SignedInUser {
   id: string;
   name: string;
   /** May see the operator pages. The API checks it again there. */
   isOperator: boolean;
+  /** Who gets the code of the repositories. Null if only the operator knows. */
+  reviewAi: ReviewAi | null;
 }
 
 // The session cookie belongs to the API's origin, so every call must include credentials.

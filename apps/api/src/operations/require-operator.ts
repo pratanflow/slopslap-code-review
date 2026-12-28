@@ -1,14 +1,21 @@
-import { PrismaService } from '@slopslap/backend';
+import { type PrismaService, readInstallation } from '@slopslap/backend';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { Auth } from '../auth/auth.js';
+import type { Config } from '../config/config.js';
 import type { AccessDenials } from './access-denials.js';
 
 /** Everything below this path is only for operators. */
 export const OPERATIONS_PATH = '/operations';
 
-/** Whether the list of operators has the GitHub account of this user. */
-export async function isOperator(prisma: PrismaService, githubIds: string[], userId: string): Promise<boolean> {
+/** Whether this user set Slopslap up, or the list of operators has their GitHub account. */
+export async function isOperator(
+  prisma: PrismaService,
+  { operatorGithubIds, setup }: Config,
+  userId: string,
+): Promise<boolean> {
+  const chosen = setup && (await readInstallation(prisma))?.operatorGithubId;
+  const githubIds = chosen ? [...operatorGithubIds, chosen] : operatorGithubIds;
   if (githubIds.length === 0) return false;
   const account = await prisma.account.findFirst({
     where: { userId, providerId: 'github', accountId: { in: githubIds } },
@@ -17,18 +24,18 @@ export async function isOperator(prisma: PrismaService, githubIds: string[], use
 }
 
 /**
- * Let only the listed GitHub users through. Being an operator is separate from any repository
+ * Let only operators through. Being an operator is separate from any repository
  * permission: neither one grants the other (FR-DASH-004).
  */
 export function requireOperator(
   auth: Auth,
   prisma: PrismaService,
-  githubIds: string[],
+  config: Config,
   denials: AccessDenials,
 ): RequestHandler {
   async function mayPass(request: Request): Promise<boolean> {
     const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
-    if (session && (await isOperator(prisma, githubIds, session.user.id))) return true;
+    if (session && (await isOperator(prisma, config, session.user.id))) return true;
     await denials.record({ action: 'operate', actorId: session?.user.id });
     return false;
   }

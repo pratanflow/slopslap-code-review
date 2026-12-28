@@ -35,7 +35,9 @@ export class WebhookController {
   ) {
     // Without a body, the parser leaves something other than a buffer here.
     const isTrusted =
-      Buffer.isBuffer(body) && isSignedByGitHub(body, signature, this.config.githubWebhookSecret);
+      this.config.githubWebhookSecret !== null &&
+      Buffer.isBuffer(body) &&
+      isSignedByGitHub(body, signature, this.config.githubWebhookSecret);
     if (!isTrusted) {
       await this.denials.record({ action: 'deliver' });
       throw new UnauthorizedException();

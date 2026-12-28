@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowUpRight, Search } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useCallback, useState } from 'react';
 import { AlertList } from '@/components/alert-list';
@@ -30,11 +31,16 @@ export function OperationsPanel({ apiUrl }: { apiUrl: string }) {
           <h1 className="text-3xl font-semibold tracking-tight">Operations</h1>
           <p className="mt-1 text-zinc-600">How Slopslap and its models perform, across all repositories.</p>
         </div>
-        <Button asChild variant="outline">
-          <a href={`${apiUrl}/operations/queues`} target="_blank" rel="noreferrer">
-            Queue monitor <ArrowUpRight aria-hidden />
-          </a>
-        </Button>
+        <div className="flex gap-2">
+          <Button asChild variant="outline">
+            <Link href="/operations/ai">AI settings</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <a href={`${apiUrl}/operations/queues`} target="_blank" rel="noreferrer">
+              Queue monitor <ArrowUpRight aria-hidden />
+            </a>
+          </Button>
+        </div>
       </div>
       <TraceSearch />
       {data && <AlertList apiUrl={apiUrl} alerts={data.alerts} />}

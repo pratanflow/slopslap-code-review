@@ -7,6 +7,7 @@ import { RepositoryPanel } from '@/components/repository-panel';
 import { SignInHero } from '@/components/sign-in-hero';
 import { SiteHeader } from '@/components/site-header';
 import { fetchUser, type SignedInUser } from '@/lib/session';
+import { fetchSetup, isFinished } from '@/lib/setup';
 
 interface Props {
   apiUrl: string;
@@ -19,7 +20,11 @@ export function SessionPanel({ apiUrl, signInFailed }: Props) {
   const [message, setMessage] = useState(signInFailed ? 'Sign-in did not complete. Try again.' : '');
 
   useEffect(() => {
-    fetchUser(apiUrl).then(setUser, () => {
+    async function start() {
+      if (isFinished(await fetchSetup(apiUrl))) setUser(await fetchUser(apiUrl));
+      else window.location.replace('/setup');
+    }
+    start().catch(() => {
       setUser(null);
       setMessage('Slopslap could not check your session. Try again later.');
     });

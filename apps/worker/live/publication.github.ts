@@ -138,7 +138,7 @@ const isSevere = ({ kind, outcome, candidate }: Finding) =>
 async function readCharge(id: string): Promise<number> {
   for (let attempt = 1; ; attempt++) {
     const response = await realFetch(`https://openrouter.ai/api/v1/generation?id=${encodeURIComponent(id)}`, {
-      headers: { authorization: `Bearer ${config.openRouterApiKey}` },
+      headers: { authorization: `Bearer ${config.ai!.openRouterApiKey}` },
     });
     if (response.ok) return ((await response.json()) as { data: { total_cost: number } }).data.total_cost;
     if (attempt === 10) throw new Error(`OpenRouter has no record of a request (HTTP ${response.status}).`);
@@ -163,7 +163,7 @@ it('FR-REPORT-001, FR-REPORT-002: publishes the current revision once, even if a
         checkedAt: new Date().toISOString(),
         pullRequest: process.env.TEST_PULL_REQUEST,
         headSha,
-        model: config.reviewModel,
+        model: config.ai!.reviewModel,
         status: review.status,
         files: `${review.filesReviewed} of ${review.filesTotal}`,
         gaps: review.gaps,

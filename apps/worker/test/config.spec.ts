@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadConfig } from '../src/config/config.js';
+import { loadBaseConfig, loadConfig } from '../src/config/config.js';
 
 const env = {
   DATABASE_URL: 'postgresql://user:hunter2@localhost:5432/db',
@@ -21,10 +21,16 @@ describe('loadConfig', () => {
       apiUrl: null,
       githubAppId: '1',
       githubAppPrivateKey: expect.objectContaining({ type: 'private' }),
-      reviewAi: 'openrouter',
-      openRouterApiKey: 'key',
-      reviewModel: 'lab/model',
+      installationKey: null,
+      ai: { reviewAi: 'openrouter', openRouterApiKey: 'key', reviewModel: 'lab/model' },
     });
+  });
+
+  it('needs neither GitHub nor an AI if they are set up in the browser', () => {
+    const { DATABASE_URL, REDIS_URL, WEB_URL } = env;
+    const guided = { DATABASE_URL, REDIS_URL, WEB_URL, INSTALLATION_KEY: 'x'.repeat(32) };
+    expect(loadBaseConfig(guided).installationKey).toBe(guided.INSTALLATION_KEY);
+    expect(() => loadBaseConfig({ ...guided, INSTALLATION_KEY: 'short' })).toThrow('at least 32');
   });
 
   it('NFR-SEC-003: refuses to run without certificate checks', () => {
