@@ -64,10 +64,13 @@ describe('NFR-SEC-008: record security events', () => {
     const { state, cookies: started } = await startSignIn(app);
     await returnFromGitHub(app, started, { error: 'access_denied', state });
     await returnFromGitHub(app, started, { code: 'MARKER-code', state: 'forged' });
-    expect((await saved()).slice(1)).toMatchObject([
-      { action: 'signIn', outcome: 'denied', ...nobody },
-      { action: 'signIn', outcome: 'denied', ...nobody },
-    ]);
+    // The API answers first and records a failed sign-in after that.
+    await vi.waitFor(async () =>
+      expect((await saved()).slice(1)).toMatchObject([
+        { action: 'signIn', outcome: 'denied', ...nobody },
+        { action: 'signIn', outcome: 'denied', ...nobody },
+      ]),
+    );
   });
 
   it('records changes of a connection once, with the request in the log', async () => {
