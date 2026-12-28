@@ -465,7 +465,7 @@ Three cheaper models with private endpoints ran on the design before this one, w
 
 None of them was clearly better than the current model, which found 12 and 12 for $0.16 a run. The last run was stopped after six of nine cases to stay within the budget, so its record still says `running`. DeepSeek lost the largest group of `codebase-conversion` in both runs. It has not been tried with the smaller groups.
 
-**Next.** Raise the precision, first by leaving out defects of low severity or by a stricter check, and measure that in a new run. A person should check the drafts and add the missing labels. Also record why OpenRouter rejects a request, because the worker does not repeat such a request.
+**Next.** Defects of low severity stay in the report. Raise the precision in another way, such as a stricter check, and measure that in a new run. A person should check the drafts and add the missing labels. Also record why OpenRouter rejects a request, because the worker does not repeat such a request.
 
 ### Documentation progress
 
