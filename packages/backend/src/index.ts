@@ -2,6 +2,7 @@
 export * from './config.js';
 export * from './coverage-gaps.js';
 export { DatabaseModule } from './database/database.module.js';
+export { isDatabaseUnavailable } from './database/database-unavailable.js';
 export { PrismaService } from './database/prisma.service.js';
 export * from './generated/prisma/client.js';
 export * from './github/github-app.js';

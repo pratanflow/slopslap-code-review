@@ -4,6 +4,7 @@ import { runInNewContext } from 'node:vm';
 import { type INestApplicationContext, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
+  type BackendConfig,
   type Comparison,
   type CurrentPullRequest,
   GitHubApp,
@@ -238,6 +239,30 @@ describe('NFR-REL-006: retry transient failures at most twice', () => {
     await execute(1);
     expect(run).toHaveBeenCalledTimes(3);
   });
+});
+
+it('NFR-REL-006: tries again when the database could not be reached', async () => {
+  const unreachable = new PrismaService({ databaseUrl: 'postgresql://nobody@127.0.0.1:1/none' } as BackendConfig);
+  run.mockImplementationOnce(async () => {
+    await unreachable.review.count();
+    return complete;
+  });
+  await execute(0).catch(() => {});
+
+  expect(await review()).toMatchObject({ status: 'queued', attempts: 1, finishedAt: null });
+  expect(await retryDelay()).toBeGreaterThan(5);
+  await execute(0);
+  expect(await review()).toMatchObject({ status: 'completed', attempts: 2 });
+});
+
+it('NFR-REL-006: does not try again after a database error that would repeat', async () => {
+  run.mockImplementationOnce(async () => {
+    await prisma.review.findUniqueOrThrow({ where: { id: 'missing' } });
+    return complete;
+  });
+  await execute(0).catch(() => {});
+
+  expect(await review()).toMatchObject({ status: 'failed', attempts: 1 });
 });
 
 it('waits as long as the provider asks', async () => {

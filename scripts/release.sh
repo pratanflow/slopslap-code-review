@@ -21,7 +21,7 @@ until [ "$state" = Complete ]; do
   # Before a job is complete or failed, it announces that it will be.
   state=${state##* }
   if [ "$state" = Failed ]; then
-    kubectl logs -n "$namespace" -l app=operations --tail 20 || true
+    kubectl logs -n "$namespace" job/migrate --tail 20 || true
     echo 'The migration failed. The apps were not changed.' >&2
     exit 1
   fi

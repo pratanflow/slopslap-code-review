@@ -1,0 +1,20 @@
+# The release after the one in ../rehearsal: the same apps, and one more migration, which the rehearsal saves in the
+# ConfigMap "next-migration".
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../rehearsal
+images:
+  - { name: slopslap-api, newTag: next }
+  - { name: slopslap-web, newTag: next }
+  - { name: slopslap-worker, newTag: next }
+  - { name: slopslap-operations, newTag: next }
+patches:
+  - target: { kind: Job, name: migrate }
+    patch: |
+      - op: add
+        path: /spec/template/spec/volumes
+        value: [{ name: next-migration, configMap: { name: next-migration } }]
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts
+        value: [{ name: next-migration, mountPath: /app/prisma/migrations/29990101000000_rehearsal, readOnly: true }]

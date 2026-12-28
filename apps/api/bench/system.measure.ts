@@ -1,11 +1,11 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { createHmac, randomUUID } from 'node:crypto';
 import { createWriteStream, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type BackendConfig, PrismaService } from '@slopslap/backend';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { grantsOf, installationOf, REPOSITORIES, USERS } from './simulated-github.js';
+import { createEvent, signIn } from './simulated-users.js';
 import { type PullRequest, SimulatedServices } from './simulated-services.js';
 
 /** The workload of one day (NFR-SCALE-001), in a few minutes. */
@@ -87,7 +87,7 @@ beforeAll(async () => {
   api = start('api');
   worker = start('worker');
   await waitUntil(() => fetch(`${API_URL}/health/ready`).then(({ ok }) => ok, () => false), 30_000, 100);
-  await Promise.all(Array.from({ length: USERS }, async (_, user) => (cookies[user] = await signIn(user))));
+  await Promise.all(Array.from({ length: USERS }, async (_, user) => (cookies[user] = await signIn(API_URL, WEB_URL!, user))));
 });
 
 afterAll(async () => {
@@ -95,19 +95,6 @@ afterAll(async () => {
   services.stop();
   await prisma.$disconnect();
 });
-
-async function signIn(user: number): Promise<string> {
-  const read = (response: Response) => response.headers.getSetCookie().map((cookie) => cookie.split(';')[0]).join('; ');
-  const started = await fetch(`${API_URL}/api/auth/sign-in/social`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', origin: WEB_URL! },
-    body: JSON.stringify({ provider: 'github', callbackURL: WEB_URL }),
-  });
-  const { url } = (await started.json()) as { url: string };
-  const query = new URLSearchParams({ code: String(user), state: new URL(url).searchParams.get('state')! });
-  const callback = `${API_URL}/api/auth/callback/github?${query}`;
-  return read(await fetch(callback, { headers: { cookie: read(started) }, redirect: 'manual' }));
-}
 
 type Trigger = 'opened' | 'push' | 'manual';
 interface Submission {
@@ -126,14 +113,9 @@ async function measure(name: string, path: string, init: RequestInit, isValid: (
   (answers[name] ??= []).push(isRight ? performance.now() - started : null);
 }
 
-async function deliver({ repository, number }: PullRequest, action: string, copies: number): Promise<void> {
-  const installation = { id: installationOf(repository) };
-  const body = JSON.stringify({ action, number, repository: { id: repository }, installation });
-  const headers = {
-    ...{ 'content-type': 'application/json', 'x-github-event': 'pull_request', 'x-github-delivery': randomUUID() },
-    'x-hub-signature-256': `sha256=${createHmac('sha256', GITHUB_WEBHOOK_SECRET!).update(body).digest('hex')}`,
-  };
-  const send = () => measure('Webhook', '/webhooks/github', { method: 'POST', body, headers }, (text) => /accepted|duplicate/.test(text));
+async function deliver(pullRequest: PullRequest, action: string, copies: number): Promise<void> {
+  const event = createEvent(pullRequest, action, GITHUB_WEBHOOK_SECRET!);
+  const send = () => measure('Webhook', '/webhooks/github', event, (text) => /accepted|duplicate/.test(text));
   await Promise.all(Array.from({ length: copies }, send));
 }
 

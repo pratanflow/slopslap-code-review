@@ -11,6 +11,7 @@ import {
   GitHubUnavailableError,
   heldBy,
   inContext,
+  isDatabaseUnavailable,
   leaseEnd,
   PrismaService,
   type OutboxEntry,
@@ -135,7 +136,10 @@ export class ReviewExecution {
     } catch (error) {
       // The review no longer belongs to this worker, so there is nothing to save.
       if (abort.signal.aborted) return this.recordEnd(review, false);
-      if (error instanceof TransientReviewError || error instanceof GitHubUnavailableError) {
+      const mayPass =
+        error instanceof TransientReviewError || error instanceof GitHubUnavailableError || isDatabaseUnavailable(error);
+      if (mayPass) {
+        // If the database is still unavailable, the lease ends and the API queues the review again.
         await this.recordEnd(review, await retryOrFail(this.prisma, review, retryDelay(review, error)), error);
       } else await this.recordEnd(review, await finish(this.prisma, review), error);
       throw error;
@@ -214,7 +218,8 @@ export class ReviewExecution {
 }
 
 /** Wait longer after each attempt. The random part keeps failed reviews from all returning together. */
-function retryDelay({ attempts }: Attempt, { retryAfterMs }: TransientReviewError | GitHubUnavailableError): number {
+function retryDelay({ attempts }: Attempt, error: unknown): number {
+  const retryAfterMs = error instanceof TransientReviewError || error instanceof GitHubUnavailableError ? error.retryAfterMs : 0;
   const delay = FIRST_RETRY_DELAY_MS * 3 ** (attempts - 1) * (1 + Math.random() / 2);
   return Math.max(Math.min(delay, MAX_RETRY_DELAY_MS), retryAfterMs);
 }

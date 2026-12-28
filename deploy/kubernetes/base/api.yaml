@@ -60,7 +60,7 @@ spec:
             failureThreshold: 30
           lifecycle:
             # Requests can still arrive until every node knows that this container stops.
-            preStop: { sleep: { seconds: 5 } }
+            preStop: { sleep: { seconds: 15 } }
           resources:
             requests: { cpu: 100m, memory: 256Mi }
             limits: { memory: 512Mi }
