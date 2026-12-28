@@ -1,5 +1,6 @@
 import type { Comparison } from './compare.js';
 import type { Audit } from './audit.js';
+import { describeProvisional } from './dataset.js';
 import type { Judgment, Run } from './run-record.js';
 import type { Rate, Report, Scores } from './score.js';
 
@@ -16,6 +17,7 @@ export function showReport(run: Run, { labels, coverage, problems, scores, byLan
     `${run.experimentId}, run ${run.runId}`,
     `Dataset ${dataset.version}, ${dataset.partition}, ${dataset.caseIds.length} cases. Model ${configuration.model}, verification: ${configuration.verification}.`,
     ...(labels.areNewer ? [`The labels were changed after the run. These scores use version ${labels.version}.`] : []),
+    ...(labels.provisional.length > 0 ? [describeProvisional(labels.provisional)] : []),
     ...(problems.length > 0
       ? ['', 'INCOMPLETE. The numbers leave out what is listed here.', ...problems.map((one) => `- ${one}`)]
       : []),

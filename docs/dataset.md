@@ -149,7 +149,7 @@ Keep the clone, Git object store, other workspaces, and evaluator records outsid
 
 ### 3.5 Pilot collection results
 
-**Status** — Collected on 2026-12-28. The labels are suggestions of a model until a person has checked them with [`evaluate label`](setup.md#evaluate-real-pull-requests). None of them is Gold yet.
+**Status** — Collected on 2026-12-28. The labels are suggestions of a model until a person has checked them with [`evaluate label`](setup.md#evaluate-real-pull-requests). None of them is Gold yet. Until then, development runs may use them as provisional labels, which cannot support a quality decision.
 
 | Language | Candidates | Rebuilt | Excluded | Suggested defects |
 | --- | --- | --- | --- | --- |

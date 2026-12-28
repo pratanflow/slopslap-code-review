@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RevisionFiles } from '@slopslap/backend';
 import { z } from 'zod';
@@ -55,7 +55,27 @@ export const labels = z.strictObject({
   labelledAt: z.iso.date(),
   defects: z.array(referenceDefect),
 });
-export type Labels = z.infer<typeof labels>;
+/** The labels of a file come from a person or belong to a made-up case. Those of a model come only from its draft. */
+export type Labels = Omit<z.infer<typeof labels>, 'labelledBy'> & { labelledBy: 'human' | 'fixture' | 'model' };
+
+const draftDefect = referenceDefect.extend({
+  /** Where the suggestion comes from, such as the numbers of the findings in the benchmark. */
+  references: z.array(text).min(1),
+  /** What was looked at to confirm the suggestion. */
+  checked: text,
+});
+export type DraftDefect = z.infer<typeof draftDefect>;
+
+/** Suggested labels. A model prepared them, so they are only provisional until a person has checked them. */
+const draft = z.strictObject({
+  caseId: id,
+  preparedBy: z.literal('model'),
+  preparedAt: z.iso.date(),
+  defects: z.array(draftDefect),
+  /** Findings of the benchmark that are no defects of this change, or say the same as another. */
+  leftOut: z.array(z.strictObject({ references: z.array(text).min(1), reason: text })),
+});
+export type Draft = z.infer<typeof draft>;
 
 const change = z.strictObject({
   files: z.array(
@@ -80,6 +100,8 @@ export interface Dataset {
   labelsChecksum: string;
   cases: EvaluationCase[];
   labels: Map<string, Labels>;
+  /** Cases whose labels are the unchecked suggestions of a model. Their scores are no evidence of quality. */
+  provisional: string[];
 }
 
 /** Read one partition of a dataset, and check everything that would make its result worthless (FR-EVAL-003). */
@@ -90,7 +112,9 @@ export function readDataset(directory: string, partition: Partition): Dataset {
     'dataset.json',
   );
   const cases = readLines(join(directory, 'cases.jsonl'), evaluationCase);
-  const allLabels = readLines(join(directory, 'labels.jsonl'), labels);
+  const allLabels = readLinesIfAny(join(directory, 'labels.jsonl'), labels);
+  // Suggestions are enough to develop with. A final result needs the answers of a person.
+  const drafts = partition === 'development' ? readDrafts(directory) : [];
 
   const problems = [
     ...findRepeated(cases.map(({ caseId }) => caseId)).map((name) => `The case ${name} exists twice.`),
@@ -104,7 +128,7 @@ export function readDataset(directory: string, partition: Partition): Dataset {
   for (const { caseId } of allLabels)
     if (!known.has(caseId)) problems.push(`The labels of ${caseId} belong to no case.`);
 
-  const byCase = new Map(allLabels.map((one) => [one.caseId, one]));
+  const byCase = new Map<string, Labels>([...drafts.map(labelByDraft), ...allLabels].map((one) => [one.caseId, one]));
   const selected = cases.filter((one) => one.partition === partition);
   if (selected.length === 0) problems.push(`The partition "${partition}" has no cases.`);
   for (const { caseId, checksum } of selected) {
@@ -134,8 +158,31 @@ export function readDataset(directory: string, partition: Partition): Dataset {
     labelsChecksum: hash(JSON.stringify(relevantLabels)),
     cases: relevant,
     labels: new Map(relevantLabels.map((one) => [one.caseId, one])),
+    provisional: relevantLabels.filter(({ labelledBy }) => labelledBy === 'model').map(({ caseId }) => caseId),
   };
 }
+
+function labelByDraft({ caseId, preparedAt, defects }: Draft): Labels {
+  return {
+    ...{ caseId, labelledBy: 'model', labelledAt: preparedAt },
+    defects: defects.map(({ defectId, severity, location, rootCause, trigger, impact }) => {
+      return { defectId, severity, location, rootCause, trigger, impact };
+    }),
+  };
+}
+
+export function readDrafts(directory: string): Draft[] {
+  const drafts = readLinesIfAny(join(directory, 'drafts.jsonl'), draft);
+  const [repeated] = [
+    ...findRepeated(drafts.map(({ caseId }) => caseId)),
+    ...findRepeated(drafts.flatMap(({ defects }) => defects.map(({ defectId }) => defectId))),
+  ];
+  if (repeated) throw new EvaluationError(`The draft ${repeated} exists twice.`);
+  return drafts;
+}
+
+export const describeProvisional = (caseIds: string[]) =>
+  `PROVISIONAL. No person has checked the labels of ${caseIds.length} cases: ${caseIds.join(', ')}.`;
 
 /** Stop before code is sent to a model whose source does not allow that (dataset.md, section 15). */
 export function requireHostedUse({ cases }: Dataset): void {
@@ -209,6 +256,10 @@ export function readLines<T>(path: string, schema: z.ZodType<T>): T[] {
   const lines = readText(path).split('\n');
   return lines.flatMap((line, index) => (line.trim() ? [parseJson(schema, line, `${path}, line ${index + 1}`)] : []));
 }
+
+/** Read a file that only exists after the first entry. */
+export const readLinesIfAny = <T>(path: string, schema: z.ZodType<T>): T[] =>
+  existsSync(path) ? readLines(path, schema) : [];
 
 export function parseJson<T>(schema: z.ZodType<T>, content: string, name: string): T {
   let value: unknown;

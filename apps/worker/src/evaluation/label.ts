@@ -1,9 +1,16 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { EvaluationError, hash, type Labels, openWorkspace } from './dataset.js';
+import {
+  type Draft,
+  type DraftDefect,
+  EvaluationError,
+  hash,
+  type Labels,
+  openWorkspace,
+  readLinesIfAny,
+} from './dataset.js';
 import { describeLines, forTerminal, type Prompt, showCode } from './decide.js';
-import { type Draft, type DraftDefect, readLinesIfAny } from './sources.js';
 
 const SEVERITIES = { c: 'critical', h: 'high', m: 'medium', l: 'low' } as const;
 type SeverityLetter = keyof typeof SEVERITIES;

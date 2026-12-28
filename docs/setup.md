@@ -318,7 +318,7 @@ A dataset is a folder:
 | `drafts.jsonl` | Only for real pull requests: defects that a model suggests as labels, and the findings that it left out, with the reasons |
 | `checks.jsonl` | What a person answered about each suggestion |
 
-`validate` names the actual checksum of a new or changed case. Copy it into `cases.jsonl` after you have checked the files. Outside the `smoke` partition, labels must come from a person.
+`validate` names the actual checksum of a new or changed case. Copy it into `cases.jsonl` after you have checked the files. In the `final` partition, labels must come from a person. In `development`, a case without labels uses its suggestions from `drafts.jsonl`. Such results are marked as provisional, and the quality decision stays inconclusive.
 
 #### Evaluate real pull requests
 
@@ -331,7 +331,7 @@ A dataset is a folder:
    pnpm --filter @slopslap/worker evaluate collect evaluation/pilot
    ```
 
-2. Check the suggested defects. For each one, the command shows the code, the suggestion, and what the model looked at. It saves each answer at once, so you can stop and continue later. A case gets its labels when all its suggestions have an answer.
+2. Check the suggested defects. You can do this later, because the evaluation uses the unchecked suggestions until then. Your answers replace them, and `score` computes saved runs again without asking the model. If you refute a suggestion that a decision already matched, change that line in the `decisions.jsonl` of the run. For each suggestion, the command shows the code, the suggestion, and what the model looked at. It saves each answer at once, so you can stop and continue later. A case gets its labels when all its suggestions have an answer.
 
    ```sh
    pnpm --filter @slopslap/worker evaluate label evaluation/pilot
@@ -339,7 +339,7 @@ A dataset is a folder:
 
    Answer `n` if the described failure does not happen at this commit, or if the behavior is intended. Answer `u` if you cannot settle it. Such a suggestion becomes no label. If you know a defect that nobody suggested, add it to the case in `labels.jsonl`. To check a case again, remove its lines from `checks.jsonl` and `labels.jsonl`.
 
-3. Commit `checks.jsonl` and `labels.jsonl`, and check the dataset.
+3. Commit `checks.jsonl` and `labels.jsonl` if you have them, and check the dataset.
 
    ```sh
    pnpm --filter @slopslap/worker evaluate validate evaluation/pilot --partition development
