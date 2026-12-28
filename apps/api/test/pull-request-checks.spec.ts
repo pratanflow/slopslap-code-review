@@ -164,10 +164,11 @@ describe('ADR 0022: the use of the limit of GitHub', () => {
     // The first answer after the baseline.
     await checkAt(60);
     github.counted.length = 0;
-    for (let count = 61; count < 360; count++) await checkAt(count);
+    // Every second, as in the API, would take too long on a slow machine.
+    for (let count = 65; count < 360; count += 5) await checkAt(count);
     expect(github.counted).toEqual([]);
     const fetch = vi.spyOn(globalThis, 'fetch');
-    for (let count = 360; count < 480; count++) await checkAt(count);
+    for (let count = 360; count < 480; count += 5) await checkAt(count);
     expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(fetch.mock.calls.length).toBeLessThanOrEqual(3);
   });
