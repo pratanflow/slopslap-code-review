@@ -319,6 +319,17 @@ describe('experiments.md 1.2: decisions of a person', () => {
     expect(existsSync(store.decisionsPath(verified.runId))).toBe(false);
   });
 
+  it('asks a person again about a decision of a model, without naming it', async () => {
+    const rationale = 'Said by a model.';
+    const common = { decidedBy: 'model', rationale, hasSupportingEvidence: null, verdict: 'refuted' } as const;
+    store.addDecision(run.runId, { ...common, findingId: findingId('orders', 0) });
+    const { text } = await evaluate(['decide', SMOKE, run.runId], ANSWERS);
+    expect(text).toContain('Report 1 of 7');
+    expect(text).not.toContain(rationale);
+    expect(store.readDecisions(run)).toHaveLength(7);
+    expect(store.readDecisions(run).every(({ decidedBy }) => decidedBy === 'human')).toBe(true);
+  });
+
   it('continues where it stopped, also after a manual edit', async () => {
     const first = await evaluate(['decide', SMOKE, run.runId], [...ANSWERS.slice(0, 3), 's', 'x', '9', 'q']);
     expect(first.status).toBe(2);

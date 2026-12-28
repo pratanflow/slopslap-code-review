@@ -629,6 +629,36 @@ describe('FR-EVAL-004 and NFR-AI-002: comparison', () => {
     });
   });
 
+  it('uses decisions of a model during development, but not for the quality or a final result', () => {
+    const { run, dataset, result, decisions } = scored({ matched: 1, refuted: 1 }, { criteria });
+    const byModel = decisions.map((one, i): Decision => (i === 0 ? { ...one, decidedBy: 'model' } : one));
+    const report = scoreRun(dataset, { run, results: [result] }, null, byModel);
+    expect(report.scores.precision).toMatchObject({ count: 1, of: 2 });
+    expect(report.provisional).toEqual(['PROVISIONAL. A model decided about 1 of 2 reports.']);
+    expect(compareRuns({ run, report }, { run, report }).decision).toEqual({
+      result: 'inconclusive',
+      reasons: report.provisional,
+    });
+    for (const partition of ['final', 'smoke'] as const) {
+      const other = { ...run, dataset: { ...run.dataset, partition } };
+      const score = () => scoreRun(dataset, { run: other, results: [result] }, null, byModel);
+      expect(score).toThrow('decisions that no person made');
+    }
+  });
+
+  it('replaces a decision of a model with that of a person, in any order', async () => {
+    const saved = await run();
+    const common = { rationale: 'Read it.', hasSupportingEvidence: null, verdict: 'refuted' } as const;
+    store.addDecision(saved.runId, { ...common, findingId: 'one', decidedBy: 'human' });
+    store.addDecision(saved.runId, { ...common, findingId: 'one', decidedBy: 'model' });
+    store.addDecision(saved.runId, { ...common, findingId: 'two', decidedBy: 'model' });
+    const found = store.readDecisions(saved).map(({ findingId, decidedBy }) => [findingId, decidedBy]);
+    expect(found).toEqual([
+      ['one', 'human'],
+      ['two', 'model'],
+    ]);
+  });
+
   it('never decides about quality with labels that no person has checked', () => {
     const before = scored({ matched: 3, refuted: 1, missed: 1 }, { criteria }, true);
     const after = scored({ matched: 3, missed: 1 }, { criteria }, true);

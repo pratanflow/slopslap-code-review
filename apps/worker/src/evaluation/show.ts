@@ -1,6 +1,5 @@
 import type { Comparison } from './compare.js';
 import type { Audit } from './audit.js';
-import { describeProvisional } from './dataset.js';
 import type { Judgment, Run } from './run-record.js';
 import type { Rate, Report, Scores } from './score.js';
 
@@ -10,14 +9,17 @@ const dollars = (value: number | null) => (value === null ? UNAVAILABLE : `$${va
 const seconds = (value: number | null) => (value === null ? UNAVAILABLE : `${value.toFixed(1)} s`);
 const describeRate = ({ value, count, of }: Rate) => `${percent(value)} (${count} of ${of})`;
 
-export function showReport(run: Run, { labels, coverage, problems, scores, byLanguage, resources }: Report): string {
+export function showReport(
+  run: Run,
+  { labels, provisional, coverage, problems, scores, byLanguage, resources }: Report,
+): string {
   const { dataset, configuration } = run;
   const { quality } = scores;
   return [
     `${run.experimentId}, run ${run.runId}`,
     `Dataset ${dataset.version}, ${dataset.partition}, ${dataset.caseIds.length} cases. Model ${configuration.model}, verification: ${configuration.verification}.`,
     ...(labels.areNewer ? [`The labels were changed after the run. These scores use version ${labels.version}.`] : []),
-    ...(labels.provisional.length > 0 ? [describeProvisional(labels.provisional)] : []),
+    ...provisional,
     ...(problems.length > 0
       ? ['', 'INCOMPLETE. The numbers leave out what is listed here.', ...problems.map((one) => `- ${one}`)]
       : []),

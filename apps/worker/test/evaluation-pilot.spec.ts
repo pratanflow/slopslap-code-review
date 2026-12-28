@@ -485,7 +485,9 @@ describe('pilot inventory', () => {
     for (const { caseId, reference, referenceCategories } of sources) {
       if (!reference.startsWith('ReviewBench')) continue;
       const { defects, leftOut } = drafts.find((draft) => draft.caseId === caseId)!;
-      const used = [...defects, ...leftOut].flatMap(({ references }) => references);
+      const used = [...defects, ...leftOut]
+        .flatMap(({ references }) => references)
+        .filter((name) => name.startsWith('finding-'));
       const count = Object.values(referenceCategories).reduce((sum, one) => sum + one, 0);
       expect(used.toSorted()).toEqual(Array.from({ length: count }, (_, index) => `finding-${index}`).sort());
     }

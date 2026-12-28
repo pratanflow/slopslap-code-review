@@ -119,7 +119,8 @@ const decision = z.discriminatedUnion('verdict', [
 function reasons() {
   return {
     findingId: z.string(),
-    decidedBy: z.enum(['human', 'fixture']),
+    /** A decision of a model is provisional. It counts only during development, until a person has decided. */
+    decidedBy: z.enum(['human', 'fixture', 'model']),
     rationale: z.string().min(1),
     /** Whether the evidence of the claim supports it. Null if nobody judged that. */
     hasSupportingEvidence: z.boolean().nullable(),
@@ -188,7 +189,9 @@ export class RunStore {
   /** Read the decisions about the claims of a run. They are next to the run that asked for the candidates. */
   readDecisions({ runId, candidatesFrom }: Run): Decision[] {
     const path = this.decisionsPath(candidatesFrom ?? runId);
-    return existsSync(path) ? readLines(path, decision) : [];
+    const all = existsSync(path) ? readLines(path, decision) : [];
+    const byPerson = new Set(all.flatMap((one) => (one.decidedBy === 'human' ? [one.findingId] : [])));
+    return all.filter((one) => one.decidedBy !== 'model' || !byPerson.has(one.findingId));
   }
 
   addDecision(runId: string, value: Decision): void {
