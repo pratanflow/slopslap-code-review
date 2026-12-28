@@ -1,146 +1,220 @@
+<div align="center">
+
 # Slopslap
 
-AI-assisted GitHub pull request review for solo developers and small teams.
+**AI code review for GitHub pull requests that verifies its own findings before it reports them.**
 
-**Project status** — In development. The dashboard, API, and worker start locally and in Docker, and the worker reviews pull requests with a model on OpenRouter. It writes a summary on the pull request, with a link to the full report, and comments on the lines of severe defects. The dashboard shows an overview, the review history and reports of each repository, and settings for administrators. Reviewers can rate findings there and dismiss intended behavior, which later reviews of the same pull request remember. There is no release.
+[![CI](https://github.com/pratanflow/slopslap-code-review/actions/workflows/ci.yml/badge.svg)](https://github.com/pratanflow/slopslap-code-review/actions/workflows/ci.yml)
+![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![NestJS](https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-8-FF4438?logo=redis&logoColor=white)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?logo=kubernetes&logoColor=white)
 
-[MVP scope](docs/product.md#9-mvp-scope) · [Architecture](docs/architecture.md) · [Evaluation protocol](docs/experiments.md) · [Development roadmap](docs/roadmap.md)
+[Features](#features) · [Architecture](#architecture) · [Tech stack](#tech-stack) · [Engineering highlights](#engineering-highlights) · [Evaluation](#evaluation) · [Run it locally](#run-it-locally)
+
+<img src="docs/images/hero.png" alt="Slopslap sign-in page with the headline: Slap the slop before you merge" width="850">
+
+</div>
 
 ## Overview
 
-Slopslap aims to help reviewers answer three questions before merging a change. What can go wrong? What evidence supports the claim? What still needs a human check?
+AI makes it cheap to write a large pull request, but not to check one. Many AI reviewers add to the problem: they post plausible warnings that someone then has to disprove.
 
-The planned GitHub App will review the current revision, check each potential finding against available evidence, and explain the likely impact in plain language. A human decides whether to merge.
+Slopslap is a GitHub App with a dashboard that separates **finding** a problem from **proving** it. One model call proposes defects. A second one checks each claim against the code and can ask for more files. The report shows what was confirmed, what remains an open question, and which files were not reviewed. A person always decides whether to merge.
 
-## Motivation
-
-A large AI-assisted change can take longer to verify than to write. Reviewers may spend much of that time tracing callers, checking intended behavior, and investigating the same warning after each push. Slopslap will measure whether verification reduces that work while preserving defect detection.
+> **Status:** The planned MVP features are built and run locally, in Docker, and in a local Kubernetes cluster. There is no hosted version yet, and the review quality is [still being measured](#evaluation).
 
 ## Features
 
-The [MVP plan](docs/product.md#9-mvp-scope) covers four parts of the review workflow.
+- **Automatic reviews.** A push to a pull request starts a review. Rapid pushes are combined into one review of the latest revision.
+- **Evidence for every finding.** Each defect names its location, trigger, impact, and the lines that support it.
+- **Results on GitHub.** One summary per pull request is updated in place, with inline comments for severe defects.
+- **Honest coverage.** Unreviewed files and unresolved claims are listed, not hidden.
+- **Feedback that lasts.** Reviewers rate findings and dismiss intended behavior. Later reviews of the same pull request remember it until the relevant code changes.
+- **Operations view.** Operators see completion rate, latency, model cost, failures, and a trace of each review, and get alerts by email.
 
-- Review ready pull requests and combine rapid pushes into one review of the latest revision.
-- Check potential defects against relevant code and requirements. Keep optional maintainability advice separate.
-- Update one GitHub summary per PR, disclose gaps in coverage, and add inline comments for verified Critical and High defects where the diff permits.
-- Inspect review history, rate findings, and dismiss intended behavior until the relevant code or context changes.
+### Review report
 
-## Demo
+<img src="docs/images/report.png" alt="Review report with two confirmed defects, coverage of five out of six files, and the evidence for a high-severity finding" width="850">
 
-No live demo is available. This example illustrates the intended review behavior.
+<table>
+  <tr>
+    <th width="50%">Review history</th>
+    <th width="50%">Operations</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/images/history.png" alt="Review history of a repository with completed, incomplete, failed, and running reviews"></td>
+    <td valign="top"><img src="docs/images/operations.png" alt="Operations page with a chart of reviews per day, completion rate, review time, recovery time, and model cost"></td>
+  </tr>
+</table>
 
-> **Claim** — The checkout form prevents the customer from submitting an order.
->
-> **Evidence** — The form disables Submit until the shipping address is confirmed. The checkout requirement explicitly calls for that check.
->
-> **Expected outcome** — Suppress the claim when the address is still unconfirmed. If the requirement is missing and intent remains unclear, flag the question for human verification. If the button remains disabled after all conditions are met, identify the failing guard and explain how it blocks checkout.
+<sub>The screenshots show the real dashboard with synthetic data.</sub>
 
 ## Architecture
 
-The [planned architecture](docs/architecture.md#5-container-diagram) separates request handling from background review. PostgreSQL records accepted work before the API acknowledges it. A dispatcher sends job IDs to BullMQ, and a worker checks the current revision again before publishing.
+The API and the worker are separate processes of one modular codebase. PostgreSQL is the source of truth. Redis only carries job IDs, so losing the queue does not lose a review.
 
 ```mermaid
-flowchart LR
-    GH[GitHub] -->|Webhook| API[NestJS API]
+flowchart TB
+    GH[GitHub] -->|Signed webhooks| API[NestJS API]
     UI[Next.js dashboard] --> API
-    API -->|Review and outbox entry| DB[(PostgreSQL)]
-    DB -->|Pending work| D[Dispatcher]
-    D --> Q[Redis and BullMQ]
-    Q --> W[Review worker]
-    W -->|Progress and results| DB
-    W <-->|Review and verification| AI[OpenRouter]
-    W -->|Summary and comments| GH
+    API -->|Review and outbox entry<br/>in one transaction| DB[(PostgreSQL)]
+    DB -->|Due entries| D[Outbox dispatcher]
+    D -->|Job IDs| Q[(Redis + BullMQ)]
+    Q --> W[NestJS review worker]
+    W -->|Checkpoints and results| DB
+    W -->|Code with secrets removed| AI[LLM through OpenRouter]
+    W -->|Summary and inline comments| GH
 ```
 
-## AI Approach
+### Review pipeline
 
-The MVP design uses an LLM to propose findings and verify them against the reviewed revision. An uncertain claim can receive one additional assessment if new evidence and budget are available. The report keeps unresolved questions visible and discloses unreviewed files.
+```mermaid
+flowchart TB
+    A[Diff of one revision] --> B[Group related files and add related code]
+    B --> E[Propose defects]
+    E --> F{Verify each claim}
+    F -->|Confirmed| G[Report]
+    F -->|Refuted| H[Drop]
+    F -->|Uncertain| I[Read more files,<br/>check once more]
+    I -->|Confirmed| G
+    I -->|Refuted| H
+    I -->|Still uncertain| J[Ask a human]
+```
 
-The [inference policy](docs/requirements.md#nfr-sec-006--protect-repository-content-during-external-inference) requires eligible zero-retention routes and prohibits training on product data. The [research plan](docs/research.md) evaluates lightweight verifiers separately using independently sourced examples.
+### Design background
 
-## Benchmark Results
+The pipeline builds on published work. Alibaba's open-source [OpenCodeReview](https://github.com/alibaba/open-code-review/blob/fcfc49ce916aaae2c85f9a775db40e652c2aff16/internal/agent/agent.go#L283) informed the design. Both systems review related files as a group and use a second LLM step to filter the findings. Slopslap is a separate implementation in TypeScript, and its second step works differently:
 
-No experiments have run. The [experiment registry](docs/experiments.md#3-experiment-registry) defines ten planned comparisons and studies. The first comparison will measure how verification changes precision, recall, critical defect recall, latency, and cost on the same candidate findings. Developer time savings require a separate study with observed review sessions.
+| | OpenCodeReview (inspected version) | Slopslap |
+| --- | --- | --- |
+| **Verification** | A filter that can be skipped | A step for every finding |
+| **What it judges** | All comments of a file group together | Each claim on its own |
+| **Result** | Selects comments to remove | Confirmed, refuted, or uncertain |
+| **Evidence** | The diff and the comments | The diff, related code, and more files on request |
+| **Unclear cases** | No separate result | Checked once more, then shown as a question for a person |
 
-## Tech Stack
+OpenCodeReview lets the model explore the code with tools while it looks for problems. Slopslap selects the related code before the search, and offers more files during verification.
 
-| Area | Selected technologies |
-| --- | --- |
-| Dashboard and API | Next.js, NestJS, TypeScript |
-| Review worker and evaluation CLI | Standalone NestJS worker, shared TypeScript review pipeline |
-| Storage and jobs | PostgreSQL, Prisma, Redis, BullMQ |
-| Integrations | GitHub App, OpenRouter |
-| Offline research | Python, PyTorch, Hugging Face |
-| Packaging and deployment | Docker, local Kubernetes practice with kind, Kubernetes for early beta |
+Atlassian's study of [RovoDev Code Reviewer](https://arxiv.org/html/2601.01129v1#S3) and [other research on checking review comments](docs/research.md#4-related-work) also shaped the approach.
 
-## Getting Started
+The [architecture document](docs/architecture.md) covers the data model, workflows, security, and failure handling.
 
-To run the project, follow the [setup guide](docs/setup.md). For product context, read the [user journey](docs/product.md#8-core-user-journey) and [MVP scope](docs/product.md#9-mvp-scope). The [roadmap](docs/roadmap.md#2-milestones) defines each milestone and its acceptance checks.
+## Tech stack
 
-## Configuration
+| Area | Technologies | Why |
+| --- | --- | --- |
+| **Dashboard** | Next.js 16, React 19, Tailwind CSS 4, shadcn/ui, Kokonut UI, Motion | Server-rendered pages with accessible, animated components |
+| **API and worker** | NestJS 12, TypeScript 7, Node.js 26, Zod | Shared modules across two processes, with validated model output |
+| **Data** | PostgreSQL 18, Prisma 7 | Constraints and transactions protect the review state |
+| **Background jobs** | Redis 8, BullMQ, Bull Board | Retries, concurrency, and queue inspection |
+| **AI** | OpenRouter, measured with Claude Haiku 5.5 | Models can be changed, with zero-retention routing enforced |
+| **Integrations** | GitHub App, Better Auth, Resend | Least-privilege repository access, sign-in, and alert emails |
+| **Infrastructure** | Docker, Kubernetes, Kustomize, kind | Repeatable releases that can be rehearsed locally |
+| **Quality** | Vitest, GitHub Actions, pnpm workspaces | Tests against real PostgreSQL and Redis, and image and cluster checks in CI |
 
-The API needs a PostgreSQL connection. Copy [apps/api/.env.example](apps/api/.env.example) to `apps/api/.env`. The example values match the local database in [compose.yaml](compose.yaml). The worker needs its own file, a GitHub App, and an OpenRouter key, as the [setup guide](docs/setup.md#4-configuration) explains. The [integration requirements](docs/requirements.md#6-external-integrations) describe the planned boundaries for GitHub and OpenRouter credentials.
+## Engineering highlights
 
-## Running Locally
+**Reliability**
+- A [transactional outbox](docs/adr/0008-redis-and-bullmq.md) saves the review and its job together, so an accepted review survives a Redis outage.
+- Workers hold leases and save checkpoints. In a [rehearsal](docs/setup.md#18-m12-evidence) that killed both workers, all 10 interrupted reviews continued after about 60 seconds, without a duplicate comment.
+- Releases migrate the database first. Release, rollback, and restoring a backup were rehearsed in a local cluster while reviews were running.
 
-With Node.js 26, pnpm 12.30.1, and Docker installed:
+**Security and privacy**
+- Access follows the [current GitHub permissions](docs/adr/0001-use-github-repository-permissions.md) of the user, checked by the API.
+- Webhook signatures are verified against the original body. Detected secrets are removed before code goes to a model.
+- Only model endpoints with zero data retention are used. Repository text is treated as untrusted input.
+- Backups are [encrypted with a public key](docs/adr/0018-encrypted-backups.md), so the machine that creates them cannot read them.
+
+**Process**
+- More than 1,000 automated tests cover the API, worker, and dashboard.
+- [19 architecture decision records](docs/adr/) explain the options considered and their costs.
+- [Requirements](docs/requirements.md) have IDs that link them to milestones and tests.
+
+## Evaluation
+
+A command-line tool runs the same pipeline on a labeled set of real open-source pull requests and saves every run, so scores can be recomputed without calling a model. The first pilot had nine pull requests and 42 labeled defects.
+
+| Measure | All proposed defects | After verification |
+| --- | --- | --- |
+| Precision | 61% (22 of 36) | **77%** (17 of 22) |
+| Recall | **48%** (20 of 42) | 38% (16 of 42) |
+| Cost per pull request | $0.012 | $0.043 |
+
+Verification removed most wrong reports, but also held back some real defects. **These results are provisional:** a model drafted the labels and judged the matches, no person has checked them yet, and the sample is small. The [experiment log](docs/experiments.md#63-first-pilot-runs) also records what did not work.
+
+## Run it locally
+
+You need Node.js 26, pnpm 12.30.1, and Docker.
 
 ```sh
 pnpm install --frozen-lockfile
 docker compose up -d --wait                   # PostgreSQL and Redis
 cp apps/api/.env.example apps/api/.env
 cp apps/worker/.env.example apps/worker/.env
+```
+
+Fill in the empty values in both `.env` files as the [setup guide](docs/setup.md#4-configuration) explains. Real reviews need a GitHub App and an OpenRouter key. Then prepare the database and build:
+
+```sh
 pnpm --filter @slopslap/backend db:deploy     # apply migrations
 pnpm build
 ```
 
-Then start each process in its own terminal:
+Start each process in its own terminal:
 
 ```sh
 pnpm --filter @slopslap/api start             # http://localhost:3000/health
-pnpm --filter @slopslap/worker start
+pnpm --filter @slopslap/worker start          # reviews cost money on OpenRouter
 pnpm --filter @slopslap/web dev --port 3001   # http://localhost:3001
 ```
 
-The [setup guide](docs/setup.md) covers prerequisites, Docker images, and troubleshooting.
-
-## Testing
-
-Start PostgreSQL with `docker compose up -d --wait`, then run:
+The tests need only PostgreSQL and Redis, no keys:
 
 ```sh
 pnpm typecheck
 pnpm test
 ```
 
-The current tests cover API health and configuration, repository table constraints, worker startup and shutdown, and home page rendering. CI also builds the Docker images and smoke-tests them. See [how to add a test](docs/setup.md#6-add-a-test) for linking tests to requirements.
+## Project structure
 
-The [testing strategy](docs/architecture.md#16-testing-strategy) calls for deterministic fixtures and scripted provider responses so routine checks can run without production credentials or paid inference.
+```text
+apps/
+  api/        NestJS API: sign-in, webhooks, scheduling, reports, operations
+  worker/     Review pipeline, publishing to GitHub, and the evaluation tool
+  web/        Next.js dashboard
+packages/
+  backend/    Prisma schema, migrations, shared rules, and backups
+deploy/       Kubernetes manifests with Kustomize
+docs/         Product, architecture, decisions, and experiments
+```
 
 ## Documentation
 
 | Document | What it covers |
 | --- | --- |
-| [Setup](docs/setup.md) | Local development, configuration, tests, and troubleshooting |
-| [Product](docs/product.md) | Users, workflows, MVP boundaries, and success measures |
-| [Requirements](docs/requirements.md) | Permissions, behavior, acceptance criteria, and open questions |
-| [Architecture](docs/architecture.md) | Components, data flow, recovery, deployment, and testing |
-| [Decision records](docs/adr/) | Alternatives considered and reasons for engineering choices |
-| [Research](docs/research.md) | Hypotheses, baselines, and model candidates |
-| [Dataset](docs/dataset.md) | Source selection, annotation, privacy, and leakage prevention |
-| [Experiments](docs/experiments.md) | Evaluation protocol, planned runs, and evidence needed for conclusions |
-| [Roadmap](docs/roadmap.md) | Milestones, dependencies, release criteria, and risks |
+| [Product](docs/product.md) | Users, workflows, and MVP scope |
+| [Requirements](docs/requirements.md) | Behavior, permissions, and acceptance criteria |
+| [Architecture](docs/architecture.md) | Components, data flow, security, and recovery |
+| [Decision records](docs/adr/) | Alternatives and reasons for engineering choices |
+| [Experiments](docs/experiments.md) | Evaluation method, results, and limits |
+| [Dataset](docs/dataset.md) and [research](docs/research.md) | Sources, labeling, and model candidates |
+| [Setup](docs/setup.md) | Configuration, tests, and troubleshooting |
+| [Roadmap](docs/roadmap.md) | Milestones, release criteria, and risks |
 
-## Roadmap
+## What's next
 
-The [12 milestones](docs/roadmap.md#2-milestones) lead from a reproducible development setup to the maintainer's first GitHub review at M07 and an invitation-only beta at M12. Browser testing, video evidence, and user-requested fix PRs are [post-MVP directions](docs/roadmap.md#6-future-roadmap).
+- Have people check the labels, then measure the review quality again
+- Improve the detection of defects in large pull requests
+- Choose the hosting and open an invitation-only beta
+- Later: [browser testing, visual evidence, and suggested fixes](docs/roadmap.md#6-future-roadmap)
 
 ## License
 
-**Proprietary. All rights reserved.** Slopslap is intended for private development. This repository grants no public license to use, modify, or redistribute the project's original code or documentation.
-
-Third-party software, datasets, and model weights remain subject to their respective licenses.
+**All rights reserved.** The code is public so that you can read it as a portfolio project. It comes without a license to use, change, or redistribute it. Third-party software, datasets, and models keep their own licenses.
 
 ## Acknowledgements
 
-The design draws on prior work in [code review and finding verification](docs/research.md#17-references). The [dataset survey](docs/dataset.md#2-data-sources) credits the benchmark authors and maintainers whose work informed the pilot design.
+The review pipeline was informed by [OpenCodeReview](https://github.com/alibaba/open-code-review) from Alibaba (Apache 2.0). The dashboard adapts components from [Kokonut UI](https://kokonutui.com) (MIT). The evaluation builds on [published research](docs/research.md#17-references) and on the [benchmarks and open-source projects](docs/dataset.md#2-data-sources) listed in the dataset document.
