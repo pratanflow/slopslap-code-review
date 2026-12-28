@@ -115,6 +115,10 @@ async function expectOneResultEach(pullRequests: PullRequest[]) {
     8 * 60_000,
   );
   const reviews = await reviewsOf(pullRequests);
+  for (const { id, attempts, trace } of reviews.filter(({ status }) => status !== 'completed')) {
+    const problems = trace.filter(({ outcome }) => outcome !== 'succeeded');
+    console.log('Not completed', id, 'attempts', attempts, JSON.stringify(problems));
+  }
   expect(reviews.map(({ status }) => status)).toEqual(pullRequests.map(() => 'completed'));
   for (const { summaries, inlineComments } of pullRequests) {
     expect(summaries).toHaveLength(1);
