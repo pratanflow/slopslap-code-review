@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  # The second one continues if the first one is interrupted.
+  replicas: 2
+  selector:
+    matchLabels: { app: worker }
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: worker }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # A stopping worker takes no new reviews and finishes the running ones. Another worker takes over what is left
+      # after a lease of 60 seconds, which stays within the 300 seconds of NFR-REL-007.
+      terminationGracePeriodSeconds: 180
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        # It has no probes, because it serves nothing. It exits if it cannot work, and then Kubernetes restarts it.
+        - name: worker
+          image: slopslap-worker
+          envFrom:
+            - configMapRef: { name: slopslap }
+            - secretRef: { name: slopslap-storage }
+            - secretRef: { name: slopslap-worker }
+          env:
+            - { name: GITHUB_APP_PRIVATE_KEY_PATH, value: /run/secrets/github-app/private-key.pem }
+          volumeMounts:
+            - { name: github-app, mountPath: /run/secrets/github-app, readOnly: true }
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+      volumes:
+        - name: github-app
+          secret: { secretName: slopslap-github-app, defaultMode: 0440 }

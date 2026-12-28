@@ -1,0 +1,10 @@
+# What every environment has in common. An overlay adds the namespace, the ConfigMap "slopslap", the images, and the way
+# in from outside. The secrets are created by hand and never stored here. See docs/setup.md, "Deploy to Kubernetes".
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - migrate.yaml
+  - api.yaml
+  - web.yaml
+  - worker.yaml
+  - network.yaml

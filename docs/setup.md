@@ -174,13 +174,45 @@ The commands run `pg_dump` and `pg_restore`, which must be at least as new as th
 This step is optional for local development. CI builds the same images and runs the same smoke test. Run the commands in a POSIX shell with access to Docker, such as WSL on Windows.
 
 ```sh
-for target in api worker web; do
+for target in api worker web operations; do
   docker build --target "$target" -t "slopslap-$target:dev" .
 done
 sh scripts/docker-smoke.sh dev
 ```
 
-The smoke test uses ports 13000 and 13001. It prints five `ok:` lines and removes its containers when it finishes.
+The smoke test uses ports 13000 and 13001. It prints five `ok:` lines and removes its containers when it finishes. The image `slopslap-operations` migrates, backs up, and restores the database.
+
+### Try a release in Kubernetes
+
+With [kind](https://kind.sigs.k8s.io/) and [kubectl](https://kubernetes.io/docs/tasks/tools/), the same images run in a local cluster. No account or cloud provider is needed.
+
+```sh
+sh scripts/kubernetes-test.sh
+```
+
+The script creates the cluster `slopslap-test`, releases Slopslap to it, checks the result, and deletes the cluster. If the cluster exists already, the script uses and keeps it. No other cluster is changed.
+
+### Deploy to Kubernetes
+
+The hosting for the beta is not chosen yet. [ADR 0019](adr/0019-kustomize-and-migration-first-releases.md) explains how releases work. Every environment is an overlay of [`deploy/kubernetes/base`](../deploy/kubernetes/base), like [`local`](../deploy/kubernetes/local), and provides:
+
+| Object | Content |
+| --- | --- |
+| Namespace | With the label `pod-security.kubernetes.io/enforce=restricted` |
+| ConfigMap `slopslap` | `API_URL`, `WEB_URL`, `GITHUB_APP_ID`, `REVIEW_MODEL`, and optionally `OPERATOR_GITHUB_IDS`, `ALERT_EMAIL_FROM`, and `ALERT_EMAIL_TO`. If they change, the next release restarts the apps. |
+| Secret `slopslap-storage` | `DATABASE_URL`, `REDIS_URL` |
+| Secret `slopslap-api` | `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`, and optionally `RESEND_API_KEY` |
+| Secret `slopslap-worker` | `OPENROUTER_API_KEY` |
+| Secret `slopslap-github-app` | The file `private-key.pem` |
+| Images | The version of each of the four images |
+
+Create the secrets with `kubectl create secret`, and never save them in the repository. After changing one, restart the apps with `kubectl rollout restart deployment`.
+
+```sh
+sh scripts/release.sh <overlay directory>
+```
+
+The command migrates the database, replaces the apps one by one, and waits until they are ready. If the migration fails, the running version stays. It changes the cluster that `kubectl` is connected to, so check `kubectl config current-context` first.
 
 ## 6. Add a test
 
@@ -887,3 +919,24 @@ The 763 questions used 4.9 million input and 0.8 million output tokens and cost 
 - The availability of a calendar month is pending until Slopslap has run for a whole month (NFR-REL-004).
 - The expiry of logs after 30 days and the encrypted storage of the live database depend on the hosting (M12).
 - Nobody is alerted if the whole API is down. This needs a monitor outside Slopslap.
+
+## 18. M12 evidence
+
+Results so far for [M12](roadmap.md#m12--operate-a-recoverable-kubernetes-early-beta), recorded on 2026-12-28. The milestone is open.
+
+### Automated checks
+
+CI releases the four images to a new kind cluster with `scripts/kubernetes-test.sh`.
+
+| Result | Check |
+| --- | --- |
+| The database is migrated before the apps start | The first release finishes, and `/health/ready` answers `true` twice |
+| No container needs special rights | The namespace enforces the `restricted` rules of Kubernetes. File systems are read-only. |
+| Only the API, the worker, and migrations reach PostgreSQL and Redis | The worker can connect, the dashboard cannot |
+| A failed migration does not touch the running version | A release with a wrong database password stops, and no deployment changes |
+| A release can be repeated | The second release changes no deployment, and nothing restarts |
+
+### Limits
+
+- The cluster has one node, and its storage does not survive it. No review runs in it.
+- Still open: interrupting an active review during a release, rolling back, restoring a backup in the cluster, the hosting, public addresses with HTTPS, and monitoring from outside.
