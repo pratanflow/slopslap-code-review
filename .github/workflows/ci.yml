@@ -71,9 +71,13 @@ jobs:
 
       - name: Build images
         run: |
-          for target in api worker web; do
-            docker build --target "$target" -t "slopslap-$target:ci" .
+          for target in api worker web operations; do
+            docker build --target "$target" -t "slopslap-$target:dev" .
           done
 
       - name: Smoke-test images
-        run: sh scripts/docker-smoke.sh ci
+        run: sh scripts/docker-smoke.sh dev
+
+      # The runner has kind and kubectl.
+      - name: Release to a local Kubernetes cluster
+        run: sh scripts/kubernetes-test.sh

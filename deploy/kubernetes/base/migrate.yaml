@@ -1,0 +1,34 @@
+# scripts/release.sh runs this first, and changes nothing else if it fails.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  labels: { release-step: migrate }
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels: { app: operations }
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: migrate
+          image: slopslap-operations
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: { name: slopslap-storage, key: DATABASE_URL }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }

@@ -142,7 +142,7 @@ Python, PyTorch, and Hugging Face support separate training and evaluation exper
 
 ### 5.3 Deployment boundaries
 
-[ADR 0006](adr/0006-docker-and-local-kubernetes.md) covers Docker packaging and local Kubernetes practice with kind. [ADR 0010](adr/0010-kubernetes-for-early-beta.md) selects Kubernetes for the early beta. The hosting provider remains open.
+[ADR 0006](adr/0006-docker-and-local-kubernetes.md) covers Docker packaging and local Kubernetes practice with kind. [ADR 0010](adr/0010-kubernetes-for-early-beta.md) selects Kubernetes for the early beta. The hosting provider remains open. [ADR 0019](adr/0019-kustomize-and-migration-first-releases.md) describes the releases.
 
 ### 5.4 Application storage
 
@@ -470,6 +470,8 @@ The diagram shows application dependencies. PostgreSQL and Redis placement is un
 2. Roll out application changes while a review is active. Verify that new work reaches ready instances and interrupted work can resume under its original identity.
 3. Confirm request latency, queue progress, publication counts, and telemetry before completing the rollout.
 4. Exercise rollback against the migrated schema. If the previous version cannot safely read it, resolve compatibility before release. Include backup restoration and expired-data checks in the deployment rehearsal.
+
+`scripts/release.sh` migrates the database first and changes the apps only if that worked. Until all apps are replaced, the old version uses the new schema, so every migration must keep the previous version working ([ADR 0019](adr/0019-kustomize-and-migration-first-releases.md)).
 
 Keep the evaluation CLI and training experiments separate from the live application rollout. Cluster provisioning, automated scaling, and database hosting require separate decisions.
 
