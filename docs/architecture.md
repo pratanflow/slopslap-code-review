@@ -518,6 +518,7 @@ The decision records explain the alternatives considered and when to revisit eac
 | Operational records | Keep review traces in PostgreSQL. Write logs as JSON lines without error messages. | [0016](adr/0016-operational-records.md) |
 | Alerts | Save alerts in PostgreSQL and email them with Resend. | [0017](adr/0017-alert-emails.md) |
 | Backups | Encrypt each dump with a public key. Keep it for 14 days. | [0018](adr/0018-encrypted-backups.md) |
+| Releases | Describe deployments with Kustomize. Migrate the database before the apps change. | [0019](adr/0019-kustomize-and-migration-first-releases.md) |
 
 ## 18. Trade-offs and Limitations
 
