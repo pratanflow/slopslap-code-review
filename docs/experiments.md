@@ -383,7 +383,7 @@ Generation now also gets the rules and packages of the project, and up to five c
 | The nine labels that needed more evidence | 0, 0, and 0 of 9 | 6 of 9 | 4 and 1 of 9 |
 | The other labels | 15, 11, and 11 of 28 | 12 of 28 | 8 and 11 of 28 |
 | High labels found | 8, 6, and 7 of 12 | 7 of 12 | 6 and 4 of 12 |
-| Defects claimed | 36, 34, and 40 | 37 | 35 and 35 |
+| Defects claimed | 36, 34, and 37 | 37 | 35 and 35 |
 | Cost of a pull request | $0.012 | $0.055 | $0.018 |
 
 - **The evidence works.** Six of the nine labels were found at least once, including the high one `apilix-8`. None of them was found in the three runs before.
