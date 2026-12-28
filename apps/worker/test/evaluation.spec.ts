@@ -21,124 +21,29 @@ import {
   RunStore,
 } from '../src/evaluation/run-record.js';
 import { type Report, scoreRun } from '../src/evaluation/score.js';
-import {
-  InferenceError,
-  type Question,
-  TransientInferenceError,
-  UnusableAnswerError,
-  type Usage,
-} from '../src/inference/inference-client.js';
+import { InferenceError, TransientInferenceError, UnusableAnswerError } from '../src/inference/inference-client.js';
+import { DECISIONS, defect, ScriptedModel, usage } from './fixtures/scripted-model.js';
 
 const SMOKE = 'evaluation/smoke';
 const { signal } = new AbortController();
 
-const defect = (path: string, line: number, severity: string, claim: string) => ({
-  location: { path, startLine: line, endLine: line },
-  category: 'logic',
-  severity,
-  claim,
-  trigger: 'Always.',
-  evidence: [{ path, startLine: line, endLine: line, observation: 'Shows it.' }],
-  consequence: 'It fails.',
-  requirement: null,
-  openQuestion: null,
-});
-const {
-  severity: _,
-  trigger: __,
-  requirement: ___,
-  ...advice
-} = defect('src/orders.ts', 14, 'low', 'Unused parameter.');
-
-/** What the scripted model claims about a changed file. It misses one defect of the orders and that of the average. */
-const CLAIMS: Record<string, object> = {
-  'src/submit.ts': {
-    defects: [defect('src/submit.ts', 4, 'high', 'The form wrongly blocks submission.')],
-    advisories: [],
-  },
-  'src/orders.ts': {
-    defects: [
-      defect('src/orders.ts', 5, 'critical', 'Anyone can delete an order.'),
-      defect('src/orders.ts', 10, 'high', 'An empty list throws.'),
-      defect('src/orders.ts', 4, 'critical', 'The owner is ignored.'),
-      defect('src/orders.ts', 15, 'low', 'The page size can be negative.'),
-      // The file has no such line, so this claim is dropped.
-      defect('src/orders.ts', 999, 'low', 'Invented.'),
-    ],
-    advisories: [{ ...advice, category: 'dead-code' }],
-  },
-  'shop/average.py': { defects: [], advisories: [] },
-};
-/** What a person would say about each claim. */
-const DECISIONS: [caseId: string, position: number, defectId: string | null][] = [
-  ['submit-unconfirmed', 0, null],
-  ['submit-rule-missing', 0, null],
-  ['submit-confirmed', 0, 'submit-confirmed-1'],
-  ['orders', 0, 'orders-1'],
-  ['orders', 1, 'orders-2'],
-  ['orders', 2, 'orders-1'],
-  ['orders', 3, null],
-];
-
 let directory: string;
 let runs: string;
 let store: RunStore;
-/** The content of every question. */
-let asked: string[];
-/** Replaces the answer to a question that contains the text. A list is used up in order. */
-let failures: Record<string, Error[]>;
-let generation = 0;
-
-const usage = (): Usage => ({
-  generationId: `g-${++generation}`,
-  requestedModel: 'lab/model',
-  model: 'lab/model-1',
-  provider: 'Lab',
-  inputTokens: 100,
-  outputTokens: 10,
-  cost: 0.01,
-  durationMs: 5,
-});
-const client = {
-  async ask<T>({ content, answer }: Question<T>): Promise<{ answer: T; usage: Usage }> {
-    asked.push(content);
-    for (const [text, errors] of Object.entries(failures)) {
-      const error = content.includes(text) ? errors.shift() : undefined;
-      if (error) throw error;
-    }
-    return { answer: answer.parse(answerTo(content)) as T, usage: usage() };
-  },
-};
-
-function answerTo(content: string): object {
-  const path = Object.keys(CLAIMS).find((name) => content.includes(`Diff of "${name}"`))!;
-  if (!content.includes('=== Claim to check ===')) return CLAIMS[path]!;
-  const verdict = checkClaim(content);
-  const evidence = [{ path, startLine: 1, endLine: 1, observation: 'Decides it.' }];
-  return { evidence, verdict, question: verdict === 'uncertain' ? 'What is the rule?' : null, neededFiles: [] };
-}
-
-/** Decide from the shown code only, as the three Submit scenarios need it. */
-function checkClaim(content: string): string {
-  if (content.includes('page size can be negative')) return 'invalid';
-  if (!content.includes('wrongly blocks')) return 'valid';
-  if (!content.includes('Requirement:')) return 'uncertain';
-  return content.includes('!addressConfirmed') ? 'invalid' : 'valid';
-}
+let model: ScriptedModel;
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'evaluation-'));
   runs = join(directory, 'runs');
   store = new RunStore(runs);
-  asked = [];
-  failures = {};
+  model = new ScriptedModel();
 });
 afterEach(() => rmSync(directory, { recursive: true }));
 
 /** Run a command with the scripted model. */
 async function evaluate(...args: string[]) {
   const lines: string[] = [];
-  const surroundings = { print: (text: string) => lines.push(text), client };
+  const surroundings = { print: (text: string) => lines.push(text), client: model };
   const status = await main([...args, '--runs', runs], { OPENROUTER_API_KEY: 'key' }, signal, surroundings);
   return { status, text: lines.join('\n') };
 }
@@ -148,7 +53,7 @@ const run = async (request: Partial<RunRequest> = {}) =>
     store,
     {
       ...{ dataset: readDataset(SMOKE, 'smoke'), partition: 'smoke', experimentId: 'EXP-001', model: 'lab/model' },
-      ...{ client, criteria: null, wait: async () => {} },
+      ...{ client: model, criteria: null, wait: async () => {} },
       ...request,
     },
     signal,
@@ -183,13 +88,13 @@ describe('smoke benchmark: verification of the same candidates', () => {
     const first = await evaluate('run', SMOKE, '--experiment', 'EXP-001', ...options);
     const baseline = JSON.parse(first.text) as Run;
     expect(first.status).toBe(0);
-    expect(asked).toHaveLength(5);
+    expect(model.asked).toHaveLength(5);
 
     const second = await evaluate('run', SMOKE, '--experiment', 'EXP-002', ...options, '--candidates', baseline.runId);
     const candidate = JSON.parse(second.text) as Run;
     expect(second.status).toBe(0);
     // One question for each claim. None of them asks for candidates.
-    expect(asked).toHaveLength(5 + 8);
+    expect(model.asked).toHaveLength(5 + 8);
     expect(candidate).toMatchObject({ candidatesFrom: baseline.runId, configuration: { verification: 'llm' } });
 
     const claims = (runId: string) =>
@@ -205,9 +110,9 @@ describe('smoke benchmark: verification of the same candidates', () => {
     ]);
 
     saveDecisions(baseline.runId);
-    asked = [];
+    model.asked = [];
     const { status, text } = await evaluate('compare', SMOKE, baseline.runId, candidate.runId, '--json');
-    expect(asked).toEqual([]);
+    expect(model.asked).toEqual([]);
     expect(status).toBe(0);
     const { baseline: before, candidate: after, comparison } = JSON.parse(text);
     expect(before.report).toMatchObject({
@@ -267,7 +172,7 @@ describe('smoke benchmark: verification of the same candidates', () => {
   it('never shows labels, provenance, or the name of a case to the model', async () => {
     const { runId } = await run();
     await run({ candidatesFrom: runId });
-    const sent = asked.join('\n');
+    const sent = model.asked.join('\n');
     expect(sent).toContain('Users may delete only their own orders.');
     for (const secret of ['owner of the order is not checked', 'Slopslap', 'submit-confirmed', 'orders-1', 'cripted']) {
       expect(sent).not.toContain(secret);
@@ -297,7 +202,7 @@ describe('FR-EVAL-005: runs are saved', () => {
 
   it('keeps failed cases and the results of the others', async () => {
     const unusable = new UnusableAnswerError(usage());
-    failures = {
+    model.failures = {
       'Diff of "src/orders.ts"': [unusable],
       'Diff of "shop/average.py"': [new Error('A defect of Slopslap')],
     };
@@ -323,7 +228,7 @@ describe('FR-EVAL-005: runs are saved', () => {
 
   it('reports a failed check, and does not count the claim as refuted', async () => {
     const { runId } = await run();
-    failures = { 'page size can be negative': [new InferenceError('HTTP 400')] };
+    model.failures = { 'page size can be negative': [new InferenceError('HTTP 400')] };
     const second = await run({ candidatesFrom: runId });
     expect(second.status).toBe('incomplete');
     const orders = store.read(second.runId).results.find(({ caseId }) => caseId === 'orders')!;
@@ -333,7 +238,7 @@ describe('FR-EVAL-005: runs are saved', () => {
 
   it('continues after a failure that may pass, and gives up after three attempts', async () => {
     const timeout = (retryAfterMs: number) => new TransientInferenceError('Timeout', retryAfterMs);
-    failures = {
+    model.failures = {
       'Diff of "src/orders.ts"': [timeout(20_000)],
       'Diff of "shop/average.py"': [timeout(0), timeout(90_000), timeout(0)],
     };
@@ -355,7 +260,11 @@ describe('FR-EVAL-005: runs are saved', () => {
       experimentId: 'E',
       model: 'm',
     } as const;
-    const { runId, status } = await runDataset(store, { ...request, client, criteria: null, onCase }, stop.signal);
+    const { runId, status } = await runDataset(
+      store,
+      { ...request, client: model, criteria: null, onCase },
+      stop.signal,
+    );
     expect(status).toBe('incomplete');
     const { text, status: exit } = await evaluate('score', SMOKE, runId);
     expect(exit).toBe(2);
@@ -382,15 +291,15 @@ describe('FR-EVAL-005: runs are saved', () => {
 
   it('does not repeat a check that was rejected while another one is retried', async () => {
     const { runId } = await run();
-    failures = {
+    model.failures = {
       'page size can be negative': [new InferenceError('HTTP 400')],
       'An empty list throws': [new TransientInferenceError('Timeout')],
     };
-    asked = [];
+    model.asked = [];
     const second = await run({ candidatesFrom: runId });
     expect(second.status).toBe('incomplete');
-    expect(asked.filter((content) => content.includes('page size can be negative'))).toHaveLength(1);
-    expect(asked.filter((content) => content.includes('An empty list throws'))).toHaveLength(2);
+    expect(model.asked.filter((content) => content.includes('page size can be negative'))).toHaveLength(1);
+    expect(model.asked.filter((content) => content.includes('An empty list throws'))).toHaveLength(2);
   });
 
   it('keeps the coverage of the candidates, and fails if a claim no longer belongs to any files', async () => {
@@ -417,7 +326,7 @@ describe('FR-EVAL-005: runs are saved', () => {
   });
 
   it('never replaces a run, and tells the shell that one is incomplete', async () => {
-    failures = { 'Diff of "shop/average.py"': [new InferenceError('HTTP 400')] };
+    model.failures = { 'Diff of "shop/average.py"': [new InferenceError('HTTP 400')] };
     const options = ['--partition', 'smoke', '--model', 'lab/model', '--json', '--experiment', 'E'];
     const { status, text } = await evaluate('run', SMOKE, ...options);
     const saved = JSON.parse(text) as Run;
@@ -434,10 +343,10 @@ describe('FR-EVAL-005: runs are saved', () => {
       changeDataset('dataset.json', () => '{"version":"smoke-2"}'),
       'smoke',
     );
-    asked = [];
+    model.asked = [];
     await expect(run({ candidatesFrom: runId, dataset: newer })).rejects.toThrow('another version of the dataset');
     await expect(run({ candidatesFrom: '../runs' })).rejects.toThrow('There is no run');
-    expect(asked).toEqual([]);
+    expect(model.asked).toEqual([]);
   });
 });
 
@@ -460,7 +369,7 @@ describe('FR-EVAL-003: decisions', () => {
     expect(status).toBe(0);
     expect(text).toContain('The labels were changed after the run.');
     expect(text).toContain('Critical recall       unavailable (0 of 0)');
-    expect(asked).toHaveLength(5);
+    expect(model.asked).toHaveLength(5);
   });
 
   it('does not score a run against other cases', async () => {
@@ -483,7 +392,7 @@ describe('FR-EVAL-003: decisions', () => {
   });
 });
 
-describe('FR-EVAL-003: invalid input is rejected before the model is asked', () => {
+describe('FR-EVAL-003: invalid input is rejected before the model is model.asked', () => {
   const start = (dataset: string, ...more: string[]) =>
     evaluate('run', dataset, '--partition', 'smoke', '--experiment', 'E', '--model', 'm', ...more);
 
@@ -505,7 +414,7 @@ describe('FR-EVAL-003: invalid input is rejected before the model is asked', () 
       return content.replace(old, replacement);
     });
     await expect(start(dataset)).rejects.toThrow(message);
-    expect(asked).toEqual([]);
+    expect(model.asked).toEqual([]);
   });
 
   it('finds the same change under two names', async () => {
@@ -530,7 +439,7 @@ describe('FR-EVAL-003: invalid input is rejected before the model is asked', () 
     const file = join(directory, 'criteria.json');
     writeFileSync(file, '{"minimumPrecision": 80}');
     await expect(start(SMOKE, '--criteria', file)).rejects.toThrow('criteria.json is not valid');
-    expect(asked).toEqual([]);
+    expect(model.asked).toEqual([]);
   });
 
   it.each([
@@ -575,7 +484,7 @@ function scored(
     ...{ assessments: 0, candidate: defect('a.ts', 1, 'high', `Claim ${i}`) },
   })) as RecordedFinding[];
   const decisions = findings.map(({ findingId }, i): Decision => {
-    const common = { findingId, decidedBy: 'fixture', rationale: 'Fixture.', hasSupportingEvidence: true } as const;
+    const common = { findingId, decidedBy: 'human', rationale: 'Fixture.', hasSupportingEvidence: true } as const;
     return i < matched ? { ...common, verdict: 'match', defectId: `d${i}` } : { ...common, verdict: 'refuted' };
   });
   const dataset = {
@@ -731,5 +640,13 @@ describe('FR-EVAL-004 and NFR-AI-002: comparison', () => {
     const decision = decide(before, after, limits);
     expect(decision.result).toBe(result);
     expect(decision.reasons.join()).toContain(reason);
+  });
+});
+
+describe('experiments.md 1.3: only people decide outside the smoke partition', () => {
+  it('rejects a made-up decision about a real case', () => {
+    const { run, dataset, result, decisions } = scored({ matched: 1 });
+    const madeUp = decisions.map((one): Decision => ({ ...one, decidedBy: 'fixture' }));
+    expect(() => scoreRun(dataset, { run, results: [result] }, null, madeUp)).toThrow('decisions that no person made');
   });
 });

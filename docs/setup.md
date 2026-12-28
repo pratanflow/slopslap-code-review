@@ -270,13 +270,13 @@ The next steps ask a real model, so they need `OPENROUTER_API_KEY` in `apps/work
    pnpm --filter @slopslap/worker evaluate run evaluation/smoke --partition smoke --experiment EXP-002 --model <model> --candidates <first run>
    ```
 
-3. Decide what each reported defect is. Write one line for each into `apps/worker/runs/<first run>/decisions.jsonl`. Both runs use this file. `score` lists the reports that still have no decision.
+3. Decide what each reported defect is. The command shows a report, its code, and the known defects of the case, and saves each answer at once. You can stop and continue later. Both runs use the same decisions.
 
-   ```json
-   {"findingId":"orders/1a2b3c4d/0","verdict":"match","defectId":"orders-1","decidedBy":"human","rationale":"Both blame the missing check of the owner.","hasSupportingEvidence":true}
+   ```sh
+   pnpm --filter @slopslap/worker evaluate decide evaluation/smoke <first run>
    ```
 
-   `verdict` is `match`, `refuted`, or `missing-reference` for a true report that the labels do not have. Correct the labels and use a new dataset version in that case. Only `match` has a `defectId`. `hasSupportingEvidence` is `null` if nobody judged it.
+   A report is one of the known defects, wrong, or true but not in the list. In the last case, correct the labels and use a new dataset version. To correct a decision, edit its line in `apps/worker/runs/<first run>/decisions.jsonl`.
 
 4. Show the scores and compare the runs. Neither command asks a model.
 
@@ -285,7 +285,17 @@ The next steps ask a real model, so they need `OPENROUTER_API_KEY` in `apps/work
    pnpm --filter @slopslap/worker evaluate compare evaluation/smoke <first run> <second run>
    ```
 
-The exit status is 1 for invalid input, and 2 if a case failed, a decision is missing, or two runs cannot be compared. Add `--json` for every detail.
+A model can also suggest which reports describe which known defects. Its suggestions never count for a score. They show whether a judge could be trusted later.
+
+```sh
+pnpm --filter @slopslap/worker evaluate judge evaluation/smoke <first run>
+pnpm --filter @slopslap/worker evaluate judge evaluation/smoke <first run> --model <model>
+pnpm --filter @slopslap/worker evaluate audit evaluation/smoke <first run>
+```
+
+The first command only lists the questions and costs nothing. The second asks them and costs money. The third compares the answers with your decisions, so decide first. Save its output before you change a decision because of it. `audit` accepts several runs and adds them up.
+
+The exit status is 1 for invalid input, and 2 if a case failed, a question to a judge failed, a decision is missing, or two runs cannot be compared. `pnpm --filter` turns both into 1, so a script that needs the difference must run `pnpm evaluate` in `apps/worker`. Add `--json` for every detail.
 
 A quality decision needs `--criteria <file>` with the same file for both runs. Without it, the decision is inconclusive. The `final` partition always needs it. All shares are between 0 and 1:
 

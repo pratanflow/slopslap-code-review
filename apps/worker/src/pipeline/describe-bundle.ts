@@ -78,7 +78,7 @@ function describeChange({ path, previousPath, status }: ChangedFile): string {
   return `Diff of ${quote(path)} (${status}${origin})`;
 }
 
-function numberSource(source: string): NumberedCode {
+export function numberSource(source: string): NumberedCode {
   const code = source.split('\n');
   if (code.at(-1) === '') code.pop();
   return { lines: code.map((line, i) => ` ${i + 1} | ${clean(line)}`), numbers: code.map((_, i) => i + 1) };

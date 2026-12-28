@@ -2,7 +2,12 @@ import { setTimeout } from 'node:timers/promises';
 import type { InferenceFailure } from '@slopslap/backend';
 import { describeChange } from '../context/change.js';
 import { type Bundle, collectInput, type ReviewInput } from '../context/review-input.js';
-import { type InferenceClient, UnusableAnswerError, type Usage } from '../inference/inference-client.js';
+import {
+  type InferenceClient,
+  type TransientInferenceError,
+  UnusableAnswerError,
+  type Usage,
+} from '../inference/inference-client.js';
 import type { Candidates } from '../pipeline/find-candidates.js';
 import type { Verification } from '../pipeline/verify-candidate.js';
 import { type Coverage, measureCoverage } from '../reviews/coverage.js';
@@ -12,9 +17,14 @@ import { type EvaluationCase, openWorkspace } from './dataset.js';
 import type { CaseResult, RecordedFinding } from './run-record.js';
 
 /** As often as the worker tries a review. */
-const MAX_ATTEMPTS = 3;
+export const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 10 * 1000;
 const MAX_RETRY_DELAY_MS = 60 * 1000;
+
+export function retryDelay(failures: TransientInferenceError[]): number {
+  const delay = Math.max(RETRY_DELAY_MS, ...failures.map(({ retryAfterMs }) => retryAfterMs));
+  return Math.min(delay, MAX_RETRY_DELAY_MS);
+}
 
 export interface ReviewOptions {
   model: string;
@@ -49,8 +59,7 @@ export async function reviewCase(
         interruption = 'inferenceUnavailable';
         break;
       }
-      const delay = Math.max(RETRY_DELAY_MS, ...failures.map(({ retryAfterMs }) => retryAfterMs));
-      await wait(Math.min(delay, MAX_RETRY_DELAY_MS));
+      await wait(retryDelay(failures));
       signal.throwIfAborted();
     }
   } catch (error) {

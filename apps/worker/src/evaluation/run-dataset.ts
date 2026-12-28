@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import type { InferenceClient } from '../inference/inference-client.js';
 import { CANDIDATE_PROMPT_VERSION } from '../pipeline/candidate-prompt.js';
 import { VERDICT_PROMPT_VERSION } from '../pipeline/verdict-prompt.js';
-import { type Dataset, EvaluationError, type Partition } from './dataset.js';
+import { type Dataset, EvaluationError, type Partition, requireHostedUse } from './dataset.js';
 import { reviewCase, type ReviewOptions } from './review-case.js';
 import { type CaseResult, type Criteria, type Run, type RunStore, SCORING_RULES } from './run-record.js';
 
@@ -26,11 +26,7 @@ export async function runDataset(store: RunStore, request: RunRequest, signal: A
   if (partition === 'final' && !criteria) throw new EvaluationError('A final evaluation needs criteria (NFR-AI-001).');
   const caseIds = dataset.cases.map(({ caseId }) => caseId);
   const candidates = candidatesFrom ? readCandidates(store, candidatesFrom, dataset) : undefined;
-  const forbidden = dataset.cases.filter(({ provenance }) => !provenance.permittedUses.includes('hosted-evaluation'));
-  if (forbidden.length > 0) {
-    const names = forbidden.map(({ caseId }) => caseId).join(', ');
-    throw new EvaluationError(`These cases must not be sent to a hosted model: ${names}.`);
-  }
+  requireHostedUse(dataset);
 
   const startedAt = new Date();
   const run: Run = {
