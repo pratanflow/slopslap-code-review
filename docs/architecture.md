@@ -331,7 +331,7 @@ For example, a reviewer sees a disabled Submit button after a user edits a form.
 
 Changed files that import each other are reviewed as one bundle. A bundle holds at most ten files and 40,000 characters of diff, unless one file alone is longer. A larger group is split, and files with the most imports between them stay together. Each part still shows the changed files of the other parts that it imports or that import it, but only their own part may report defects in them.
 
-If the first answer about code contains a claim, the worker asks once more with the same message and the claims found so far, and the model looks for what is missing. A claim at the same lines with the same category counts once. If the second answer is unusable, the first one stands and the files count as reviewed. A document gets no second look. Both ideas come from Alibaba OpenCodeReview. They make the search for candidates more expensive, and their effect on quality is [not measured yet](experiments.md#smaller-groups-and-a-second-look).
+If the first answer about code contains a claim, the worker asks once more with the same message and the claims found so far, and the model looks for what is missing. A claim at the same lines with the same category counts once. If the second answer is unusable, the first one stands and the files count as reviewed. A document gets no second look. Both ideas come from Alibaba OpenCodeReview. In two pilot runs, the search [found more known defects and cost more than twice as much](experiments.md#smaller-groups-and-a-second-look). The precision is not known yet.
 
 ### Answers that are too long
 

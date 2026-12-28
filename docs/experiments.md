@@ -395,11 +395,39 @@ The three runs cost $0.82.
 
 #### Smaller groups and a second look
 
-The two largest groups hold most of the labels that were never found. Generation with `candidates-5` therefore [splits large groups and asks twice](architecture.md#groups-and-the-second-look). No model has been measured with it.
+The two largest groups hold most of the labels that were never found. Generation with `candidates-5` therefore [splits large groups and asks twice](architecture.md#groups-and-the-second-look). The 15 changed files of `codebase-conversion` with 160,000 characters of diff become five groups, and the 14 files of `apilix` become three. An answer may now use 32,000 tokens instead of 16,000. It ran twice with the same model as before.
 
-In the pilot, the 15 changed files of `codebase-conversion` with 160,000 characters of diff become five groups, and the 14 files of `apilix` become three. A calculation without a model, in which every first answer has one claim, gives 5.8 million characters for all reviews instead of 2.0 million. The input of the search therefore costs up to about three times as much.
+| Measure | `candidates-4`, two runs | `candidates-5`, two runs |
+| --- | --- | --- |
+| Run | `2026-12-28T11-01-47-022f61`, `2026-12-28T11-01-49-48419f` | `2026-12-28T13-39-58-1a26b4`, `2026-12-28T13-50-17-3b61ad` |
+| Labels found, without those that the first pilot run added | 12 and 12 of 37 | 19 and 22 of 37 |
+| High labels found | 6 and 4 of 12 | 8 and 9 of 12 |
+| The nine labels that needed more evidence | 4 and 1 of 9 | 3 and 4 of 9 |
+| Defects claimed | 35 and 35 | 82 and 92 |
+| Cost of the search for a pull request | $0.018 | $0.041 |
 
-**Next.** Measure this design on the same cases. Let a person check the labels and decisions.
+- **Both runs found more than any run before.** The best earlier run found 18. Together, the two runs found 25, and 16 of them in both. Four of the 13 labels that no earlier run had found are among them. Most of the gain is in `codebase-conversion`, with nine and eight labels instead of two and five.
+- **The claims more than doubled.** Some of the new ones may be real defects without a label, and others wrong. Nobody has checked them, so the precision is unknown. More claims also raise the chance to match a label.
+- **The review gets slower and more expensive.** The search took 304 and 237 seconds for `codebase-conversion`, and 135 and 188 seconds for `apilix`. Every claim also needs a check, so verification should cost about twice as much, too.
+- **What this cannot show.** Three changes were measured together: the groups, the second look, and the longer answers. The same limits apply as above: a model compared the reports with the labels, and the comparison was not blind. Debatable matches, such as `apilix-7` and `codebase-conversion-9`, are not counted.
+
+The two runs cost $0.75.
+
+#### Other models
+
+Three cheaper models with private endpoints ran on the design before this one, with `candidates-4`. Labels in parentheses include debatable matches.
+
+| Model | Run | Labels found | Defects claimed | Cost | Files lost to unusable answers |
+| --- | --- | --- | --- | --- | --- |
+| `qwen/qwen4-35b-a3b` | `2026-12-28T12-02-07-ec3839` | 3 (5) of 37 | 23 | $0.08 | 7 |
+| `z-ai/glm-5.3-flash` | `2026-12-28T12-12-21-0f13b0` | 15 of 37 | 38 | $0.27 | 18 |
+| `z-ai/glm-5.3-flash`, longer answers | `2026-12-28T13-00-12-a95703` | 10 (13) of 37 | 54 | $0.25 | 0 |
+| `deepseek/deepseek-v4.1-flash-1214` | `2026-12-28T12-38-02-1b5d2c` | 11 (12) of 37 | 45 | $0.17 | 32 |
+| `deepseek/deepseek-v4.1-flash-1214`, longer answers | `2026-12-28T13-27-43-9364e5` | 11 (13) of 37 | 47 | $0.14 | 22 |
+
+None of them was clearly better than the current model, which found 12 and 12 for $0.16 a run. The last run was stopped after six of nine cases to stay within the budget, so its record still says `running`. DeepSeek lost the largest group of `codebase-conversion` in both runs. It has not been tried with the smaller groups.
+
+**Next.** Verify the claims of one new run, and let a person check labels and decisions, to learn the precision. Then decide whether the gain is worth the cost and the time.
 
 ### Documentation progress
 
