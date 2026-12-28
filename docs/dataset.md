@@ -153,8 +153,8 @@ Keep the clone, Git object store, other workspaces, and evaluator records outsid
 
 | Language | Candidates | Rebuilt | Excluded | Suggested defects |
 | --- | --- | --- | --- | --- |
-| TypeScript | 6 | 5 | 1 | 20 |
-| Python | 5 | 4 | 1 | 21 |
+| TypeScript | 6 | 5 | 1 | 18 |
+| Python | 5 | 4 | 1 | 19 |
 
 [`sources.jsonl`](../apps/worker/evaluation/pilot/sources.jsonl) has the commits, the license, the permitted uses, and the reason for each decision. ReviewBench is pinned at commit `64281f31df08`.
 
@@ -166,7 +166,9 @@ Keep the clone, Git object store, other workspaces, and evaluator records outsid
 - **Cost.** Full history of the nine repositories takes 70 MB. A first run took 10 seconds and a repeated one 2 seconds. Selective retrieval would save little here.
 - **Reproducibility.** Two runs with new clones gave the same checksums.
 
-Of the 104 confirmed ReviewBench findings in the seven rebuilt cases, 50 became 39 suggested defects. The other 54 were left out: most are advice about tests, documentation, or structure, and the rest are wrong, intended, or cannot happen at the reviewed commit. [`drafts.jsonl`](../apps/worker/evaluation/pilot/drafts.jsonl) names the reason for each. No suggestion is critical, because ReviewBench does not use that level.
+Of the 104 confirmed ReviewBench findings in the seven rebuilt cases, 46 became 35 suggested defects. The other 58 were left out: most are advice about tests, documentation, or structure, and the rest are wrong, intended, or cannot happen at the reviewed commit. [`drafts.jsonl`](../apps/worker/evaluation/pilot/drafts.jsonl) names the reason for each. No suggestion is critical, because ReviewBench does not use that level.
+
+A model checked the first 41 suggestions a second time, without the first severities and reasons, and only by reading. It rejected four, which were left out, and gave another severity to 15. The new severity is used for 13 of them. The two historical fixes stay high, because one lets forbidden data pass and the other also affects redirects. Each suggestion names the result of this check. Both checks come from models, so they can share mistakes and do not replace the check of a person.
 
 Both fixes could be reconstructed as end-to-end cases, because the pull request that introduced the defect was found. The case reviews that earlier pull request, and the fix stays with the evaluator.
 
