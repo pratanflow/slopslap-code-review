@@ -972,13 +972,18 @@ CI releases the four images to a new kind cluster with `scripts/kubernetes-test.
 
 | Step | Result |
 | --- | --- |
-| Release a version with a new migration (NFR-REL-007) | All requests were answered. Every active review finished in its first attempt, because a stopping worker first completes its reviews. |
+| Release a version with a new migration (NFR-REL-007) | All requests were answered. All active reviews finished. On a computer with four processors, each needed only one attempt, because a stopping worker first completes its reviews. |
 | Roll back with the migrated schema | All requests were answered, and all active reviews finished. |
-| Kill both workers without warning (NFR-REL-007) | All 10 interrupted reviews continued after 61 to 62 seconds. The limit is 300. |
+| Kill both workers without warning (NFR-REL-007) | All 10 interrupted reviews continued after 60 to 62 seconds. The limit is 300. |
 | Back up with the daily job (NFR-SEC-003) | The cluster has only the public key |
-| Restore into a new database after the old one is lost (FR-REPO-004) | The first attempt used a wrong passphrase and failed. The second worked. Both together took 17 seconds, with almost no data. |
+| Restore into a new database after the old one is lost (FR-REPO-004) | The first attempt used a wrong passphrase and failed. The second worked. Both together took 17 to 36 seconds, with almost no data. |
 
 After the restore, a repository whose 30 days ended after the backup was deleted again and stayed inaccessible. Nobody was still signed in. A pull request that the backup did not know got a new review, which updated the summary already on GitHub.
+
+The rehearsal found two problems on slow computers with one or two processors:
+
+- The database did not answer in time during a release. Workers then failed those reviews for good. Now they try again, at most twice (NFR-REL-006). In CI, 9 of 25 reviews needed a second attempt, and all finished.
+- One request to the dashboard got no answer during a rollback. The API and the dashboard now wait 15 instead of 5 seconds before they stop.
 
 ### Limits
 
