@@ -3,10 +3,11 @@ import type { ChangedFile } from '../context/change.js';
 import { readPatch } from '../context/patch.js';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
 
-/** About 60,000 tokens of code. */
-const MAX_CHARACTERS = 200_000;
+/** Between 45,000 and 90,000 tokens of code. Above 100,000 tokens, some models cost several times as much per token. */
+const MAX_CHARACTERS = 180_000;
 /** Leaves room for the code. */
 const MAX_PROJECT_CHARACTERS = 30_000;
+const MAX_SELECTED_CHARACTERS = 60_000;
 /** Kept for files that a check asked for, because a large bundle fills the limit above alone. */
 const MAX_REQUESTED_CHARACTERS = 100_000;
 
@@ -35,6 +36,8 @@ export interface BundleDescription {
 export function describeBundle(
   { files, project, related }: Bundle,
   { sources, gaps: known, bundles }: ReviewInput,
+  /** Files that a model chose before the review. They count toward the limit, and come before other context. */
+  selected: string[] = [],
   requested: string[] = [],
 ): BundleDescription {
   const sections: string[] = [];
@@ -42,7 +45,7 @@ export function describeBundle(
   const shown = new Map<string, Set<number>>();
   const gaps: CoverageGap[] = [];
 
-  const paths = new Set([...files.map(({ path }) => path), ...project, ...related, ...requested]);
+  const paths = new Set([...files.map(({ path }) => path), ...project, ...selected, ...related, ...requested]);
   const missing = known.filter((gap) => !('path' in gap) || paths.has(gap.path));
   if (missing.length > 0) sections.push(`=== Not available ===\n${missing.map(quote).join('\n')}`);
   let size = sections.join().length;
@@ -75,6 +78,8 @@ export function describeBundle(
   if (changed.size === 0) return { text: sections.join('\n\n'), changed, shown, gaps };
   limit = Math.min(MAX_CHARACTERS, size + MAX_PROJECT_CHARACTERS);
   for (const path of project) addContext(path, 'Project file');
+  limit = Math.min(MAX_CHARACTERS, size + MAX_SELECTED_CHARACTERS);
+  for (const path of selected) addContext(path, 'Requested file');
   limit = MAX_CHARACTERS;
   for (const { path, status } of files) {
     // The diff of a new file already shows all of it.

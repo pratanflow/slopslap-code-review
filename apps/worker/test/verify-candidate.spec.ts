@@ -205,7 +205,7 @@ describe('FR-VERIFY-002: resolve uncertainty with one more round', () => {
     const long = `${'// '.repeat(33)}\n`;
     const files = {
       'src/pay.ts': "import './check.js';\nimport './more.js';\nimport './last.js';\n",
-      'src/check.ts': long.repeat(1_700),
+      'src/check.ts': long.repeat(1_500),
       'src/more.ts': long.repeat(1_700),
       'src/last.ts': 'last();\n',
       'src/rules.ts': long.repeat(800),

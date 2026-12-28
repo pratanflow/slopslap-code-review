@@ -77,12 +77,12 @@ export async function verifyCandidate(
     };
   }
 
-  const first = progress.first ?? (await assess(await describeWithMore(bundle, input, cited, signal), offered));
+  const first = progress.first ?? (await assess(await describeWithMore(bundle, input, cited, [], signal), offered));
   if (first.verdict !== 'uncertain') return conclude(first, 1);
   if (!progress.first) await progress.saveFirst(first);
 
   const needed = pickOffered(first.neededFiles, offered, MAX_EXTRA_FILES);
-  const description = await describeWithMore(bundle, input, [...cited, ...needed], signal);
+  const description = await describeWithMore(bundle, input, cited, needed, signal);
   // Asking again about the same code would only repeat the first assessment.
   if (!needed.some((path) => description.shown.has(path))) return conclude(first, 1);
 
@@ -99,11 +99,12 @@ export async function verifyCandidate(
 async function describeWithMore(
   bundle: Bundle,
   input: ReviewInput,
-  paths: string[],
+  cited: string[],
+  needed: string[],
   signal: AbortSignal,
 ): Promise<BundleDescription> {
-  // They come last, so they cannot push out code that the first assessment saw.
-  return describeBundle(bundle, await readMore(input, paths, signal), paths);
+  // The needed files come last, so they cannot push out code that the first assessment saw.
+  return describeBundle(bundle, await readMore(input, [...cited, ...needed], signal), cited, needed);
 }
 
 function describeClaim(

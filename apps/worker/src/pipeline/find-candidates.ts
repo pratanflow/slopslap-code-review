@@ -1,4 +1,5 @@
 import type { CoverageGap } from '@slopslap/backend';
+import { isCode } from '../context/imports.js';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
 import { CutOffAnswerError, type InferenceClient, UnusableAnswerError } from '../inference/inference-client.js';
 import {
@@ -65,8 +66,12 @@ async function selectFiles(
   signal: AbortSignal,
 ): Promise<string[]> {
   const offered = offeredFiles(bundle);
-  const { text, changed } = describeBundle(bundle, input);
-  if (offered.length === 0 || changed.size === 0) return [];
+  // The names of callers and interfaces say nothing about a document or a style sheet.
+  if (offered.length === 0 || !bundle.files.some(({ path }) => isCode(path))) return [];
+  // The change and the names are enough to choose, and cost much less than the full files.
+  const sources = new Map([...input.sources].filter(([path]) => bundle.project.includes(path)));
+  const { text, changed } = describeBundle({ ...bundle, related: [] }, { ...input, sources });
+  if (changed.size === 0) return [];
   try {
     const { answer } = await client.ask(
       {

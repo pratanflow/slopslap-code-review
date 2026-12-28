@@ -139,7 +139,7 @@ describe('BR-04: save the outcome of every claim', () => {
       { kind: 'advisory', candidate: { claim: 'A1' }, outcome: 'valid', assessments: 1 },
     ]);
     expect(await prisma.reviewedBundle.findMany()).toMatchObject([
-      { paths: ['a.ts'], gaps: [], unsupported: 0, promptVersion: 'candidates-3' },
+      { paths: ['a.ts'], gaps: [], unsupported: 0, promptVersion: 'candidates-4' },
     ]);
   });
 

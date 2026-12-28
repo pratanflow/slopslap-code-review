@@ -240,6 +240,32 @@ describe('FR-REVIEW-001: let the model choose what else it must read', () => {
     expect(await result).toMatchObject({ defects: [wrongCall], unsupported: 0 });
   });
 
+  it('chooses from the change and the names alone, which costs less than the full files', async () => {
+    const { contents } = await choose([]);
+
+    expect(contents[0]).toContain('=== Diff of "src/first.ts" (modified) ===');
+    expect(contents[0]).not.toContain('=== Full changed file');
+    expect(contents[1]).toContain('=== Full changed file "src/first.ts" ===');
+  });
+
+  it('puts a chosen file before the full files, but does not let it fill the message', async () => {
+    const long = async (path: string) => 'x'.repeat(path === caller ? 100 : 60_000);
+    const { contents } = await choose(['src/a.ts', caller], long);
+
+    expect(contents[1]).not.toContain('=== Requested file "src/a.ts" ===');
+    expect(contents[1]!.indexOf('=== Requested file "src/page.ts" ===')).toBeLessThan(
+      contents[1]!.indexOf('=== Full changed file'),
+    );
+  });
+
+  it('does not ask for more if only a document changed', async () => {
+    const input = inputOf([{ path: 'README.md', status: 'added', patch: '@@ -0,0 +1 @@\n+Hello' }]);
+    const { ask } = await find({ ...input, bundles: [{ ...input.bundles[0]!, nearby: ['src/a.ts'] }] });
+
+    expect(ask).toHaveBeenCalledOnce();
+    expect(ask.mock.calls[0]![0].instructions).toBe(CANDIDATE_INSTRUCTIONS);
+  });
+
   it('reads at most five files, and only offered ones', async () => {
     const { read } = await choose(['.env', '../other/secret.ts', ...names, 'src/a.ts']);
 
@@ -448,6 +474,6 @@ describe('NFR-MAINT-003: identify the prompt that produced a result', () => {
     const hash = createHash('sha256').update(prompt).digest('hex').slice(0, 12);
 
     // If this fails, increase the version and update both values.
-    expect([CANDIDATE_PROMPT_VERSION, hash]).toEqual(['candidates-3', '5a505b6fe3e1']);
+    expect([CANDIDATE_PROMPT_VERSION, hash]).toEqual(['candidates-4', '603cbdfe240c']);
   });
 });
