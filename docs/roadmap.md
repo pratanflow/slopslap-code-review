@@ -32,7 +32,7 @@ Use LLM verification for the first release. Let measured errors, latency, and co
 
 ## 2. Milestones
 
-**Plan approved on 2026-12-20.** All twelve milestones are planned. M07 is the first opportunity to review the maintainer's own PR on GitHub. M12 covers the early beta rollout. Neither milestone depends on training a custom model.
+**Plan approved on 2026-12-20 and changed on 2026-12-28.** M07 is the first opportunity to review the maintainer's own PR on GitHub. M12 prepared a hosted beta, which is not planned any more. M13 makes Slopslap installable instead. No milestone depends on training a custom model.
 
 Each milestone names its direct dependencies. Acceptance criteria describe observable behavior. The definition of done identifies the evidence needed to close the milestone. Link that evidence to the [requirements](requirements.md) listed under each milestone. Record skipped checks and unresolved failures. The roadmap sets no calendar estimates.
 
@@ -222,6 +222,8 @@ Each milestone names its direct dependencies. Acceptance criteria describe obser
 
 #### M12 — Operate a recoverable Kubernetes early beta
 
+**Status.** Stopped on 2026-12-28 by [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md). The Kubernetes files, releases, rollbacks, and restores were built and rehearsed in a local cluster ([evidence](setup.md#18-m12-evidence)). The rollout to a hosted environment was not done and is not planned any more.
+
 **Objective.** Make the verified workflow available to early users with a tested rollback path.
 
 **Scope.** Kubernetes deployment, migration compatibility, backup restoration, operational monitoring, and controlled beta rollout.
@@ -235,6 +237,29 @@ Each milestone names its direct dependencies. Acceptance criteria describe obser
 **Definition of done.** Record the release decision and unresolved risks before inviting users. Keep a blocked rollout open. After rollout, verify an authorized beta review, record the deployed versions, and track the 99% completion and 99.5% monthly availability targets over their defined windows.
 
 **Traceability.** NFR-REL-003, NFR-REL-004, NFR-REL-005, NFR-REL-007, NFR-SEC-003, NFR-OBS-003, BR-08.
+
+### Self-hosting
+
+#### M13 — A user can install Slopslap on their own machine
+
+**Objective.** A user installs Slopslap with one command, sets it up in the browser, and gets reviews from the AI tool that is already on the machine.
+
+**Scope.** Four parts, each with its own pull request. The first comes first because the others depend on its result.
+
+| Part | Result | Requirements |
+| --- | --- | --- |
+| 1. AI tools | The worker reviews with Claude Code or Codex, limited so that code under review has no effect on the machine. OpenRouter keeps working. | FR-SETUP-003, NFR-SEC-009 |
+| 2. Setup in the browser | Setup code, GitHub App, operator, and choice of the AI tool. | FR-SETUP-002, FR-SETUP-003 |
+| 3. Changes without webhooks | Slopslap notices new revisions by asking GitHub. | FR-PR-001, NFR-PERF-006 |
+| 4. Installer | Install, start with the machine, update, and uninstall. | FR-SETUP-001, FR-SETUP-004 |
+
+**Dependencies.** M01–M10, [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md).
+
+**Acceptance criteria.** On a clean Linux machine without a public address, a user goes from the install command to a published review without editing a file. Hostile instructions in a pull request neither read a file nor run a command. An update during a review produces one summary.
+
+**Definition of done.** Record the tested systems and versions of the AI tools, and the skipped checks. Before others are invited to install it, resolve the terms of the providers and the license (OQ-08 and OQ-11).
+
+**Traceability.** FR-SETUP-001 through FR-SETUP-004, NFR-PERF-006, NFR-SEC-009.
 
 ## 3. Dependency Map
 
@@ -253,8 +278,9 @@ flowchart TD
     M08 --> M09["M09 · Feedback and usage"]
     M09 --> M10["M10 · Integrated system tests"]
     M10 --> M11["M11 · Evaluation evidence"]
-    M11 --> M12["M12 · Controlled Beta"]
+    M11 --> M12["M12 · Hosted beta (stopped)"]
     M10 -.->|Operational evidence| M12
+    M10 --> M13["M13 · Self-hosting"]
 ```
 
 | Handoff | Evidence the next milestone needs |
@@ -267,6 +293,8 @@ flowchart TD
 The beta path uses the existing LLM verification workflow. Custom model training, browser automation, and agent-generated fixes remain outside the critical path.
 
 ## 4. Release Strategy
+
+**Change of 2026-12-28.** There will be no hosted beta. The maintainer uses the self-hosted version first. A public release for others follows only when M13 is done, the terms of the AI providers are clear, a license is chosen, and the [quality decision](#42-early-beta-decision) is recorded. Each user then runs their own installation, so the maintainer cannot pause it. A serious problem needs a new version and a public notice. The sections below describe the earlier plan, and their checks of security, privacy, and quality still apply.
 
 **Decision** — Controlled Beta, approved on 2026-12-20. Limit early access to a small invited group. Explain known limitations before a participant connects a repository. Reviewers retain responsibility for checking changes and deciding whether to merge.
 
@@ -314,7 +342,9 @@ Review these risks at the milestone that first exposes them and again before exp
 | Repository data exposure | A synthetic marker appears in another repository's context, telemetry, or an unauthorized request. | Stop affected processing. Check repository scope and routing on initial calls, retries, and fallbacks. Repeat isolation and zero-retention checks before resuming. | M02–M03, M05–M06, M10 |
 | Duplicate reviews or comments | The same delivery creates multiple jobs, or a timeout leaves publication uncertain. | Reconcile the [transactional outbox](adr/0008-redis-and-bullmq.md), review state, and GitHub references. Replay the failure and verify one summary, one usage record per call, and no repeated inline comment. | M04, M07, M09 |
 | Provider dependency | An eligible endpoint disappears, throttles requests, or changes its terms. | Stop affected calls when no compliant route remains. Evaluate alternatives against privacy, quality, cost, and latency requirements before switching. | M06, M10–M12 |
-| Kubernetes operating burden | A rollout interrupts active jobs or rollback fails against the migrated schema. | Rehearse recovery and rollback on the target cluster. Measure time to resumed processing and check for duplicate publication. Hold expansion if recovery fails. | M10, M12 |
+| Code under review controls an AI tool | A test request with hostile instructions reads a file or runs a command. | Do not offer the tool. Repeat the test for each new version. | M13 |
+| Provider forbids or limits the use | The terms change, sign-ins stop working, or reviews often wait for the limit of a plan. | Offer an API key or OpenRouter instead. Check the terms before each public release. | M13 |
+| Installations differ | The installer fails on a system or with a tool version that was not tested. | List what was tested. Check before changing anything, and name what is missing. | M13 |
 | Low-quality generated code | A large change duplicates business rules or passes tests that omit the affected user flow. | Trace each behavior change to an acceptance criterion. Exercise the affected flow with repeatable fixtures and retain a regression case for each fix. | M01–M12 |
 | Maintainer overload | Unresolved incidents and manual release checks repeatedly displace planned work. | Prioritize reliability fixes, automate repeated checks, and defer optional work. Revisit the support workload before inviting more users. | M07–M12 |
 | Overengineering | A proposed service, queue, or abstraction has no demonstrated workload or ownership need. | Identify the requirement or measured bottleneck. Test a smaller change first and record significant architecture changes in an ADR. | M01–M12 |
@@ -358,7 +388,7 @@ Offer a user-triggered action to start a coding agent. Recheck permissions and t
 ### Documentation progress
 
 - [x] Section 1 — Product First delivery strategy approved.
-- [x] Section 2 — Twelve milestones approved. Implementation and acceptance checks remain pending.
+- [x] Section 2 — Twelve milestones approved. M13 added on 2026-12-28 for self-hosting, and M12 stopped.
 - [x] Section 3 — Mapped milestone dependencies and evidence handoffs.
 - [x] Section 4 — Controlled Beta strategy approved. Release readiness remains unverified.
 - [x] Section 5 — Ten risks mapped to warning signs, mitigations, and milestones.

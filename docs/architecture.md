@@ -14,6 +14,18 @@ Slopslap helps solo developers and small teams review GitHub pull requests. The 
 
 The [software requirements](requirements.md) define acceptance criteria. [Section 3](#3-design-principles) explains the process boundaries. [Section 5](#5-container-diagram) maps those boundaries to the approved application stack and identifies the remaining infrastructure decisions.
 
+### Change to self-hosting
+
+**Direction of 2026-12-28, not built yet.** Slopslap becomes software that users install on their own Linux machine. This document describes the current system. Three decisions change it in [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine):
+
+| Today | Planned | Record |
+| --- | --- | --- |
+| Containers, or Kubernetes for a hosted beta | Docker Compose on one machine, with the worker as a systemd service | [0020](adr/0020-self-hosted-on-one-linux-machine.md) |
+| Every request goes through OpenRouter | Claude Code, Codex, or OpenRouter, chosen in the dashboard | [0021](adr/0021-use-installed-ai-tools.md) |
+| GitHub sends webhooks | Slopslap asks GitHub about once a minute. Webhooks are optional. | [0022](adr/0022-ask-github-for-changes.md) |
+
+[Section 15](#15-deployment-architecture) shows the planned installation.
+
 ## 2. Architecture Drivers
 
 These drivers translate approved requirements into design constraints. The performance figures are early beta targets awaiting validation.
@@ -142,7 +154,7 @@ Python, PyTorch, and Hugging Face support separate training and evaluation exper
 
 ### 5.3 Deployment boundaries
 
-[ADR 0006](adr/0006-docker-and-local-kubernetes.md) covers Docker packaging and local Kubernetes practice with kind. [ADR 0010](adr/0010-kubernetes-for-early-beta.md) selects Kubernetes for the early beta. The hosting provider remains open. [ADR 0019](adr/0019-kustomize-and-migration-first-releases.md) describes the releases.
+[ADR 0006](adr/0006-docker-and-local-kubernetes.md) covers Docker packaging and local Kubernetes practice with kind. [ADR 0010](adr/0010-kubernetes-for-early-beta.md) selects Kubernetes for the early beta. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md) replaces that plan with an installation on the machine of the user. [ADR 0019](adr/0019-kustomize-and-migration-first-releases.md) describes releases to Kubernetes, which remain a tested example.
 
 ### 5.4 Application storage
 
@@ -359,6 +371,8 @@ Public visibility alone never grants access to a report. Manual reviews, ratings
 
 ### 11.2 Repository data and inference
 
+This section describes requests through OpenRouter. For installed AI tools, [NFR-SEC-009](requirements.md#nfr-sec-009--limit-installed-ai-tools) and [ADR 0021](adr/0021-use-installed-ai-tools.md) apply once they are built.
+
 Before connection, explain what leaves Slopslap and which providers may process it. Limit retrieval to the authorized repository and revision. Exclude unrelated files and credential values. Each request also includes the project files `AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`, `setup.py`, and `requirements.txt` from the folders of the changed files and the folders above. Before the review of a bundle, the model may choose up to five more code files, and a check that stays uncertain may ask for up to three. For this, the model sees the names of at most 300 code files of the repository, and only those can be read. Treat repository text, pull request descriptions, and model output as untrusted data. They cannot expand retrieval permissions, execute code, change routing, or authorize a merge. Render findings as inert content.
 
 Verify provider terms and settings, disable optional sharing and content logging, and require both zero data retention and no training for every inference call. Apply the rules to public and private repositories, including verification, additional context, retries, and fallback routes. Stop affected work if no compliant route exists. Exclude user data and feedback from training.
@@ -454,7 +468,34 @@ Reads and reprocessing never extend retention. Aggregates must remain useful aft
 
 ## 15. Deployment Architecture
 
-[ADR 0010](adr/0010-kubernetes-for-early-beta.md) selects Kubernetes for the early beta. [ADR 0006](adr/0006-docker-and-local-kubernetes.md) continues to govern Docker packaging and optional local practice with kind.
+### Planned installation
+
+[ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md) puts all parts on one Linux machine. This is not built yet.
+
+```mermaid
+flowchart TB
+    browser["Browser"] --> web
+    subgraph machine["Linux machine of the user"]
+        subgraph docker["Docker Compose"]
+            web["Dashboard"] --> api["API"]
+            api --> db[("PostgreSQL")]
+            api --> redis[("Redis")]
+        end
+        worker["Worker<br/>systemd service of the user"] --> db
+        worker --> redis
+        worker -->|One question| cli["Claude Code or Codex<br/>without tools"]
+    end
+    api -->|New revisions| github["GitHub"]
+    worker -->|Code, results| github
+    cli --> provider["Provider of the AI tool"]
+    worker -.-> router["OpenRouter<br/>as an alternative"]
+```
+
+The ports are only open on the machine itself. An update saves a backup, migrates the database, and then replaces the API, dashboard, and worker.
+
+### Kubernetes
+
+[ADR 0010](adr/0010-kubernetes-for-early-beta.md) selected Kubernetes for a hosted beta, which is not planned any more. The files and the rehearsal below stay as a tested example. [ADR 0006](adr/0006-docker-and-local-kubernetes.md) continues to govern Docker packaging and optional local practice with kind.
 
 ```mermaid
 flowchart TB
@@ -517,7 +558,7 @@ The decision records explain the alternatives considered and when to revisit eac
 | Area | Accepted decision | Record |
 | --- | --- | --- |
 | Authorization | Apply current GitHub repository permissions. | [0001](adr/0001-use-github-repository-permissions.md) |
-| Inference | Route review and verification through eligible OpenRouter endpoints. | [0002](adr/0002-use-openrouter-for-mvp-inference.md) |
+| Inference | Route review and verification through eligible OpenRouter endpoints. Installed AI tools are planned. | [0002](adr/0002-use-openrouter-for-mvp-inference.md), [0021](adr/0021-use-installed-ai-tools.md) |
 | Integration | Use a GitHub App with separate user and installation access. | [0003](adr/0003-use-a-github-app.md) |
 | Backend | Share a modular codebase across API and worker processes. | [0004](adr/0004-modular-monolith-with-background-workers.md) |
 | Application and research | Use Next.js, NestJS, and TypeScript for application work. Use Python, PyTorch, and Hugging Face for research. | [0005](adr/0005-application-and-research-stack.md) |
@@ -525,7 +566,8 @@ The decision records explain the alternatives considered and when to revisit eac
 | Storage | Use PostgreSQL, Prisma ORM, Prisma Migrate, and JSONB. | [0007](adr/0007-postgresql-and-prisma.md) |
 | Background jobs | Dispatch through a transactional outbox to Redis and BullMQ. Monitor with Bull Board. | [0008](adr/0008-redis-and-bullmq.md) |
 | Removal | Apply the 720-hour disconnect window to confirmed removal. | [0009](adr/0009-repository-removal-recovery.md) |
-| Early beta | Orchestrate application workloads on Kubernetes. | [0010](adr/0010-kubernetes-for-early-beta.md) |
+| Installation | Planned. Docker Compose and a systemd service on one Linux machine. Replaces Kubernetes for a hosted beta. | [0020](adr/0020-self-hosted-on-one-linux-machine.md), before [0010](adr/0010-kubernetes-for-early-beta.md) |
+| GitHub events | Planned. Ask GitHub regularly, with webhooks as an option. One GitHub App for each installation. | [0022](adr/0022-ask-github-for-changes.md) |
 | Sign-in and sessions | Use Better Auth with GitHub sign-in and PostgreSQL sessions. | [0014](adr/0014-use-better-auth-for-sign-in.md) |
 | Live review retrieval | Read the diff and selected files by commit through the GitHub API. Keep them in memory. | [0015](adr/0015-selective-retrieval-for-live-reviews.md) |
 | Operational records | Keep review traces in PostgreSQL. Write logs as JSON lines without error messages. | [0016](adr/0016-operational-records.md) |
@@ -541,7 +583,8 @@ The decision records explain the alternatives considered and when to revisit eac
 | Redis and PostgreSQL | Dispatch and recovery must reconcile two stores. | Reconciliation costs outweigh the benefit of separate queue capacity. |
 | Evidence-based verification | Missing intent may leave questions unresolved. A verified code claim still cannot demonstrate a browser interaction. | Labeled evaluations or observed sessions show where more evidence would improve decisions. |
 | Restricted inference routing | Fewer eligible providers can increase latency or leave gaps. | Reassess compliant endpoints when coverage or latency suffers. Keep privacy requirements in force. |
-| Kubernetes during beta | The maintainer takes on additional release and recovery work. | Track operating time, cost, and missed reliability targets. |
+| Worker outside Docker | It has the rights of the user, so the AI tools must be limited strictly. | A tool cannot be limited, or containers can use the tools without their credentials. |
+| Accounts of the user for AI | Slopslap cannot enforce retention, cost, or availability. | A provider forbids the use, or users need stronger guarantees. |
 
 GitHub publication and PostgreSQL updates can fail independently. A timeout can leave the visible summary briefly behind the dashboard. Reconcile by revision and publication reference before retrying. A last-minute change on GitHub can still race the final eligibility check. Exercise that case in integration testing.
 
@@ -557,7 +600,7 @@ The [requirements register](requirements.md#9-open-questions) tracks cross-docum
 | Scheduling and recovery | Choose the dispatcher process, claim expiry, and reconciliation interval. Prove recovery within 300 seconds under interruption. |
 | Dashboard updates | Compare refresh traffic and end-to-end freshness against the five-second target. |
 | Storage | Validate indexes, pool sizes, backup restoration, and deletion enforcement against representative data. |
-| Beta operations | Choose cluster provider and management model, database and Redis placement, secret storage, and the collection of logs. Document cost and recovery responsibilities. |
+| Self-hosting (OQ-08 to OQ-11) | Check the terms of the providers, the limits of the AI tools, the setup of the GitHub App, and choose a license. |
 | Inference and quality (OQ-03, OQ-04) | Select eligible models, budgets, independent datasets, and evaluation thresholds before final testing. |
 | Performance and human effort (OQ-05, OQ-06) | Define larger workloads and a comparable baseline for observed review sessions. |
 | Training policy (OQ-07) | Keep user data excluded. Any future consent proposal requires separate review. |
@@ -567,4 +610,5 @@ The [requirements register](requirements.md#9-open-questions) tracks cross-docum
 - [x] Sections 1–5 cover scope, drivers, principles, and runtime boundaries.
 - [x] Sections 6–19 document the approved component design, workflows, operational plan, and remaining decisions.
 - [x] ADRs 0001–0010 record accepted decisions.
+- [x] Change to self-hosting documented on 2026-12-28 in ADRs 0020–0022. Implementation remains pending.
 - [x] All 19 sections approved on 2026-12-19. Implementation and validation remain pending.

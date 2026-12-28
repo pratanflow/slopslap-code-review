@@ -222,6 +222,8 @@ The MVP focuses on reviewing GitHub pull requests and checking candidate finding
 
 Research on fine-tuning the Risk Classifier and Finding Verifier can proceed alongside MVP development. Releasing the MVP does not depend on training or deploying either model.
 
+- **Installation** — Planned, not built yet. Users install Slopslap on their own Linux machine with one command, open it in the browser, connect GitHub, and choose an AI tool that is already installed there, such as Claude Code or Codex. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md) record the decisions of 2026-12-28.
+
 ### Out of Scope
 
 - Browser automation, video replay, and automatic test data seeding.
@@ -229,6 +231,8 @@ Research on fine-tuning the Risk Classifier and Finding Verifier can proceed alo
 - Agent-generated fixes and stacked pull requests for those fixes.
 - GitLab and Bitbucket integrations.
 - Billing, subscriptions, and enterprise administration.
+- A version that the maintainer hosts for others.
+- Installation on Windows or macOS.
 
 ## 10. Success Metrics
 
@@ -277,6 +281,8 @@ Report the underlying counts. If a sample contains no known critical defects, cr
 | Available context is sufficient to interpret the change. | Missing requirements can make intended behavior look like a defect. | Examine disputed findings against documented intent and record cases where the evidence is inconclusive. |
 | Feedback represents the quality of the full review. | Users may rate only obvious errors or especially useful findings. | Compare rated and unrated findings in an independently assessed sample and report feedback coverage. |
 | Repeated reviews remain affordable and timely. | Large diffs and frequent updates may increase cost and delay feedback. | Compare total cost, latency, and repeated findings by change size and revision count. |
+
+Reviewing with installed AI tools adds two more assumptions, also pending validation. Users already have such a tool and accept that its limits also apply to reviews. The terms of the provider allow this use.
 
 Repository access also creates a confidentiality risk. Review the source code, prompts, and logs that cross system boundaries, then define access and retention requirements before evaluating private repositories.
 

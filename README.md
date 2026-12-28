@@ -24,7 +24,7 @@ AI makes it cheap to write a large pull request, but not to check one. Many AI r
 
 Slopslap is a GitHub App with a dashboard that separates **finding** a problem from **proving** it. One model call proposes defects. A second one checks each claim against the code and can ask for more files. The report shows what was confirmed, what remains an open question, and which files were not reviewed. A person always decides whether to merge.
 
-> **Status:** The planned MVP features are built and run locally, in Docker, and in a local Kubernetes cluster. There is no hosted version yet, and the review quality is [still being measured](#evaluation).
+> **Status:** The planned MVP features are built and run locally, in Docker, and in a local Kubernetes cluster. The next step is a [self-hosted version](#whats-next) that you install on your own Linux machine. The review quality is [still being measured](#evaluation).
 
 ## Features
 
@@ -130,7 +130,7 @@ The [architecture document](docs/architecture.md) covers the data model, workflo
 
 **Process**
 - More than 1,000 automated tests cover the API, worker, and dashboard.
-- [19 architecture decision records](docs/adr/) explain the options considered and their costs.
+- [22 architecture decision records](docs/adr/) explain the options considered and their costs.
 - [Requirements](docs/requirements.md) have IDs that link them to milestones and tests.
 
 ## Evaluation
@@ -208,7 +208,7 @@ docs/         Product, architecture, decisions, and experiments
 
 - Have people check the labels, then measure the review quality again
 - Improve the detection of defects in large pull requests
-- Choose the hosting and open an invitation-only beta
+- **Make it self-hosted.** One command installs Slopslap on a Linux machine, and you set it up in the browser. It will review with the AI tools that are already installed there, such as Claude Code or Codex, and work without a public address. The [plan](docs/roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine) has four parts. None of them is built yet.
 - Later: [browser testing, visual evidence, and suggested fixes](docs/roadmap.md#6-future-roadmap)
 
 ## License
