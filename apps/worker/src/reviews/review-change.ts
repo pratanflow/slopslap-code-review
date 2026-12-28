@@ -14,6 +14,19 @@ import type { ReviewCheckpoints } from './review-checkpoints.js';
 const CONCURRENT_BUNDLES = 3;
 const CONCURRENT_CHECKS = 3;
 
+/** Where the steps of a review are saved. The evaluation keeps them in memory instead of the database. */
+export type ReviewSteps = Pick<
+  ReviewCheckpoints,
+  | 'keepOnly'
+  | 'meter'
+  | 'findOpen'
+  | 'saveCandidates'
+  | 'saveBundleFailure'
+  | 'saveFirstVerdict'
+  | 'saveVerification'
+  | 'saveFindingFailure'
+>;
+
 /**
  * Find and verify the candidates of a whole change, and save every step. Work that an earlier attempt finished is
  * not repeated. Returns the failures that may pass, for which a retry is worthwhile. Other failures are saved.
@@ -22,7 +35,7 @@ export async function reviewChange(
   input: ReviewInput,
   model: string,
   client: Pick<InferenceClient, 'ask'>,
-  checkpoints: ReviewCheckpoints,
+  checkpoints: ReviewSteps,
   signal: AbortSignal,
 ): Promise<TransientInferenceError[]> {
   await checkpoints.keepOnly(input.bundles, input.baseSha);
@@ -36,7 +49,7 @@ async function reviewBundle(
   input: ReviewInput,
   model: string,
   client: Pick<InferenceClient, 'ask'>,
-  checkpoints: ReviewCheckpoints,
+  checkpoints: ReviewSteps,
   signal: AbortSignal,
 ): Promise<TransientInferenceError[]> {
   const reviewer = checkpoints.meter(client, 'candidates');

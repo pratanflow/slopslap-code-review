@@ -245,6 +245,68 @@ With a simulated model, it takes about six minutes and costs nothing. It measure
 
 With a real model, it only measures 20 reviews of 1,000 changed lines, five at a time. This sends made-up code. A run with Claude Haiku 5.5 took four and a half minutes and cost $0.90. Set `MEASURE_MODEL` to the name of the model and `OPENROUTER_API_KEY` to a working key.
 
+### Evaluate the reviews
+
+The evaluation reviews cases whose defects are already known, and counts what was found, missed, and wrongly claimed ([protocol](experiments.md#1-evaluation-protocol)). It uses the code of the worker, but no database, queue, or GitHub. pnpm runs it in `apps/worker`, so relative paths start there.
+
+`apps/worker/evaluation/smoke` has five made-up cases. The tests review them with scripted answers. Check a dataset without asking a model:
+
+```sh
+pnpm build
+pnpm --filter @slopslap/worker evaluate validate evaluation/smoke --partition smoke
+```
+
+The next steps ask a real model, so they need `OPENROUTER_API_KEY` in `apps/worker/.env` and cost money.
+
+1. Ask for candidates and report all of them (B1). The command prints the ID of the run.
+
+   ```sh
+   pnpm --filter @slopslap/worker evaluate run evaluation/smoke --partition smoke --experiment EXP-001 --model <model>
+   ```
+
+2. Verify the same candidates (B2).
+
+   ```sh
+   pnpm --filter @slopslap/worker evaluate run evaluation/smoke --partition smoke --experiment EXP-002 --model <model> --candidates <first run>
+   ```
+
+3. Decide what each reported defect is. Write one line for each into `apps/worker/runs/<first run>/decisions.jsonl`. Both runs use this file. `score` lists the reports that still have no decision.
+
+   ```json
+   {"findingId":"orders/1a2b3c4d/0","verdict":"match","defectId":"orders-1","decidedBy":"human","rationale":"Both blame the missing check of the owner.","hasSupportingEvidence":true}
+   ```
+
+   `verdict` is `match`, `refuted`, or `missing-reference` for a true report that the labels do not have. Correct the labels and use a new dataset version in that case. Only `match` has a `defectId`. `hasSupportingEvidence` is `null` if nobody judged it.
+
+4. Show the scores and compare the runs. Neither command asks a model.
+
+   ```sh
+   pnpm --filter @slopslap/worker evaluate score evaluation/smoke <run>
+   pnpm --filter @slopslap/worker evaluate compare evaluation/smoke <first run> <second run>
+   ```
+
+The exit status is 1 for invalid input, and 2 if a case failed, a decision is missing, or two runs cannot be compared. Add `--json` for every detail.
+
+A quality decision needs `--criteria <file>` with the same file for both runs. Without it, the decision is inconclusive. The `final` partition always needs it. All shares are between 0 and 1:
+
+```json
+{"minimumPrecision":0.0,"minimumRecall":0.0,"minimumCriticalRecall":0.0,"minimumCases":1,"minimumDefects":1,"minimumCriticalDefects":1}
+```
+
+These values only show the form. The real ones follow from the pilot.
+
+A dataset is a folder:
+
+| File | Content |
+| --- | --- |
+| `dataset.json` | The version |
+| `cases.jsonl` | One case for each line, with its group, partition, source, and permitted uses |
+| `labels.jsonl` | The known defects of each case. The reviewer never sees them. |
+| `workspaces/<case>/change.json` | The changed files with their patches, as GitHub lists them |
+| `workspaces/<case>/files/` | The files of the reviewed revision |
+
+`validate` names the actual checksum of a new or changed case. Copy it into `cases.jsonl` after you have checked the files. Outside the `smoke` partition, labels must come from a person.
+
 These rules come from [NFR-MAINT-001](requirements.md#nfr-maint-001--keep-requirements-and-tests-traceable) and [NFR-MAINT-002](requirements.md#nfr-maint-002--make-behavior-repeatable-without-live-services).
 
 ## 7. Troubleshooting

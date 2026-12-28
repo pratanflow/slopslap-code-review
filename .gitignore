@@ -29,3 +29,6 @@ packages/backend/src/generated/
 *.backup
 *.backup.unfinished
 *.pem
+
+# Evaluation runs
+apps/worker/runs/

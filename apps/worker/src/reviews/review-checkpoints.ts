@@ -302,7 +302,7 @@ export class ReviewCheckpoints {
 }
 
 /** The same revisions always give the same bundles, so the names are enough. */
-function keyOf({ files }: Bundle, baseSha: string): string {
+export function keyOf({ files }: Bundle, baseSha: string): string {
   const names = JSON.stringify([baseSha, ...files.map(({ path }) => path).sort()]);
   return createHash('sha256').update(names).digest('hex');
 }

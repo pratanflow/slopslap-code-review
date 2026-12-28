@@ -1,0 +1,10 @@
+{
+  "files": [
+    {
+      "filename": "src/submit.ts",
+      "status": "added",
+      "changes": 5,
+      "patch": "@@ -0,0 +1,5 @@\n+import { mustConfirmAddress } from './rules.js';\n+\n+export function isSubmitDisabled(edited: boolean, addressConfirmed: boolean) {\n+  return edited && mustConfirmAddress && !addressConfirmed;\n+}"
+    }
+  ]
+}
