@@ -86,14 +86,20 @@ function describeReport(
       ...[`   Cause: ${rootCause}`, `   Trigger: ${trigger}`, `   Impact: ${impact}`],
     ]),
   ].join('\n');
-  // The claim comes from a model that read untrusted code. It must not control the terminal.
-  return text.replace(/[\p{Cc}\p{Cf}]/gu, (character) => (character === '\n' ? character : ' '));
+  return forTerminal(text);
 }
 
-const describeLines = ({ path, startLine, endLine }: ReferenceDefect['location']) =>
+/** Untrusted code, and what a model wrote after it read some, must not control the terminal. */
+export const forTerminal = (text: string) =>
+  text.replace(/[\p{Cc}\p{Cf}]/gu, (character) => (character === '\n' ? character : ' '));
+
+export const describeLines = ({ path, startLine, endLine }: ReferenceDefect['location']) =>
   `${path}:${startLine}${endLine > startLine ? `-${endLine}` : ''}`;
 
-function showCode({ path, startLine, endLine }: ReferenceDefect['location'], sources: Map<string, string>): string[] {
+export function showCode(
+  { path, startLine, endLine }: ReferenceDefect['location'],
+  sources: Map<string, string>,
+): string[] {
   const { lines } = numberSource(sources.get(path) ?? '');
   return lines.slice(Math.max(0, startLine - 1 - CONTEXT_LINES), endLine + CONTEXT_LINES);
 }

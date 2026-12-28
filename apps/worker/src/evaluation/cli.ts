@@ -1,27 +1,38 @@
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ConfigError, requireValue } from '@slopslap/backend';
 import { InferenceClient } from '../inference/inference-client.js';
 import { auditJudges } from './audit.js';
+import { type Collected, collectCases } from './collect.js';
 import { compareRuns } from './compare.js';
 import {
+  checksumOf,
+  evaluationCase,
   EvaluationError,
+  labels,
   PARTITIONS,
   type Partition,
   parseJson,
   readDataset,
+  readLines,
   readText,
   requireHostedUse,
 } from './dataset.js';
 import { decideReports, type Prompt } from './decide.js';
 import { findReports } from './find-references.js';
 import { judgeReports } from './judge.js';
+import { labelCases } from './label.js';
 import { runDataset } from './run-dataset.js';
 import { criteria, RunStore } from './run-record.js';
 import { scoreRun } from './score.js';
+import { readDrafts, readLinesIfAny, readSources } from './sources.js';
 import { showAudits, showComparison, showJudgment, showPairs, showReport } from './show.js';
 
 const USAGE = `Usage:
+  evaluate collect <dataset>
+      Rebuild the files of real pull requests from GitHub, and compare them with the recorded checksums.
+  evaluate label <dataset>
+      Check the suggested defects yourself. Only what you confirm becomes a label.
   evaluate validate <dataset> --partition <name>
       Check a dataset without asking a model.
   evaluate run <dataset> --partition <name> --experiment <id> --model <name> [--criteria <file>] [--candidates <run>]
@@ -38,9 +49,10 @@ const USAGE = `Usage:
       Compare two saved runs.
 
 --partition is smoke, development, or final. --runs <directory> says where the runs are. The default is "runs" in the
-current directory. --json prints everything as JSON.
+current directory. --clones <directory> says where collect keeps the repositories. The default is "clones". --json
+prints everything as JSON.
 
-Exit status: 0 if the work is complete, 1 if the input is not valid, 2 if a run or its decisions are incomplete.`;
+Exit status: 0 if the work is complete, 1 if the input is not valid, 2 if cases, answers, or decisions are missing.`;
 
 const INCOMPLETE = 2;
 
@@ -92,10 +104,45 @@ export async function main(
   };
 
   switch (command) {
+    case 'collect': {
+      need(1);
+      const cases = readLinesIfAny(join(directory, 'cases.jsonl'), evaluationCase);
+      const report = ({ caseId, status, checksum, problem, seconds }: Collected) =>
+        values.json || print(`${caseId}: ${[status, checksum, problem].filter(Boolean).join(', ')} (${seconds} s)`);
+      const sources = readSources(directory);
+      const collected = await collectCases(directory, resolve(values.clones), sources, cases, report, signal);
+      const complete = collected.filter(({ status }) => status === 'complete').length;
+      const excluded = sources.filter(({ disposition }) => disposition !== 'accepted');
+      show(
+        { collected, excluded },
+        [
+          `${complete} of ${collected.length} cases are complete.`,
+          ...excluded.map(({ caseId, disposition, reason }) => `${caseId} is ${disposition}: ${reason}`),
+        ].join('\n'),
+      );
+      return complete === collected.length ? 0 : INCOMPLETE;
+    }
+    case 'label': {
+      need(1);
+      if (!prompt) throw new EvaluationError('This command needs a terminal.');
+      const cases = readLines(join(directory, 'cases.jsonl'), evaluationCase);
+      const labelled = readLinesIfAny(join(directory, 'labels.jsonl'), labels).map(({ caseId }) => caseId);
+      const checksums = new Map(cases.map(({ caseId, checksum }) => [caseId, checksum]));
+      for (const [caseId, checksum] of checksums) {
+        if (checksumOf(join(directory, 'workspaces', caseId)) === checksum) continue;
+        throw new EvaluationError(`The files of ${caseId} do not have the recorded checksum. Run collect again.`);
+      }
+      const progress = await labelCases(
+        ...([directory, readDrafts(directory), checksums, new Set(labelled)] as const),
+        ...([print, prompt] as const),
+      );
+      print(`\n${progress.labelled} of ${progress.cases} cases have labels. ${progress.open} suggestions are open.`);
+      return progress.labelled === progress.cases ? 0 : INCOMPLETE;
+    }
     case 'validate': {
       need(1);
-      const { version, checksum, cases, labels } = readDataset(directory, readPartition(values.partition));
-      const defects = [...labels.values()].flatMap((one) => one.defects);
+      const { version, checksum, cases, labels: known } = readDataset(directory, readPartition(values.partition));
+      const defects = [...known.values()].flatMap((one) => one.defects);
       const critical = defects.filter(({ severity }) => severity === 'critical').length;
       const summary = { version, checksum, cases: cases.length, defects: defects.length, critical };
       show(
@@ -196,7 +243,8 @@ function readArguments(args: string[]) {
       allowPositionals: true,
       options: {
         ...{ partition: option, experiment: option, model: option, criteria: option, candidates: option },
-        ...{ runs: { type: 'string', default: 'runs' }, json: { type: 'boolean', default: false } },
+        ...{ runs: { type: 'string', default: 'runs' }, clones: { type: 'string', default: 'clones' } },
+        ...{ json: { type: 'boolean', default: false } },
       },
     });
   } catch (error) {

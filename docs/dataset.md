@@ -145,7 +145,39 @@ Keep the clone, Git object store, other workspaces, and evaluator records outsid
 - **Missing evidence.** Simulate an unavailable head revision. Record the exclusion and preserve the other cases for reuse.
 - **Defect evidence.** For each fix example, record the test environment and before-and-after results. A human must confirm that the observed difference addresses the claim under the [annotation protocol](research.md#113-ground-truth-and-annotation-strategy).
 
-**Validation status** — Pending. The pilot must record successful reconstructions, exclusions, collection time, and storage use before comparing the cost of full and selective retrieval.
+**Validation status** — The first three checks passed on 2026-12-28. The [results](#35-pilot-collection-results) are below. Defect evidence awaits the confirmation of a person.
+
+### 3.5 Pilot collection results
+
+**Status** — Collected on 2026-12-28. The labels are suggestions of a model until a person has checked them with [`evaluate label`](setup.md#evaluate-real-pull-requests). None of them is Gold yet.
+
+| Language | Candidates | Rebuilt | Excluded | Suggested defects |
+| --- | --- | --- | --- | --- |
+| TypeScript | 6 | 5 | 1 | 20 |
+| Python | 5 | 4 | 1 | 21 |
+
+[`sources.jsonl`](../apps/worker/evaluation/pilot/sources.jsonl) has the commits, the license, the permitted uses, and the reason for each decision. ReviewBench is pinned at commit `64281f31df08`.
+
+- **Excluded.** `simnaut/emdash#2` changes 408 files, more than GitHub lists in a comparison. `gagneurlab/PROTRIDER#10` has no license at the reviewed commit, so it is quarantined.
+- **Permissions.** The other nine repositories have an MIT or BSD license at the reviewed commit. It covers evaluation, also with a hosted model. Training was not checked. The code stays out of this repository, although the licenses permit copies with their notice.
+- **Use.** All nine are development material. Their repositories must not appear in the final test.
+- **Privacy.** The review hides credentials before a model sees them, and found values that look like some in four cases. Names and addresses of authors inside the files were not removed.
+- **Discrepancies.** For `TechDebtMCP#135` and `statswales-frontend#626`, ReviewBench lists fewer or more changed lines than its own commits contain. The commits are used. All confirmed findings are in files that they change.
+- **Cost.** Full history of the nine repositories takes 70 MB. A first run took 10 seconds and a repeated one 2 seconds. Selective retrieval would save little here.
+- **Reproducibility.** Two runs with new clones gave the same checksums.
+
+Of the 104 confirmed ReviewBench findings in the seven rebuilt cases, 50 became 39 suggested defects. The other 54 were left out: most are advice about tests, documentation, or structure, and the rest are wrong, intended, or cannot happen at the reviewed commit. [`drafts.jsonl`](../apps/worker/evaluation/pilot/drafts.jsonl) names the reason for each. No suggestion is critical, because ReviewBench does not use that level.
+
+Both fixes could be reconstructed as end-to-end cases, because the pull request that introduced the defect was found. The case reviews that earlier pull request, and the fix stays with the evaluator.
+
+| Fix | Introduced by | Behavior | Before the introduction | After it | After the fix | Regression test of the fix |
+| --- | --- | --- | --- | --- | --- | --- |
+| Zod #6789 | #5587, `bf96635d` | `fromJSONSchema` with `allOf` and one closed member, given a forbidden key | Rejected | Accepted | Rejected | Fails before the fix, passes after |
+| HTTPX #3116 | #1840, `ff9813e8` | `send` with a new `httpx.Request` to a silent server, client timeout of 0.3 s | Timeout | No answer after 2.5 s | Timeout | Fails before the fix, passes after |
+
+The HTTPX result is the same for `Client` and `AsyncClient`. Environment: Linux, Node.js 26 with Vitest 4, and Python 3.11 with httpcore 0.13.7 for the introduction and 1.0.4 for the fix.
+
+The suggestions for `Codebase-Conversion` come from reading only. Its code was not run.
 
 ## 4. Data Schema
 
@@ -636,7 +668,7 @@ Record which checks passed, failed, or could not run. If a source revision is un
 
 - [x] Section 1 — Dataset purposes, build order, and safeguards approved.
 - [x] Section 2 — Source survey, pilot scope, and admission checks approved. Individual sources still require verification.
-- [x] Section 3 — Full clones and isolated historical review workspaces approved for offline collection. Pilot checks remain pending.
+- [x] Section 3 — Full clones and isolated historical review workspaces approved for offline collection. The pilot is collected, and its labels await a person.
 - [x] Section 4 — Record groups, assessment dimensions, and storage formats approved.
 - [x] Section 5 — Validity, evidence sufficiency, expected verdicts, and finding categories approved.
 - [x] Section 6 — Gold adjudication, Silver screening, and random human audits approved. Audit parameters await pilot evidence.

@@ -16,7 +16,7 @@ const id = z.string().regex(/^[a-z0-9][a-z0-9-]*$/);
 const severity = z.enum(['critical', 'high', 'medium', 'low']);
 
 /** One change to review. Nothing here may tell the reviewer what is wrong with it. */
-const evaluationCase = z.strictObject({
+export const evaluationCase = z.strictObject({
   caseId: id,
   source: z.enum(['synthetic', 'pull-request']),
   /** Forks, related repositories, and variants of a synthetic case share a group. */
@@ -49,7 +49,7 @@ const referenceDefect = z.strictObject({
 export type ReferenceDefect = z.infer<typeof referenceDefect>;
 
 /** The independent answer for one case. An empty list says that somebody looked and found nothing. */
-const labels = z.strictObject({
+export const labels = z.strictObject({
   caseId: id,
   labelledBy: z.enum(['human', 'fixture']),
   labelledAt: z.iso.date(),
@@ -68,6 +68,8 @@ const change = z.strictObject({
     }),
   ),
 });
+
+export type ChangeFile = z.infer<typeof change>['files'][number];
 
 export interface Dataset {
   directory: string;
@@ -112,8 +114,10 @@ export function readDataset(directory: string, partition: Partition): Dataset {
     const actual = checksumOf(join(directory, 'workspaces', caseId));
     if (actual !== checksum)
       problems.push(`The files of ${caseId} do not have the recorded checksum. They have ${actual}.`);
-    for (const { defectId, location } of own?.defects ?? []) {
-      const source = openWorkspace(directory, caseId).contents.get(location.path);
+    if (!own?.defects.length) continue;
+    const { contents } = openWorkspace(directory, caseId);
+    for (const { defectId, location } of own.defects) {
+      const source = contents.get(location.path);
       const isInside =
         source !== undefined && location.startLine <= location.endLine && location.endLine <= source.split('\n').length;
       if (!isInside) problems.push(`${defectId} points to lines that ${caseId} does not have.`);
