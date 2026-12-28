@@ -134,7 +134,7 @@ describe('smoke benchmark: verification of the same candidates', () => {
           severity: { count: 3, of: 4 },
         },
       },
-      resources: { requests: 6, inputTokens: 600, outputTokens: 60 },
+      resources: { requests: 10, inputTokens: 1000, outputTokens: 100 },
     });
     expect(after.report.scores).toMatchObject({
       ...{ detected: 3, refuted: 0, missed: 2 },
@@ -144,10 +144,10 @@ describe('smoke benchmark: verification of the same candidates', () => {
       outcomes: { defect: { valid: 4, invalid: 2, unresolved: 1 }, advisory: { valid: 1 } },
     });
     // The verified pipeline also pays for the candidates.
-    expect(after.report.resources).toMatchObject({ requests: 14, inputTokens: 1400 });
-    expect(after.report.resources.cost).toBeCloseTo(0.14);
-    expect(after.report.resources.costPerPullRequest).toBeCloseTo(0.028);
-    expect(after.report.resources.costPerValidFinding).toBeCloseTo(0.035);
+    expect(after.report.resources).toMatchObject({ requests: 18, inputTokens: 1800 });
+    expect(after.report.resources.cost).toBeCloseTo(0.18);
+    expect(after.report.resources.costPerPullRequest).toBeCloseTo(0.036);
+    expect(after.report.resources.costPerValidFinding).toBeCloseTo(0.045);
     expect(after.report.byLanguage.python).toMatchObject({
       references: 1,
       precision: { value: null },
