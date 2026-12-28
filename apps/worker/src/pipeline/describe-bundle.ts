@@ -32,7 +32,7 @@ export interface BundleDescription {
  */
 export function describeBundle(
   { files, related }: Bundle,
-  { sources, gaps: known }: ReviewInput,
+  { sources, gaps: known, bundles }: ReviewInput,
   requested: string[] = [],
 ): BundleDescription {
   const sections: string[] = [];
@@ -70,7 +70,12 @@ export function describeBundle(
     if (changed.has(path) && status !== 'added') addSource(path, 'Full changed file');
   }
   // Without a change to review, nothing needs context.
-  if (changed.size > 0) for (const path of related) addSource(path, 'Unchanged file');
+  const changedAnywhere = new Set(bundles.flatMap((bundle) => bundle.files.map(({ path }) => path)));
+  if (changed.size > 0) {
+    for (const path of related) {
+      addSource(path, changedAnywhere.has(path) ? 'Changed file, reviewed separately' : 'Unchanged file');
+    }
+  }
   limit = Math.max(MAX_CHARACTERS, size + MAX_REQUESTED_CHARACTERS);
   for (const path of requested) addSource(path, 'Requested file');
 

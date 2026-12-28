@@ -368,11 +368,11 @@ To see how much of this is chance, generation ran twice more on the same input w
 
 - **Repeating helps a little.** The new runs found three of the 22: `apilix-5`, `codebase-conversion-2`, and `codebase-conversion-8`. All three belong to the 13 visible ones. The other 19 were never found, including all four high ones.
 - **The results vary a lot.** Only eight labels were found in every run.
-- **An answer can be too long.** In the third run, the largest message of `codebase-conversion` used all 16,000 tokens of the answer, so the review lost the whole group of 15 files. The table uses a separate repetition of that case, `2026-12-28T08-53-06-1bef17`, which finished.
+- **An answer can be too long.** In the third run, the largest message of `codebase-conversion` used all 16,000 tokens of the answer, so the review lost the whole group of 15 files. The table uses a separate repetition of that case, `2026-12-28T08-53-06-1bef17`, which finished. The worker now [reviews such a group in halves](architecture.md#answers-that-are-too-long), but no model has been measured with this change.
 
 A model compared the new reports with the labels, and no decisions were recorded, so the precision of the new runs is unknown. Two comparisons are debatable and not counted: `disaster-ninja-2` in both new runs, and `statswales-1` in the second. The split into nine and 13 is also a judgment. The three new runs cost $0.24.
 
-**Next.** Let a person check the labels and decisions. Keep the findings of an answer that is too long. Then test whether more evidence and smaller messages help generation.
+**Next.** Let a person check the labels and decisions. Test whether more evidence and smaller messages help generation.
 
 ### Documentation progress
 

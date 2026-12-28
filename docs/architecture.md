@@ -326,6 +326,10 @@ For each claim, capture the affected location, trigger, observed code behavior, 
 
 For example, a reviewer sees a disabled Submit button after a user edits a form. If the requirement explicitly blocks submission until the user confirms an address and the code implements that rule, suppress the claim. If the requirement is unavailable and the intended behavior remains unclear, ask whether confirmation is required. If the code still blocks submission after confirmation, cite the failing condition and explain which user action it prevents.
 
+### Answers that are too long
+
+The token limit of an answer includes the tokens that a model uses to think, so a large bundle can reach it before the findings are complete. The worker then asks once more about each half of the files. The other half stays in the message as context if it fits. This happens once per bundle, so a cut-off answer adds at most two requests. If one half fails again, the review keeps the findings of the other half and names the files that were not reviewed. A recovery reviews the whole bundle again.
+
 ### Verification limits
 
 Persist the assessment count and outcome with each candidate. A retry must respect the two-assessment limit within the review. An unresolved candidate and an unreviewed file represent different gaps. Show the former under **Needs Human Verification** and identify the latter in coverage. A report can contain zero verified defects and still be incomplete.

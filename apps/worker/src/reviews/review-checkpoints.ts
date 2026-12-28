@@ -109,6 +109,8 @@ export class ReviewCheckpoints {
         include: { findings: { include: { ratings: true, dismissal: true } } },
       });
       for (const { findings, id: _, createdAt, ...bundle } of finished) {
+        // Part of the bundle has no review yet, so review it again as a whole.
+        if ((bundle.gaps as CoverageGap[]).some(({ reason }) => reason === 'review-failed')) continue;
         await tx.reviewedBundle.create({
           data: {
             ...bundle,

@@ -43,6 +43,9 @@ export class UnusableAnswerError extends InferenceError {
   }
 }
 
+/** The model reached the token limit before it finished. A question about less code can still succeed. */
+export class CutOffAnswerError extends UnusableAnswerError {}
+
 /** What one request used. Null means that OpenRouter did not report it, which is not the same as zero. */
 export interface Usage {
   /** OpenRouter's ID of the request, which tells two similar requests apart. */
@@ -93,8 +96,11 @@ export class InferenceClient {
       throw describeFailure(error);
     }
     const usage = readUsage(question.model, result, performance.now() - start);
-    const answer = question.answer.safeParse(parseJson(result.choices[0]?.message.content));
-    if (!answer.success) throw new UnusableAnswerError(usage);
+    const choice = result.choices[0];
+    const answer = question.answer.safeParse(parseJson(choice?.message.content));
+    if (!answer.success) {
+      throw choice?.finishReason === 'length' ? new CutOffAnswerError(usage) : new UnusableAnswerError(usage);
+    }
     return { answer: answer.data, usage };
   }
 

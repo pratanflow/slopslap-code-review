@@ -611,7 +611,7 @@ Results recorded for [M06](roadmap.md#m06--the-worker-verifies-claims-before-rep
 
 ### Automated checks
 
-The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/actions/runs/51966234497) covers these results with scripted answers, except the intended behavior, which was added later. All tests are in `apps/worker/test`, unless another folder is named.
+The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/actions/runs/51966234497) covers these results with scripted answers, except the intended behavior and the cut-off answers, which were added later. All tests are in `apps/worker/test`, unless another folder is named.
 
 | Result | Fixture or test |
 | --- | --- |
@@ -621,6 +621,7 @@ The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/action
 | Behavior that a requirement asks for is not a defect | `ts-intended-disabled-submit` in `verify-candidate.spec.ts` |
 | A candidate gets at most two assessments, also after an interruption | `verify-candidate.spec.ts`, `review-change.spec.ts` |
 | Without an eligible route, no code is sent and the gap is recorded | `end-to-end.spec.ts`, `inference.spec.ts` |
+| A bundle whose answer is cut off is reviewed in halves, and a half that fails is a gap | `find-candidates.spec.ts`, `review-change.spec.ts` |
 | Two of three failures in a 17-of-20 review are recovered, which gives 19 of 20 | `review-change.spec.ts` |
 | A user retries only the failed files, and the original result stays | `review-change.spec.ts`, `apps/api/test/manual-reviews.spec.ts` |
 | Usage is recorded once per answer, and missing values stay unknown | `review-change.spec.ts`, `inference.spec.ts` |
