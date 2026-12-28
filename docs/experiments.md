@@ -427,11 +427,29 @@ The two runs cost $0.75.
 | Cost of verification for a pull request | $0.087 |
 
 - **The known defects survive.** 18 of the 22 are confirmed. `apilix-11`, `disaster-ninja-3`, `gimmes-1`, and `statswales-1` stay unresolved, so a person would see them as questions.
-- **The check removes little.** It refuted three of 92 defects. About 40 confirmed defects match no label. They can be real defects that the labels miss, or wrong claims that the check accepted. Only decisions about them can tell, so the precision remains unknown.
+- **The check removes little.** It refuted three of 92 defects. 40 confirmed defects matched no label at first. The next section decides about them.
 - **A large pull request gets a long report.** `codebase-conversion` has 28 confirmed defects, and `apilix` has 22.
 - **The whole review is slower and costs more.** Search and verification together cost about $0.13 for a pull request. For `apilix`, they took 270 seconds.
 
 The checks cost $0.78.
+
+#### Decisions about the confirmed defects
+
+A model read the code and decided about all 60 confirmed defects. It is not the model that made the reports. The decisions are drafts in `decisions.jsonl` of `2026-12-28T13-50-17-3b61ad`, and a person has not checked them.
+
+| Decision | Claims |
+| --- | --- |
+| Matches a label | 21 |
+| Real, but no label has it | 12 |
+| Wrong, or cannot happen at this commit | 13 |
+| Advice, or intended | 8 |
+| True, but unlikely to matter | 6 |
+
+- **Provisional precision is 55% (33 of 60).** The two earlier verified runs had 77% and 74%, also from drafts. So the new design finds more, but more of its reports are wrong or not worth reading. With the six unlikely ones as correct, it would be 65%.
+- **Twelve real defects were missing from the labels.** One example is a Git push that reports success after an earlier push failed. Another is a change in `httpx` that passes the query in `raw_path`. The labels do not contain them yet, so `evaluate` cannot score this run.
+- **Low severity is the weak part.** Only three of the 16 low reports are correct, against 19 of 31 medium and 11 of 13 high ones. Without the low reports, precision would be 68% (30 of 44), and 16 instead of 18 labels would remain. This rule comes from the same run that it is measured on, so it needs a new run.
+- **Two of the 40 are repeats.** `d64a685f/3` matches a label that another report also matches, and `eb4b9dab/5` repeats `d64a685f/2`.
+- **What this cannot show.** Nine of the decisions are debatable and say so. The 29 unresolved defects and the advisories were not decided.
 
 #### Other models
 
@@ -447,7 +465,7 @@ Three cheaper models with private endpoints ran on the design before this one, w
 
 None of them was clearly better than the current model, which found 12 and 12 for $0.16 a run. The last run was stopped after six of nine cases to stay within the budget, so its record still says `running`. DeepSeek lost the largest group of `codebase-conversion` in both runs. It has not been tried with the smaller groups.
 
-**Next.** Decide which of the confirmed defects without a label are right, to learn the precision. Then decide whether the gain is worth the cost and the time. Also record why OpenRouter rejects a request, because the worker does not repeat such a request.
+**Next.** Raise the precision, first by leaving out defects of low severity or by a stricter check, and measure that in a new run. A person should check the drafts and add the missing labels. Also record why OpenRouter rejects a request, because the worker does not repeat such a request.
 
 ### Documentation progress
 
