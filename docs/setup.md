@@ -276,6 +276,8 @@ The next steps ask a real model, so they need `OPENROUTER_API_KEY` in `apps/work
    pnpm --filter @slopslap/worker evaluate decide evaluation/smoke <first run>
    ```
 
+   A decision of a model has `"decidedBy": "model"`. It counts only in the `development` partition, is marked as provisional, and is replaced by yours.
+
    A report is one of the known defects, wrong, or true but not in the list. In the last case, correct the labels and use a new dataset version. To correct a decision, edit its line in `apps/worker/runs/<first run>/decisions.jsonl`.
 
 4. Show the scores and compare the runs. Neither command asks a model.
@@ -343,6 +345,13 @@ A dataset is a folder:
 
    ```sh
    pnpm --filter @slopslap/worker evaluate validate evaluation/pilot --partition development
+   ```
+
+4. Compute the scores of the [first pilot runs](experiments.md#63-first-pilot-runs) again, or decide about their reports yourself. This asks no model.
+
+   ```sh
+   pnpm --filter @slopslap/worker evaluate compare evaluation/pilot 2026-12-28T06-22-56-282f37 2026-12-28T06-26-48-c76a62 --runs evaluation/pilot/runs
+   pnpm --filter @slopslap/worker evaluate decide evaluation/pilot 2026-12-28T06-22-56-282f37 --runs evaluation/pilot/runs
    ```
 
 The files are code of other people. Do not install or run it because of this evaluation.

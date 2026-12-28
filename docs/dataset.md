@@ -153,8 +153,8 @@ Keep the clone, Git object store, other workspaces, and evaluator records outsid
 
 | Language | Candidates | Rebuilt | Excluded | Suggested defects |
 | --- | --- | --- | --- | --- |
-| TypeScript | 6 | 5 | 1 | 18 |
-| Python | 5 | 4 | 1 | 19 |
+| TypeScript | 6 | 5 | 1 | 22 |
+| Python | 5 | 4 | 1 | 20 |
 
 [`sources.jsonl`](../apps/worker/evaluation/pilot/sources.jsonl) has the commits, the license, the permitted uses, and the reason for each decision. ReviewBench is pinned at commit `64281f31df08`.
 
@@ -168,7 +168,7 @@ Keep the clone, Git object store, other workspaces, and evaluator records outsid
 
 Of the 104 confirmed ReviewBench findings in the seven rebuilt cases, 46 became 35 suggested defects. The other 58 were left out: most are advice about tests, documentation, or structure, and the rest are wrong, intended, or cannot happen at the reviewed commit. [`drafts.jsonl`](../apps/worker/evaluation/pilot/drafts.jsonl) names the reason for each. No suggestion is critical, because ReviewBench does not use that level.
 
-A model checked the first 41 suggestions a second time, without the first severities and reasons, and only by reading. It rejected four, which were left out, and gave another severity to 15. The new severity is used for 13 of them. The two historical fixes stay high, because one lets forbidden data pass and the other also affects redirects. Each suggestion names the result of this check. Both checks come from models, so they can share mistakes and do not replace the check of a person.
+A model checked the first 41 suggestions a second time, without the first severities and reasons, and only by reading. It rejected four, which were left out, and gave another severity to 15. The new severity is used for 13 of them. The two historical fixes stay high, because one lets forbidden data pass and the other also affects redirects. Each of these suggestions names the result of this check. Version `pilot-2` adds five defects that the [first pilot run](experiments.md#63-first-pilot-runs) reported and the benchmark did not list. They favor the model that found them, so results also have to be read without them. Both checks come from models, so they can share mistakes and do not replace the check of a person.
 
 Both fixes could be reconstructed as end-to-end cases, because the pull request that introduced the defect was found. The case reviews that earlier pull request, and the fix stays with the evaluator.
 

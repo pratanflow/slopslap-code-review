@@ -206,7 +206,9 @@ export async function main(
       need(2);
       if (!prompt) throw new EvaluationError('This command needs a terminal.');
       const { run, reports } = await readReports(names[1]!);
-      const decided = new Set(store.readDecisions(run).map(({ findingId }) => findingId));
+      const decided = new Set(
+        store.readDecisions(run).flatMap(({ findingId, decidedBy }) => (decidedBy === 'model' ? [] : [findingId])),
+      );
       const open = reports.filter(({ finding }) => !decided.has(finding.findingId));
       const left = await decideReports(store, run.runId, open, print, prompt);
       print(

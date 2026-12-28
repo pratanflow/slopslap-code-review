@@ -1,4 +1,11 @@
-import { type Dataset, EvaluationError, findRepeated, type Labels, type ReferenceDefect } from './dataset.js';
+import {
+  type Dataset,
+  describeProvisional,
+  EvaluationError,
+  findRepeated,
+  type Labels,
+  type ReferenceDefect,
+} from './dataset.js';
 import type { CaseResult, Decision, RecordedFinding, SavedRun } from './run-record.js';
 
 /** A share with the numbers behind it. The value is null if there is nothing to divide by. */
@@ -46,9 +53,9 @@ export interface Report {
   labels: {
     version: string;
     areNewer: boolean;
-    /** Cases whose labels no person has checked. */
-    provisional: string[];
   };
+  /** What a model answered in place of a person. The scores are no evidence of quality while there is any. */
+  provisional: string[];
   /** Of the finished cases. */
   coverage: { filesTotal: number; filesReviewed: number };
   /** Why there is no complete result. Empty if there is one. */
@@ -76,7 +83,11 @@ export function scoreRun(
   if (repeated.length > 0) throw new EvaluationError(`These claims have two decisions: ${repeated.join(', ')}.`);
 
   // Made-up decisions are only for made-up cases (experiments.md, section 1.3).
-  if (run.dataset.partition !== 'smoke' && decisions.some(({ decidedBy }) => decidedBy !== 'human')) {
+  // Those of a model are enough to develop with, but not for a final result.
+  const allowed = { smoke: ['human', 'fixture'], development: ['human', 'model'], final: ['human'] }[
+    run.dataset.partition
+  ];
+  if (decisions.some(({ decidedBy }) => !allowed.includes(decidedBy))) {
     throw new EvaluationError(`${run.runId} has decisions that no person made.`);
   }
 
@@ -108,6 +119,7 @@ export function scoreRun(
     ...list('True reports that the labels do not have', named('missing-reference')),
   ];
 
+  const byModel = reported.filter(({ findingId }) => byFinding.get(findingId)?.decidedBy === 'model').length;
   const score = (some: CaseResult[]) => computeScores(some, dataset.labels, byFinding);
   const languages = [...new Set(dataset.cases.map(({ language }) => language))].sort();
   const caseLanguage = new Map(dataset.cases.map(({ caseId, language }) => [caseId, language]));
@@ -115,9 +127,13 @@ export function scoreRun(
   const count = (read: (result: CaseResult) => number) => finished.reduce((total, one) => total + read(one), 0);
   return {
     labels: {
-      ...{ version: dataset.version, provisional: dataset.provisional },
+      version: dataset.version,
       areNewer: run.dataset.labelsChecksum !== dataset.labelsChecksum,
     },
+    provisional: [
+      ...(dataset.provisional.length > 0 ? [describeProvisional(dataset.provisional)] : []),
+      ...(byModel > 0 ? [`PROVISIONAL. A model decided about ${byModel} of ${reported.length} reports.`] : []),
+    ],
     coverage: { filesTotal: count((one) => one.filesTotal), filesReviewed: count((one) => one.filesReviewed) },
     problems,
     scores,

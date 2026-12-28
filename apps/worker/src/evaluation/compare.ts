@@ -1,4 +1,3 @@
-import { describeProvisional } from './dataset.js';
 import type { Criteria, Run } from './run-record.js';
 import type { Report, Scores } from './score.js';
 
@@ -71,10 +70,10 @@ export function compareRuns(baseline: Scored, candidate: Scored): Comparison {
       difference('Input tokens', 'tokens', ({ resources }) => resources.inputTokens),
       difference('Output tokens', 'tokens', ({ resources }) => resources.outputTokens),
     ],
-    // Unchecked labels cannot show that a configuration is good or bad.
+    // Answers of a model cannot show that a configuration is good or bad.
     decision:
-      candidate.report.labels.provisional.length > 0
-        ? { result: 'inconclusive', reasons: [describeProvisional(candidate.report.labels.provisional)] }
+      candidate.report.provisional.length > 0
+        ? { result: 'inconclusive', reasons: candidate.report.provisional }
         : decide(baseline.report.scores, candidate.report.scores, candidate.run.criteria),
   };
 }

@@ -281,13 +281,13 @@ Use the paired controls in [Section 4](#41-choose-the-control) to examine verifi
 
 ## 6. Final Findings
 
-**Status** — Pending Experimental Results. No completed runs are available. The protocol establishes how to assess the hypotheses. It provides no evidence yet for a quality improvement, cost reduction, time saving, or production model choice.
+**Status** — Pending Experimental Results. The [first pilot runs](#63-first-pilot-runs) are complete, but models prepared their labels and decisions. They provide no evidence yet for a quality improvement, cost reduction, time saving, or production model choice.
 
 ### 6.1 Evidence required for each conclusion
 
 | Research question | Evidence to cite | Current status |
 | --- | --- | --- |
-| RQ1 · Verification effectiveness | EXP-001 and EXP-002 on identical candidates, including valid reports removed and critical defects missed (H1). | Pending |
+| RQ1 · Verification effectiveness | EXP-001 and EXP-002 on identical candidates, including valid reports removed and critical defects missed (H1). | Provisional pilot, inconclusive |
 | RQ2 · Lightweight verification | EXP-003 through EXP-006 with matched baselines, end-to-end quality, cost, and latency (H2). Include language-specific limits from EXP-009. | Pending |
 | RQ3 · Cascaded verification | EXP-006 and EXP-007. Report cost against B2 (H3a) and recall against P1 (H3b) separately. | Pending |
 | RQ4 · Context sensitivity | EXP-008 stage-level gains, regressions, token costs, and missing evidence (H4). Use EXP-009 to assess whether the pattern holds across languages. | Pending |
@@ -299,6 +299,38 @@ For each conclusion, link the completed run IDs, baseline, frozen dataset revisi
 
 Distinguish a study awaiting execution from a completed comparison with inconclusive evidence. Preserve negative results and failed runs. If no configuration qualifies for the human study, record why EXP-010 could not proceed and leave RQ5 unanswered. Automated latency cannot establish developer time savings.
 
+### 6.3 First pilot runs
+
+**Quality decision** — Inconclusive. No person has checked the labels or the decisions, no label is critical, and no criteria were recorded. The numbers help to find weaknesses. They do not show that Slopslap is good enough.
+
+Both runs reviewed the [nine pilot cases](dataset.md#35-pilot-collection-results) on 2026-12-28 with `anthropic/claude-haiku-5.5` at revision `1e645efb8141`. All cases finished without a retry. The scores use dataset version `pilot-2` with 42 labels.
+
+| Measure | EXP-001, all candidates | EXP-002, verified |
+| --- | --- | --- |
+| Run | `2026-12-28T06-22-56-282f37` | `2026-12-28T06-26-48-c76a62` |
+| Precision | 61.1% (22 of 36) | 77.3% (17 of 22) |
+| Recall | 47.6% (20 of 42) | 38.1% (16 of 42) |
+| Recall without the labels that the run itself added | 40.5% (15 of 37) | 35.1% (13 of 37) |
+| Recall of high defects | 66.7% (8 of 12) | 58.3% (7 of 12) |
+| F1 | 53.5% | 51.0% |
+| Unresolved | 0 of 46 | 14 of 46 |
+| Correct location | 72.7% (16 of 22) | 64.7% (11 of 17) |
+| Expected severity | 50.0% (11 of 22) | 52.9% (9 of 17) |
+| Cost of a pull request | $0.012 | $0.043 |
+| Median and P95 time of a case | 15.1 s and 68.5 s | 20.7 s and 105.9 s |
+
+The two runs cost $0.39 together, as OpenRouter's own total confirms.
+
+- **What verification changed.** It held back 14 of 36 reported defects: nine wrong ones and five real ones. It never refuted a claim. All 14 ended as unresolved.
+- **Why it held them back.** In several cases, the missing answer was in another file of the repository, such as `electron/main.js` for the claims about `electron/preload.js`, or the tests of the Zod change. Only two of the 14 got a second assessment with more files.
+- **What it let through.** Five wrong reports stayed: two are advice about a test and a development container, one is advice about documentation, and two describe failures that other code prevents.
+- **What was never found.** Generation missed 22 labels, so verification could not recover them. Four of them are high: `disaster-ninja-1`, `apilix-8`, `codebase-conversion-4`, and `zod-intersection-1`.
+- **Missing context.** In four cases, files did not fit into the message (`context-limit`).
+
+A model decided about all 36 reports before it saw the results of the verification. The same model had prepared the labels. Two decisions are debatable: `disaster-ninja/c794f42e/0`, and `zod-intersection/6f5c6986/0`, which names the right line but describes behavior that the change intends. The [records](../apps/worker/evaluation/pilot/runs) name the reason for each decision.
+
+**Next.** Let a person check the labels and decisions. Then examine why verification rarely asks for the files that its own questions name.
+
 ### Documentation progress
 
 - [x] Section 1 — Hybrid evaluation protocol approved. Judge validation and thresholds remain pending.
@@ -306,5 +338,5 @@ Distinguish a study awaiting execution from a completed comparison with inconclu
 - [x] Section 3 — Registered ten planned experiment groups and the required run fields. Execution remains pending.
 - [x] Section 4 — Comparison controls, measurements, and selection rules approved.
 - [x] Section 5 — Context ablation procedure approved. Measurements remain pending.
-- [x] Section 6 — Evidence requirements documented. All findings await experimental results.
+- [x] Section 6 — Evidence requirements documented. The first pilot runs are provisional and inconclusive.
 - [x] All six sections approved on 2026-12-20. Experiment execution, measured results, and model selection remain pending.
