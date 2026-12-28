@@ -45,7 +45,7 @@ afterAll(async () => {
 });
 
 /** Review a fixture as the worker does, but without GitHub and the queue. */
-async function review(fixture: ChangeFixture, model = config.reviewModel) {
+async function review(fixture: ChangeFixture, model = config.ai!.reviewModel) {
   await prisma.repository.deleteMany();
   const repository = { create: { githubId: '1', installationId: '1', owner: 'fixtures', name: fixture.id } };
   const row = await prisma.review.create({
@@ -61,7 +61,7 @@ async function review(fixture: ChangeFixture, model = config.reviewModel) {
   const change = describeChange({ baseSha: 'base', headSha: 'head', files: compareFixture(fixture) });
   const input = await collectInput(change, openFixture(fixture), signal);
   const start = performance.now();
-  const coverage = await new ReviewRunner({ ...config, reviewModel: model }, prisma).run(row, input, signal);
+  const coverage = await new ReviewRunner({ ...config, ai: { ...config.ai!, reviewModel: model } }, prisma).run(row, input, signal);
   const seconds = Math.round((performance.now() - start) / 100) / 10;
   const findings = await prisma.finding.findMany({ orderBy: { position: 'asc' } });
   const usage = await prisma.inferenceUsage.findMany({ orderBy: { createdAt: 'asc' } });
@@ -72,7 +72,7 @@ async function review(fixture: ChangeFixture, model = config.reviewModel) {
 async function readCharge(id: string): Promise<{ cost: number }> {
   for (let attempt = 1; ; attempt++) {
     const response = await realFetch(`${API_URL}/generation?id=${encodeURIComponent(id)}`, {
-      headers: { authorization: `Bearer ${config.openRouterApiKey}` },
+      headers: { authorization: `Bearer ${config.ai!.openRouterApiKey}` },
     });
     if (response.ok) {
       const { data } = (await response.json()) as { data: { total_cost: number } };
@@ -170,13 +170,13 @@ describe('live check of planted false claims', () => {
     const { signal } = new AbortController();
     const change = describeChange({ baseSha: 'base', headSha: 'head', files: compareFixture(fixture) });
     const input = await collectInput(change, openFixture(fixture), signal);
-    const client = connectAi(config);
+    const client = connectAi(config.ai!);
     const progress = { first: null, saveFirst: async () => {} };
     const { outcome, assessments, evidence, question } = await verifyCandidate(
       candidate,
       input.bundles[0]!,
       input,
-      config.reviewModel,
+      config.ai!.reviewModel,
       client,
       progress,
       signal,

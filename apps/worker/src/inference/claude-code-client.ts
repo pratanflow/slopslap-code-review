@@ -10,6 +10,12 @@ import {
 } from './inference-client.js';
 import { readEvents, runTool } from './run-tool.js';
 
+export const CLAUDE_CODE = {
+  name: 'Claude Code',
+  command: 'claude',
+  variables: ['CLAUDE_CONFIG_DIR', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'],
+};
+
 /** One answer, and a few corrections if it had the wrong form. A model that keeps asking for tools must stop. */
 const MAX_TURNS = 4;
 /** Errors for which the same request would fail again. */
@@ -54,10 +60,9 @@ export class ClaudeCodeClient implements Pick<InferenceClient, 'ask'> {
     // Claude Code does not know the version of JSON Schema that Zod names, but accepts the schema without it.
     const { $schema: _, ...schema } = z.toJSONSchema(answer);
     const start = performance.now();
-    const output = await runTool(
+    const { output } = await runTool(
       {
-        name: 'Claude Code',
-        command: 'claude',
+        ...CLAUDE_CODE,
         args: [
           ...['--print', '--output-format', 'stream-json', '--verbose', '--no-session-persistence'],
           ...['--model', model, '--system-prompt', instructions, '--json-schema', JSON.stringify(schema)],
@@ -67,7 +72,6 @@ export class ClaudeCodeClient implements Pick<InferenceClient, 'ask'> {
           ...['--max-turns', String(MAX_TURNS)],
         ],
         input: content,
-        variables: ['CLAUDE_CONFIG_DIR', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'],
         env: {
           CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(maxTokens),
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',

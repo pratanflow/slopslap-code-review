@@ -1,5 +1,22 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { fetchUser } from '@/lib/session';
+import { AI_NAMES, type ReviewAi } from '@/lib/setup';
+
 /** What an administrator must be able to read before connecting a repository (NFR-SEC-006). */
-export function DataDisclosure() {
+export function DataDisclosure({ apiUrl }: { apiUrl: string }) {
+  const [reviewAi, setReviewAi] = useState<ReviewAi | null>(null);
+  useEffect(() => {
+    // Without an answer, the text covers every choice.
+    fetchUser(apiUrl).then((user) => setReviewAi(user?.reviewAi ?? null), () => {});
+  }, [apiUrl]);
+  return <DisclosureText reviewAi={reviewAi} />;
+}
+
+export function DisclosureText({ reviewAi }: { reviewAi: ReviewAi | null }) {
+  const usesRouter = reviewAi === null || reviewAi === 'openrouter';
+  const usesTool = reviewAi !== 'openrouter';
   return (
     <section aria-labelledby="disclosure-title" className="rounded-xl bg-zinc-50 p-4 text-sm">
       <h3 id="disclosure-title" className="font-medium">
@@ -21,21 +38,26 @@ export function DataDisclosure() {
         <div>
           <dt>Who processes it, and why</dt>
           <dd>
-            An AI model provider looks for problems and checks whether each one is real. The operator of Slopslap chooses
-            how the code gets there: through OpenRouter, or through an AI tool on the machine that runs Slopslap, such as
-            Claude Code or Codex.
+            An AI model provider looks for problems and checks whether each one is real.{' '}
+            {reviewAi === null
+              ? 'The operator of Slopslap chooses how the code gets there: through OpenRouter, or through an AI tool on the machine that runs Slopslap, such as Claude Code or Codex.'
+              : usesRouter
+                ? 'The code gets there through OpenRouter.'
+                : `The code gets there through ${AI_NAMES[reviewAi]} on the machine that runs Slopslap, with the operator's own account.`}{' '}
+            {reviewAi !== null && 'The operator can change this later.'}
           </dd>
         </div>
         <div>
           <dt>How long they keep it</dt>
           <dd>
-            With OpenRouter, Slopslap uses only routes with zero data retention, which do not store the content after
-            processing, and which do not use it for training. If no such route is available, the review stops. With an
-            AI tool, the terms and settings of the operator&apos;s own account apply. The provider may keep the content
-            or use it for training, and Slopslap cannot prevent that. Ask the operator which one is used.
+            {usesRouter &&
+              'With OpenRouter, Slopslap uses only routes with zero data retention, which do not store the content after processing, and which do not use it for training. If no such route is available, the review stops. '}
+            {usesTool &&
+              `With ${reviewAi === null ? 'an AI tool' : AI_NAMES[reviewAi]}, the terms and settings of the operator's own account apply. The provider may keep the content or use it for training, and Slopslap cannot prevent that. `}
+            {reviewAi === null && 'Ask the operator which one is used.'}
           </dd>
         </div>
-        <div>
+        {usesRouter && <div>
           <dt>Exceptions</dt>
           <dd>
             OpenRouter keeps request details such as token counts and response times. Content flagged as possible child
@@ -48,7 +70,7 @@ export function DataDisclosure() {
             </a>
             .
           </dd>
-        </div>
+        </div>}
         <div>
           <dt>Who sees the results</dt>
           <dd>

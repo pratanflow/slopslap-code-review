@@ -35,8 +35,14 @@ export interface ToolRun {
   env?: Record<string, string>;
 }
 
-/** Start an installed AI tool in an empty folder, and return what it printed. It may have failed (ADR 0021). */
-export async function runTool(run: ToolRun, signal: AbortSignal): Promise<string> {
+export interface ToolResult {
+  /** What the tool printed. */
+  output: string;
+  hasSucceeded: boolean;
+}
+
+/** Start an installed AI tool in an empty folder (ADR 0021). */
+export async function runTool(run: ToolRun, signal: AbortSignal): Promise<ToolResult> {
   const release = await reserveProcess(signal);
   try {
     const directory = await mkdtemp(join(tmpdir(), 'slopslap-'));
@@ -54,7 +60,7 @@ export async function runTool(run: ToolRun, signal: AbortSignal): Promise<string
 }
 
 function start({ name, command, args, input, variables = [], env }: ToolRun, cwd: string, signal: AbortSignal) {
-  return new Promise<string>((resolve, reject) => {
+  return new Promise<ToolResult>((resolve, reject) => {
     signal.throwIfAborted();
     // Its own process group, so that stopping it also stops the processes that it started.
     const child = spawn(command, args, { cwd, env: { ...pickVariables(variables), ...env }, detached: true });
@@ -89,10 +95,10 @@ function start({ name, command, args, input, variables = [], env }: ToolRun, cwd
     // The tool may end before it read everything. Its output says why.
     child.stdin.on('error', () => {}).end(input);
     child.on('error', () => end(() => reject(failure ?? new InferenceError(`${name} cannot be started.`))));
-    child.on('close', () => {
+    child.on('close', (exitCode) => {
       // Whatever the tool left running.
       stop();
-      end(() => (failure ? reject(failure) : resolve(output)));
+      end(() => (failure ? reject(failure) : resolve({ output, hasSucceeded: exitCode === 0 })));
     });
   });
 }
@@ -120,6 +126,15 @@ async function reserveProcess(signal: AbortSignal): Promise<() => void> {
     signal.throwIfAborted();
   }
   return release;
+}
+
+/** Return the version of an installed tool. Throws if it cannot be started. */
+export async function readVersion(
+  tool: Pick<ToolRun, 'name' | 'command' | 'variables'>,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  const { output } = await runTool({ ...tool, args: ['--version'], input: '' }, signal);
+  return /\d+\.\d+\.\S+/.exec(output)?.[0];
 }
 
 /** Read the lines that are JSON objects. A tool can also print warnings. */

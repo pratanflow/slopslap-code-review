@@ -7,6 +7,7 @@ import HoldButton from '@/components/kokonutui/hold-button';
 import InlineAlert from '@/components/kokonutui/inline-alert';
 import { LoadStatus } from '@/components/load-status';
 import { Button } from '@/components/ui/button';
+import { useAction } from '@/hooks/use-action';
 import { usePolled } from '@/hooks/use-polled';
 import {
   connectRepository,
@@ -15,7 +16,6 @@ import {
   type RepositoryName,
   type RepositorySettings as Settings,
 } from '@/lib/repositories';
-import { describeError } from '@/lib/request';
 
 interface Props {
   apiUrl: string;
@@ -110,7 +110,7 @@ function Disconnected({ apiUrl, repository, onConnected }: { apiUrl: string; rep
       </InlineAlert>
       {/* The disclosure comes before the button, so it is read before connecting (NFR-SEC-006). */}
       <Panel className="p-5">
-        <DataDisclosure />
+        <DataDisclosure apiUrl={apiUrl} />
       </Panel>
       <Button
         className="self-start"
@@ -127,20 +127,6 @@ function Disconnected({ apiUrl, repository, onConnected }: { apiUrl: string; rep
       {failure && <InlineAlert role="alert" tone="error" title={failure} />}
     </div>
   );
-}
-
-function useAction() {
-  const [state, setState] = useState<{ isBusy: boolean; failure?: string }>({ isBusy: false });
-  async function run(action: () => Promise<void>) {
-    setState({ isBusy: true });
-    try {
-      await action();
-      setState({ isBusy: false });
-    } catch (cause) {
-      setState({ isBusy: false, failure: describeError(cause) });
-    }
-  }
-  return { ...state, run: (action: () => Promise<void>) => void run(action) };
 }
 
 function fullName({ owner, name }: RepositoryName): string {

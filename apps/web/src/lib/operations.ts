@@ -136,7 +136,7 @@ export interface Alerts {
 
 export interface AuditEvent {
   id: string;
-  action: 'signIn' | 'access' | 'operate' | 'deliver' | 'connect' | 'disconnect' | 'delete' | 'infer';
+  action: 'signIn' | 'access' | 'operate' | 'deliver' | 'connect' | 'disconnect' | 'delete' | 'infer' | 'configure';
   outcome: 'succeeded' | 'denied';
   /** Null if nobody was signed in or Slopslap did it by itself. */
   actorId: string | null;
@@ -267,6 +267,7 @@ export const AUDIT_ACTIONS: Record<AuditEvent['action'], [succeeded: string, den
   connect: ['Connected a repository', 'Connection refused'],
   disconnect: ['Disconnected a repository', 'Disconnection refused'],
   delete: ['Deleted an expired repository', 'Deletion refused'],
+  configure: ['Changed the setup', 'Changing the setup without permission'],
   infer: ['Asked a model', 'No provider meets the privacy rules'],
 };
 

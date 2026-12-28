@@ -7,7 +7,7 @@ import { PrismaClient } from '../generated/prisma/client.js';
 // probes while the database is unavailable.
 @Injectable()
 export class PrismaService extends PrismaClient implements OnApplicationShutdown {
-  constructor(@Inject(CONFIG) config: BackendConfig) {
+  constructor(@Inject(CONFIG) config: Pick<BackendConfig, 'databaseUrl'>) {
     super({ adapter: new PrismaPg({ connectionString: config.databaseUrl }) });
   }
 

@@ -16,15 +16,46 @@ The [software requirements](requirements.md) define acceptance criteria. [Sectio
 
 ### Change to self-hosting
 
-**Direction of 2026-12-28.** The first part is built: the worker can review with an installed AI tool. Slopslap becomes software that users install on their own Linux machine. This document describes the current system. Three decisions change it in [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine):
+**Direction of 2026-12-28.** Two parts are built: the worker can review with an installed AI tool, and the operator can set Slopslap up in the browser. Slopslap becomes software that users install on their own Linux machine. This document describes the current system. Three decisions change it in [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine):
 
 | Today | Planned | Record |
 | --- | --- | --- |
 | Containers, or Kubernetes for a hosted beta | Docker Compose on one machine, with the worker as a systemd service | [0020](adr/0020-self-hosted-on-one-linux-machine.md) |
-| Every request goes through OpenRouter | Claude Code, Codex, or OpenRouter. Built, but chosen in the configuration and not yet in the dashboard. | [0021](adr/0021-use-installed-ai-tools.md) |
+| Every request goes through OpenRouter | Claude Code, Codex, or OpenRouter. Built. | [0021](adr/0021-use-installed-ai-tools.md) |
 | GitHub sends webhooks | Slopslap asks GitHub about once a minute. Webhooks are optional. | [0022](adr/0022-ask-github-for-changes.md) |
 
 [Section 15](#15-deployment-architecture) shows the planned installation.
+
+**Setup in the browser.** If `INSTALLATION_KEY` is set, the environment does not name the GitHub App or the AI. The operator chooses both in the dashboard, and the API saves them in `Installation`:
+
+```mermaid
+sequenceDiagram
+    actor O as Operator
+    participant A as API
+    participant G as GitHub
+    participant D as PostgreSQL
+    participant W as Worker
+    O->>A: Setup code
+    A-->>O: Proof for one hour, as a cookie
+    O->>G: Description of the App
+    G->>A: One-time code, through the browser
+    A->>G: Exchange the code
+    G-->>A: ID, secrets, and private key
+    A->>D: Save them encrypted
+    Note over A: Starts again with sign-in and reviews
+    O->>A: Sign in and become the operator
+    O->>A: Test a model
+    A->>D: Save the request
+    W->>D: Find the request
+    W->>W: Ask the model a short question
+    W->>D: Save the result
+    O->>A: Confirm who gets the code
+    A->>D: Save the AI
+```
+
+- Until the App is connected, the API only answers `/setup` and `/health`. It then starts again inside the same process.
+- The API never starts an AI tool, because only the worker runs on the machine that has them. The two only share the database.
+- The worker reads the AI for each review, so a change needs no restart. A running review keeps its AI.
 
 ## 2. Architecture Drivers
 
@@ -381,7 +412,7 @@ Verify provider terms and settings, disable optional sharing and content logging
 
 Keep service credentials out of browser assets, review content, and telemetry. Use user authorization for actions performed on a user's behalf and installation credentials for automated work. Validate encrypted transport and server certificates. Encrypt persisted private records, credentials, and backups at rest. Separate key access from storage access. Test rotation by verifying that a revoked credential cannot authorize a new operation (NFR-SEC-001 through NFR-SEC-008).
 
-The API and the worker refuse to start if a public address has no HTTPS, if a database or Redis on another network has no verified TLS, or if certificate checks are off. [Backups](adr/0018-encrypted-backups.md) are encrypted with a public key. The live database relies on encrypted storage of the deployment.
+The API and the worker refuse to start if a public address has no HTTPS, if a database or Redis on another network has no verified TLS, or if certificate checks are off. [Backups](adr/0018-encrypted-backups.md) are encrypted with a public key. The live database relies on encrypted storage of the deployment. The secrets that setup saves are also encrypted with AES-256-GCM. Their key, `INSTALLATION_KEY`, is never in the database or its backups.
 
 ## 12. Error Handling and Reliability
 

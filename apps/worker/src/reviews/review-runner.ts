@@ -1,9 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type CategorizedError, CONFIG, MAX_ATTEMPTS, PrismaService, type Review } from '@slopslap/backend';
+import {
+  type AiChoice,
+  type CategorizedError,
+  CONFIG,
+  ConfigError,
+  MAX_ATTEMPTS,
+  PrismaService,
+  readAiChoice,
+  readInstallation,
+  type Review,
+} from '@slopslap/backend';
 import type { WorkerConfig } from '../config/config.js';
 import type { ReviewInput } from '../context/review-input.js';
 import { connectAi } from '../inference/connect-ai.js';
-import type { InferenceClient, TransientInferenceError } from '../inference/inference-client.js';
+import type { TransientInferenceError } from '../inference/inference-client.js';
 import { carryDismissals } from './carry-dismissals.js';
 import type { Coverage } from './coverage.js';
 import { reviewChange } from './review-change.js';
@@ -22,24 +32,29 @@ export class TransientReviewError extends Error implements CategorizedError {
 /** Performs the review itself, and saves its findings. */
 @Injectable()
 export class ReviewRunner {
-  private readonly client: Pick<InferenceClient, 'ask'>;
-
   constructor(
     @Inject(CONFIG) private readonly config: WorkerConfig,
     private readonly prisma: PrismaService,
-  ) {
-    this.client = connectAi(config);
-  }
+  ) {}
 
   /** The signal aborts when the review was cancelled or given to another worker. */
   async run(review: Review, input: ReviewInput, signal: AbortSignal): Promise<Coverage> {
     const checkpoints = new ReviewCheckpoints(this.prisma, review);
     if (review.recoversId) await checkpoints.reuse(review.recoversId, input);
-    const work = [input, this.config.reviewModel, this.client, checkpoints, signal] as const;
+    const ai = await this.readAi();
+    const work = [input, ai.reviewModel, connectAi(ai), checkpoints, signal] as const;
     retryIfUseful(review, await reviewChange(...work));
     // Last, so that it also sees what people dismissed while the review ran.
     retryIfUseful(review, await carryDismissals(...work));
     return checkpoints.measure(input);
+  }
+
+  /** The operator can change the AI at any time. A running review keeps the one that it started with. */
+  private async readAi(): Promise<AiChoice> {
+    const { ai, installationKey } = this.config;
+    const choice = ai ?? (installationKey && readAiChoice(await readInstallation(this.prisma), installationKey));
+    if (!choice) throw new ConfigError('No AI is chosen yet.');
+    return choice;
   }
 }
 

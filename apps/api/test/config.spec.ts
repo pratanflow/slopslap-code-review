@@ -29,6 +29,7 @@ describe('loadConfig', () => {
       githubAppId: env.GITHUB_APP_ID,
       githubAppPrivateKey: expect.objectContaining({ type: 'private' }),
       githubWebhookSecret: env.GITHUB_WEBHOOK_SECRET,
+      setup: null,
       operatorGithubIds: [],
       alertEmail: null,
     });

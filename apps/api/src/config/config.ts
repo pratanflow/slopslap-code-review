@@ -1,26 +1,45 @@
 import {
   type BackendConfig,
   ConfigError,
+  type GitHubAppSettings,
   parseDatabaseUrl,
   parseOrigin,
+  parsePrivateKey,
   parseRedisUrl,
+  readInstallationKey,
   readPrivateKey,
   requireCertificateChecks,
   requireValue,
 } from '@slopslap/backend';
 
-export interface Config extends BackendConfig {
+/** What the API needs before anybody has set it up. */
+export interface BaseConfig {
   port: number;
+  databaseUrl: string;
+  redisUrl: string;
   apiUrl: string;
   webUrl: string;
   authSecret: string;
-  githubClientId: string;
-  githubClientSecret: string;
-  githubWebhookSecret: string;
-  /** GitHub user IDs of the people who may monitor the queue. */
+  /** Set if the operator connects GitHub and chooses the AI in the browser. Null if the environment has everything. */
+  setup: SetupSecrets | null;
+  /** GitHub user IDs of the people who may monitor the queue. The person who set Slopslap up is not listed here. */
   operatorGithubIds: string[];
   /** Null if alerts only appear on the operations page. */
   alertEmail: AlertEmail | null;
+}
+
+export interface SetupSecrets {
+  /** Encrypts the secrets that setup saves. */
+  installationKey: string;
+  /** Proves that somebody may set this installation up. */
+  code: string;
+}
+
+export interface Config extends BaseConfig, BackendConfig {
+  githubClientId: string;
+  githubClientSecret: string;
+  /** Null if GitHub sends no webhooks. */
+  githubWebhookSecret: string | null;
 }
 
 export interface AlertEmail {
@@ -33,7 +52,7 @@ export interface AlertEmail {
 // Reads the environment once at startup, so a bad value stops the process
 // instead of failing a later request. Errors never include the rejected value
 // because it may contain a password.
-export function loadConfig(env: NodeJS.ProcessEnv): Config {
+export function loadBaseConfig(env: NodeJS.ProcessEnv): BaseConfig {
   requireCertificateChecks(env);
   return {
     port: parsePort(env.PORT ?? '3000'),
@@ -42,14 +61,43 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     apiUrl: parseOrigin('API_URL', env.API_URL),
     webUrl: parseOrigin('WEB_URL', env.WEB_URL),
     authSecret: parseSecret('BETTER_AUTH_SECRET', env.BETTER_AUTH_SECRET),
+    setup: readSetupSecrets(env),
+    operatorGithubIds: parseGithubIds('OPERATOR_GITHUB_IDS', env.OPERATOR_GITHUB_IDS),
+    alertEmail: readAlertEmail(env),
+  };
+}
+
+/** Read everything from the environment. */
+export function loadConfig(env: NodeJS.ProcessEnv): Config {
+  return {
+    ...loadBaseConfig(env),
     githubClientId: requireValue('GITHUB_CLIENT_ID', env.GITHUB_CLIENT_ID),
     githubClientSecret: requireValue('GITHUB_CLIENT_SECRET', env.GITHUB_CLIENT_SECRET),
     githubAppId: requireValue('GITHUB_APP_ID', env.GITHUB_APP_ID),
     githubAppPrivateKey: readPrivateKey(env.GITHUB_APP_PRIVATE_KEY_PATH),
     githubWebhookSecret: parseSecret('GITHUB_WEBHOOK_SECRET', env.GITHUB_WEBHOOK_SECRET),
-    operatorGithubIds: parseGithubIds('OPERATOR_GITHUB_IDS', env.OPERATOR_GITHUB_IDS),
-    alertEmail: readAlertEmail(env),
   };
+}
+
+/** Add the GitHub App that the operator connected in the browser. */
+export function addGitHubApp(base: BaseConfig, app: GitHubAppSettings): Config {
+  return {
+    ...base,
+    githubClientId: app.clientId,
+    githubClientSecret: app.clientSecret,
+    githubAppId: app.appId,
+    githubAppPrivateKey: parsePrivateKey(app.privateKey),
+    githubWebhookSecret: app.webhookSecret,
+  };
+}
+
+function readSetupSecrets(env: NodeJS.ProcessEnv): SetupSecrets | null {
+  const installationKey = readInstallationKey(env);
+  if (!installationKey) return null;
+  // Whoever knows it can take over an installation that is not set up yet, so it must not be guessable.
+  const code = requireValue('SETUP_CODE', env.SETUP_CODE);
+  if (code.length < 20) throw new ConfigError('SETUP_CODE must have at least 20 characters.');
+  return { installationKey, code };
 }
 
 function parsePort(value: string): number {

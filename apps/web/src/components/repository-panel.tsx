@@ -180,7 +180,7 @@ export function RepositoryPanel({ apiUrl }: { apiUrl: string }) {
               <p className="text-sm break-words">
                 Selected: <span className="font-medium">{fullName(selected)}</span>
               </p>
-              <DataDisclosure />
+              <DataDisclosure apiUrl={apiUrl} />
               <Button className="self-start" disabled={connecting.progress !== undefined} onClick={() => void handleConnect(selected)}>
                 Connect {fullName(selected)}
               </Button>

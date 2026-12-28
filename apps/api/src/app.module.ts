@@ -7,6 +7,7 @@ import { HealthController } from './health/health.controller.js';
 import { Readiness } from './health/readiness.js';
 import { AccessDenialModule } from './operations/access-denials.js';
 import { OperationsModule } from './operations/operations.module.js';
+import { SetupModule } from './setup/setup.module.js';
 import { WebhookModule } from './webhooks/webhook.module.js';
 
 @Module({
@@ -18,6 +19,7 @@ import { WebhookModule } from './webhooks/webhook.module.js';
     AccessModule,
     WebhookModule,
     OperationsModule,
+    SetupModule,
   ],
   controllers: [HealthController],
   providers: [Readiness],

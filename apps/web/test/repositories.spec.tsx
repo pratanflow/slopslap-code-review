@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DataDisclosure } from '../src/components/data-disclosure.js';
+import { DisclosureText } from '../src/components/data-disclosure.js';
 import { ConnectionStatus } from '../src/components/repository-settings.js';
 import {
   connectRepository,
@@ -95,12 +95,23 @@ describe('FR-DASH-003: repository settings', () => {
 // NFR-SEC-006
 describe('data disclosure', () => {
   it('covers what is sent, who processes it, retention, and the exceptions', () => {
-    const html = renderToStaticMarkup(<DataDisclosure />);
+    const html = renderToStaticMarkup(<DisclosureText reviewAi={null} />);
 
     for (const text of ['Code changes', 'names of other code files', 'OpenRouter', 'zero data retention', 'training', 'token counts', 'comments on the pull request', '30']) {
       expect(html).toContain(text);
     }
     expect(html).toContain('sends code to an AI provider when it reviews');
     expect(html).not.toContain('not available yet');
+  });
+
+  it('names the AI that the operator chose', () => {
+    const tool = renderToStaticMarkup(<DisclosureText reviewAi="codex" />);
+    expect(tool).toContain('through Codex');
+    expect(tool).toContain('may keep the content or use it for training');
+    expect(tool).not.toMatch(/OpenRouter|Claude|zero data retention/);
+
+    const router = renderToStaticMarkup(<DisclosureText reviewAi="openrouter" />);
+    expect(router).toContain('zero data retention');
+    expect(router).not.toMatch(/may keep the content|Claude|Codex/);
   });
 });

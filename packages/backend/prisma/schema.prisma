@@ -362,6 +362,8 @@ enum AuditAction {
   delete
   // Asking a model. Denied if no provider meets the privacy rules.
   infer
+  // Setting Slopslap up, or changing the AI.
+  configure
 }
 
 enum AuditOutcome {
@@ -503,4 +505,67 @@ model Verification {
   updatedAt  DateTime @updatedAt
 
   @@index([identifier])
+}
+
+// What the operator chose in the browser. One row at most, and none if the environment configures everything (ADR 0020).
+// The secrets are encrypted with INSTALLATION_KEY, which is never in the database or its backups.
+model Installation {
+  id                  Int      @id @default(1)
+  githubAppId         String?
+  githubAppSlug       String?
+  githubClientId      String?
+  githubClientSecret  String?
+  githubPrivateKey    String?
+  // Null if GitHub sends no webhooks.
+  githubWebhookSecret String?
+  // The numeric ID of the GitHub user who set Slopslap up.
+  operatorGithubId    String?
+  // What asks the model. Null until the operator chose it.
+  reviewAi            ReviewAi?
+  reviewModel         String?
+  // Only for OpenRouter.
+  openRouterApiKey    String?
+  // When the dashboard asked which AI tools the machine has, and when a worker answered.
+  scanRequestedAt     DateTime?
+  scannedAt           DateTime?
+}
+
+enum ReviewAi {
+  openrouter
+  claudeCode
+  codex
+}
+
+// An AI tool on the machine of the worker, as the last scan found it.
+model AiTool {
+  name       ReviewAi @id
+  // Null if it is not installed.
+  version    String?
+  isSignedIn Boolean
+}
+
+// A test request that shows whether a model answers before it is chosen. Only the last one is kept.
+model AiCheck {
+  id               String          @id @default(uuid())
+  reviewAi         ReviewAi
+  reviewModel      String
+  // Encrypted like the ones above.
+  openRouterApiKey String?
+  createdAt        DateTime        @default(now())
+  startedAt        DateTime?
+  // Set together with the result.
+  finishedAt       DateTime?
+  // Null if the model answered.
+  failure          AiCheckFailure?
+}
+
+enum AiCheckFailure {
+  // The provider did not answer or the limit of the plan is reached, so another try can help.
+  unavailable
+  // Not signed in, a wrong key, or an unknown model.
+  rejected
+  // No provider of the model meets the privacy rules.
+  unroutable
+  // The model answered in the wrong form.
+  unusable
 }

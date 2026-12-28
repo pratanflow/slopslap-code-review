@@ -433,7 +433,7 @@ async function listWithUserToken<T>(path: string, key: string, token: string): P
   }
 }
 
-function signAppJwt(appId: string, key: KeyObject): string {
+export function signAppJwt(appId: string, key: KeyObject): string {
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const now = Math.floor(Date.now() / 1000);
   // Backdate iat by a minute to tolerate clock drift, as GitHub recommends.

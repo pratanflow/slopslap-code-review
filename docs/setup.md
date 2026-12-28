@@ -77,6 +77,8 @@ The API reads `apps/api/.env` and the worker reads `apps/worker/.env`, both crea
 | `API_URL` | API, dashboard | Required by the API. The dashboard defaults to `http://localhost:3000`. | Public origin of the API, without a path |
 | `WEB_URL` | API, worker | None, required | Public origin of the dashboard. Only this site may call the API from a browser, and summaries on GitHub link to it. With `localhost`, the links work only on your own computer. |
 | `BETTER_AUTH_SECRET` | API | None, required | Signs session cookies and encrypts GitHub tokens. At least 32 characters. |
+| `INSTALLATION_KEY` | API, worker | Empty | Lets you [set up GitHub and the AI in the browser](#set-up-in-the-browser). The variables for the GitHub App and the AI then have no effect. Encrypts the secrets that setup saves. At least 32 characters, and the same in both. |
+| `SETUP_CODE` | API | None, required with `INSTALLATION_KEY` | Proves in the browser that the server is yours. At least 20 characters. |
 | `GITHUB_CLIENT_ID` | API | None, required | Client ID of the GitHub App |
 | `GITHUB_CLIENT_SECRET` | API | None, required | Client secret of the GitHub App |
 | `GITHUB_APP_ID` | API, worker | None, required | App ID of the GitHub App |
@@ -93,6 +95,24 @@ The API reads `apps/api/.env` and the worker reads `apps/worker/.env`, both crea
 The worker writes comments on every pull request that it reviews, so connect only repositories where that is welcome. The GitHub App needs write access to pull requests for this.
 
 A variable set in the shell overrides the file. Git and Docker builds ignore `.env` files. Never put a real secret in `.env.example`.
+
+### Set up in the browser
+
+Instead of creating the GitHub App by hand, you can let the dashboard guide you.
+
+1. Set `INSTALLATION_KEY` in both `.env` files to the same value, and `SETUP_CODE` in `apps/api/.env`. Generate each like `BETTER_AUTH_SECRET`.
+2. Start all three processes and open <http://localhost:3001>. The dashboard shows the first step.
+3. Enter the setup code. This browser can then continue for one hour. After that, enter it again.
+4. Create the GitHub App. GitHub asks you to confirm it, and sends its keys to the API. If you have an App already, enter its values instead.
+5. Sign in with GitHub and become the operator. Only one person can, and the setup code stops working.
+6. Choose Claude Code, Codex, or OpenRouter, and test a model. The dashboard shows what is installed and signed in on the machine of the worker. Read who gets the code, and confirm it.
+7. Choose the repositories on GitHub, and connect them in Slopslap.
+
+Setup continues at the first open step if you close the page. The operator can change the AI later under **Operations → AI settings**. A change applies to the next review. `OPERATOR_GITHUB_IDS` adds more operators.
+
+**Reviews do not start by themselves yet if GitHub cannot reach the API.** Slopslap only learns about pull requests from webhooks until the [third part of M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine) is built. If the API has a public address with HTTPS, step 4 offers to switch them on.
+
+Keep `INSTALLATION_KEY` in a safe place, but not next to the backups. Without it, a restored database cannot be used, and the API and the worker stop at startup.
 
 ### Follow a review
 
@@ -122,8 +142,7 @@ The worker can ask Claude Code or Codex instead of OpenRouter. It starts the com
 **Read this first.** Slopslap cannot enforce zero data retention for these tools. The terms and settings of your own account decide how long the provider keeps the code, and whether it is used for training. It is also not confirmed yet that the providers allow automatic reviews with a subscription. Only use it for code of your own, or with the permission of its owner.
 
 1. Install [Claude Code](https://code.claude.com/docs/en/setup) or [Codex](https://github.com/openai/codex) on the machine that runs the worker, and sign in. In a container, the worker cannot see it.
-2. Set `REVIEW_AI` to `claude-code` or `codex`, and `REVIEW_MODEL` to a name that the tool knows.
-3. Restart the worker.
+2. With [setup in the browser](#set-up-in-the-browser), choose the tool there. Otherwise set `REVIEW_AI` to `claude-code` or `codex`, and `REVIEW_MODEL` to a name that the tool knows, and restart the worker.
 
 The worker gives the tool no tools of its own, no settings of the user, and none of the secrets in `.env`. It starts at most four processes at the same time. If a plan reaches its limit, the review waits. Claude Code says until when, and for Codex the worker waits two and a half hours. After three attempts, the review ends with what it has.
 
@@ -462,6 +481,8 @@ These rules come from [NFR-MAINT-001](requirements.md#nfr-maint-001--keep-requir
 | `Redis is unavailable` in the API log | Run `docker compose up -d --wait`. Accepted reviews stay in PostgreSQL and are queued when Redis returns. |
 | `DATABASE_URL is required` | Create `apps/api/.env` and `apps/worker/.env` as shown in step 3. |
 | `EADDRINUSE` | Another process is using the port. Stop it, or change `PORT` for the API or `--port` for the dashboard. |
+| `INSTALLATION_KEY is not the one that encrypted the settings` | Restore the earlier value. If it is lost, delete the row in the table `Installation`, and set Slopslap up again with a new GitHub App. |
+| The setup page says that the worker does not answer | Start the worker, and give it the same `DATABASE_URL` and `INSTALLATION_KEY` as the API. |
 | `Cannot find module` for `dist/main.js` | Run `pnpm build` first. |
 
 ## 8. M01 evidence
@@ -1024,3 +1045,28 @@ The rehearsal found two problems on slow computers with one or two processors:
 - The next version in the rehearsal has the same apps and one added column. It does not show that a future migration keeps the previous version working.
 - Nobody is told when the daily backup fails, and the backups stay in the cluster.
 - Still open: the hosting, public addresses with HTTPS, monitoring from outside, and a rehearsal in the target environment.
+
+## 19. M13 evidence
+
+Checked on 2026-12-28. The [installed AI tools](#check-the-installed-ai-tools) have their own check.
+
+### Automated checks
+
+| Behavior | Test |
+| --- | --- |
+| Every change needs the setup code, and the proof ends after one hour or with a new code | `apps/api/test/setup.spec.ts` |
+| Only the browser that started can finish connecting the GitHub App | `apps/api/test/setup.spec.ts` |
+| One person becomes the operator, and nobody after that | `apps/api/test/setup.spec.ts` |
+| An AI needs a passed test and a confirmation, and its key never leaves the API | `apps/api/test/setup.spec.ts` |
+| The worker finds the tools, tests a model, and uses a changed AI without a restart | `apps/worker/test/ai-setup.spec.ts` |
+| Secrets are encrypted in the database, and another key cannot read them | `apps/worker/test/ai-setup.spec.ts` |
+| The dashboard continues at the first open step | `apps/web/test/setup.spec.tsx` |
+
+### Check in a browser
+
+The built API, worker, and dashboard were set up from an empty database in Chromium, from the setup code to the last step. GitHub and the answers of the AI tools were simulated. The API was back about one second after the App was connected. No secret appeared in a log.
+
+### Limits
+
+- The real GitHub has not been asked. It may refuse an App with addresses such as `localhost`, or without a webhook (OQ-10).
+- No real account of Claude Code or Codex was used. `claude auth status` and `codex login status` were only checked while signed out.

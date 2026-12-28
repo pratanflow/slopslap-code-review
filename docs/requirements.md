@@ -775,7 +775,7 @@ Use the [product success metrics](product.md#10-success-metrics) to distinguish 
 
 ### 3.10 Installation and Setup
 
-**Status** — Planned for [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine). Only the use of an installed AI tool is built, chosen in the configuration. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md) explain the decisions.
+**Status** — Planned for [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine). The installed AI tools (FR-SETUP-003) and the setup in the browser (FR-SETUP-002) are built, but not yet used with the real GitHub or a real account. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md) explain the decisions.
 
 #### FR-SETUP-001 — Install with one command
 
@@ -806,7 +806,7 @@ Use the [product success metrics](product.md#10-success-metrics) to distinguish 
 
 **Acceptance criteria**
 
-- Without the setup code, nobody can change a setting or become the operator. The code works once and never appears in a log.
+- Without the setup code, nobody can change a setting or become the operator. The code stops working when there is an operator, and it never appears in a log.
 - After an interruption, setup continues at the first unfinished step.
 - No step asks the operator to edit a file.
 
