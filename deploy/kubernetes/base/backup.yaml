@@ -1,0 +1,109 @@
+# Saves an encrypted backup every day and deletes those older than 14 days (ADR 0018). The cluster has only the public
+# key, so it cannot read them. The volume should not share its storage with the database.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backups
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: { storage: 5Gi }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup
+spec:
+  schedule: '17 3 * * *'
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels: { app: operations }
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            fsGroup: 999
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: backup
+              image: slopslap-operations
+              command: [node, dist/backup/cli.js, create, /backups]
+              env:
+                - name: DATABASE_URL
+                  valueFrom:
+                    secretKeyRef: { name: slopslap-storage, key: DATABASE_URL }
+                - { name: BACKUP_PUBLIC_KEY_PATH, value: /run/backup/backup-public.pem }
+              volumeMounts:
+                - { name: backups, mountPath: /backups }
+                - { name: key, mountPath: /run/backup, readOnly: true }
+              resources:
+                requests: { cpu: 100m, memory: 256Mi }
+                limits: { memory: 512Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+          volumes:
+            - name: backups
+              persistentVolumeClaim: { claimName: backups }
+            - name: key
+              configMap: { name: slopslap-backup }
+---
+# Never runs by itself. scripts/restore.sh starts it, and creates its secret only for that time.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: restore
+spec:
+  schedule: '0 0 1 1 *'
+  suspend: true
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels: { app: operations }
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            fsGroup: 999
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: restore
+              image: slopslap-operations
+              command:
+                - sh
+                - -c
+                - node dist/backup/cli.js restore "/backups/$BACKUP_FILE" && node node_modules/prisma/build/index.js migrate deploy
+              env:
+                - { name: BACKUP_PRIVATE_KEY_PATH, value: /run/backup/backup-private.pem }
+              envFrom:
+                - secretRef: { name: slopslap-restore }
+              volumeMounts:
+                - { name: backups, mountPath: /backups, readOnly: true }
+                - { name: key, mountPath: /run/backup, readOnly: true }
+              resources:
+                requests: { cpu: 100m, memory: 256Mi }
+                limits: { memory: 512Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+          volumes:
+            - name: backups
+              persistentVolumeClaim: { claimName: backups }
+            - name: key
+              secret: { secretName: slopslap-restore-key, defaultMode: 0440 }

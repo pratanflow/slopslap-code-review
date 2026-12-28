@@ -30,6 +30,7 @@ Use option 1.
 - `deploy/kubernetes/base` holds what all environments share. An overlay adds the settings, versions, and storage.
 - `scripts/release.sh` runs the migration as a job. Only if it succeeds, it replaces the apps one by one.
 - Secrets are created in the cluster and never saved in the repository. Each app gets only the secrets that it needs.
+- A daily job saves an encrypted backup ([ADR 0018](0018-encrypted-backups.md)). The cluster has only the public key. `scripts/restore.sh` adds the private key for the time of a restore.
 - Containers run without root, special rights, or a writable file system. Nothing accepts connections unless a network policy allows it.
 - A stopping worker gets 180 seconds to finish its reviews. Another worker takes over the rest after the lease of 60 seconds, which stays within the 300 seconds of NFR-REL-007.
 

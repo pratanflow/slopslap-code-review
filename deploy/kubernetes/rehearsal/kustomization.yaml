@@ -1,0 +1,37 @@
+# The local environment with a simulated GitHub and model, for apps/api/bench/cluster.rehearsal.ts.
+# The rehearsal creates the ConfigMap "simulation".
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../local
+configMapGenerator:
+  - name: slopslap
+    namespace: slopslap
+    behavior: merge
+    literals:
+      - REVIEW_MODEL=simulated/model
+patches:
+  - target: { kind: Deployment, name: (api|worker) }
+    patch: |
+      - { op: add, path: /spec/template/spec/volumes/-, value: { name: simulation, configMap: { name: simulation } } }
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value: { name: simulation, mountPath: /run/simulation, readOnly: true }
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: NODE_OPTIONS, value: --import=/run/simulation/redirect.mjs }
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: SIMULATED_HOSTS, value: 'github.com,api.github.com,openrouter.ai' }
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: SIMULATION_URL, valueFrom: { configMapKeyRef: { name: simulation, key: url } } }
+  # Reach the services like a load balancer does, so that a request can go to any container.
+  - target: { kind: Service, name: api }
+    patch: |
+      - { op: add, path: /spec/type, value: NodePort }
+      - { op: add, path: /spec/ports/0/nodePort, value: 30080 }
+  - target: { kind: Service, name: web }
+    patch: |
+      - { op: add, path: /spec/type, value: NodePort }
+      - { op: add, path: /spec/ports/0/nodePort, value: 30081 }

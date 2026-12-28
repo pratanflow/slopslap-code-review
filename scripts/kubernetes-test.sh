@@ -1,6 +1,8 @@
 #!/bin/sh
 # Release Slopslap to a local Kubernetes cluster and check that it works. Needs Docker, kind, and kubectl.
-# Usage: scripts/kubernetes-test.sh   (expects slopslap-{api,worker,web,operations}:dev)
+# Usage: scripts/kubernetes-test.sh [--rehearse]   (expects slopslap-{api,worker,web,operations}:dev)
+# With --rehearse, it also releases, rolls back, kills workers, and restores a backup while simulated reviews run. This
+# needs the dependencies and a build of this repository, and takes about four minutes more.
 # It uses the kind cluster "slopslap-test" if it exists. Otherwise, it creates one and deletes it in the end.
 set -eu
 
@@ -50,6 +52,7 @@ kubectl create namespace slopslap
 # Kubernetes rejects containers with more rights than they need.
 kubectl label namespace slopslap pod-security.kubernetes.io/enforce=restricted
 password=$(openssl rand -hex 16)
+webhook_secret=$(openssl rand -hex 32)
 openssl genrsa -out "$work/private-key.pem" 2048 2>/dev/null
 k create secret generic slopslap-postgres --from-literal=password="$password"
 k create secret generic slopslap-storage \
@@ -57,7 +60,7 @@ k create secret generic slopslap-storage \
   --from-literal=REDIS_URL=redis://redis:6379
 k create secret generic slopslap-api \
   --from-literal=BETTER_AUTH_SECRET="$(openssl rand -hex 32)" \
-  --from-literal=GITHUB_WEBHOOK_SECRET="$(openssl rand -hex 32)" \
+  --from-literal=GITHUB_WEBHOOK_SECRET="$webhook_secret" \
   --from-literal=GITHUB_CLIENT_ID=unused --from-literal=GITHUB_CLIENT_SECRET=unused
 k create secret generic slopslap-worker --from-literal=OPENROUTER_API_KEY=unused
 k create secret generic slopslap-github-app --from-file=private-key.pem="$work/private-key.pem"
@@ -112,5 +115,23 @@ sh scripts/release.sh "$overlay"
 
 restarts=$(k get pods -o jsonpath='{.items[*].status.containerStatuses[*].restartCount}')
 [ -z "$(echo "$restarts" | tr -d ' 0')" ] && ok 'nothing restarted' || fail "restarts: $restarts"
+
+# ---- Releases and failures while reviews run ----
+if [ "${1:-}" = --rehearse ]; then
+  # The next release: the same apps, and a migration that the current version does not know.
+  mkdir "$work/next"
+  echo 'ALTER TABLE "Review" ADD COLUMN "rehearsal" TEXT;' >"$work/next/migration.sql"
+  docker build -q -t slopslap-operations:next -f - "$work/next" <<'DOCKERFILE'
+FROM slopslap-operations:dev
+COPY migration.sql /app/prisma/migrations/29990101000000_rehearsal/migration.sql
+DOCKERFILE
+  for app in api web worker; do docker tag "slopslap-$app:dev" "slopslap-$app:next"; done
+  for app in api web worker operations; do kind load docker-image "slopslap-$app:next" --name "$cluster"; done
+
+  network() { docker network inspect kind -f "{{range .IPAM.Config}}{{println $1}}{{end}}" | grep -F . | head -n 1; }
+  NODE_ADDRESS=$(docker inspect "$cluster-control-plane" -f '{{.NetworkSettings.Networks.kind.IPAddress}}') \
+    GATEWAY_ADDRESS=$(network .Gateway) POSTGRES_PASSWORD="$password" GITHUB_WEBHOOK_SECRET="$webhook_secret" \
+    pnpm --filter @slopslap/api rehearse && ok 'the rehearsal passed' || fail 'the rehearsal'
+fi
 
 exit "$failed"

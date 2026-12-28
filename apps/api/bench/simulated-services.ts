@@ -26,6 +26,14 @@ export interface PullRequest {
 export const markerOf = (repository: number) => `confidential-${repository}-end`;
 const hash = (text: string) => createHash('sha1').update(text).digest('hex');
 
+export interface SimulationOptions {
+  /** The address to listen on. */
+  host?: string;
+  failureRate?: number;
+  /** How many times longer the model takes. */
+  slowness?: number;
+}
+
 /** Answers as GitHub and OpenRouter, for the API and the worker in their own processes. */
 export class SimulatedServices {
   readonly pullRequests = new Map<string, PullRequest>();
@@ -40,7 +48,7 @@ export class SimulatedServices {
   private readonly server: Server;
   private lastId = 0;
 
-  constructor() {
+  constructor(private readonly options: SimulationOptions = {}) {
     this.server = createServer(async (request, response) => {
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(chunk);
@@ -60,7 +68,7 @@ export class SimulatedServices {
   }
 
   async start(): Promise<string> {
-    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) => this.server.listen(0, this.options.host ?? '127.0.0.1', resolve));
     return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
   }
 
@@ -135,10 +143,10 @@ export class SimulatedServices {
     const [instructions, { content }] = JSON.parse(body).messages as [{ content: string }, { content: string }];
     this.findLeaks(content);
     const isCheck = content.includes('=== Claim to check ===');
-    const mean = isCheck ? VERIFICATION_MS : CANDIDATES_MS;
+    const mean = (isCheck ? VERIFICATION_MS : CANDIDATES_MS) * (this.options.slowness ?? 1);
     // Most answers take about the mean, and a few much longer.
     await new Promise((resolve) => setTimeout(resolve, mean * (0.6 - 0.4 * Math.log(1 - Math.random()))));
-    if (Math.random() < FAILURE_RATE) {
+    if (Math.random() < (this.options.failureRate ?? FAILURE_RATE)) {
       this.modelFailures++;
       const status = this.modelFailures % 2 ? 429 : 503;
       return { status, body: { error: { code: status, message: 'Simulated failure' } } };

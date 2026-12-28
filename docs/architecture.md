@@ -473,6 +473,8 @@ The diagram shows application dependencies. PostgreSQL and Redis placement is un
 
 `scripts/release.sh` migrates the database first and changes the apps only if that worked. Until all apps are replaced, the old version uses the new schema, so every migration must keep the previous version working ([ADR 0019](adr/0019-kustomize-and-migration-first-releases.md)).
 
+`scripts/kubernetes-test.sh --rehearse` runs this exercise in a local cluster with a simulated GitHub and model. [The results](setup.md#18-m12-evidence) do not replace a rehearsal in the target environment.
+
 Keep the evaluation CLI and training experiments separate from the live application rollout. Cluster provisioning, automated scaling, and database hosting require separate decisions.
 
 ## 16. Testing Strategy

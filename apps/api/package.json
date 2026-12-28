@@ -12,7 +12,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "measure": "vitest run --config vitest.measure.config.ts dashboard",
-    "measure:system": "vitest run --config vitest.measure.config.ts system"
+    "measure:system": "vitest run --config vitest.measure.config.ts system",
+    "rehearse": "vitest run --config vitest.rehearsal.config.ts"
   },
   "dependencies": {
     "@bull-board/api": "9.14.0",

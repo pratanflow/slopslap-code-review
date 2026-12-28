@@ -192,6 +192,14 @@ sh scripts/kubernetes-test.sh
 
 The script creates the cluster `slopslap-test`, releases Slopslap to it, checks the result, and deletes the cluster. If the cluster exists already, the script uses and keeps it. No other cluster is changed.
 
+To rehearse releases and failures as well, run `pnpm install` and `pnpm build`, and then:
+
+```sh
+sh scripts/kubernetes-test.sh --rehearse
+```
+
+While simulated reviews run, this releases a version with a new migration, rolls it back, kills all workers, and restores a backup into a new database. It takes about four minutes more and costs nothing. CI runs it too.
+
 ### Deploy to Kubernetes
 
 The hosting for the beta is not chosen yet. [ADR 0019](adr/0019-kustomize-and-migration-first-releases.md) explains how releases work. Every environment is an overlay of [`deploy/kubernetes/base`](../deploy/kubernetes/base), like [`local`](../deploy/kubernetes/local), and provides:
@@ -204,6 +212,7 @@ The hosting for the beta is not chosen yet. [ADR 0019](adr/0019-kustomize-and-mi
 | Secret `slopslap-api` | `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`, and optionally `RESEND_API_KEY` |
 | Secret `slopslap-worker` | `OPENROUTER_API_KEY` |
 | Secret `slopslap-github-app` | The file `private-key.pem` |
+| ConfigMap `slopslap-backup` | The file `backup-public.pem` from [Back up the database](#back-up-the-database) |
 | Images | The version of each of the four images |
 
 Create the secrets with `kubectl create secret`, and never save them in the repository. After changing one, restart the apps with `kubectl rollout restart deployment`.
@@ -213,6 +222,25 @@ sh scripts/release.sh <overlay directory>
 ```
 
 The command migrates the database, replaces the apps one by one, and waits until they are ready. If the migration fails, the running version stays. It changes the cluster that `kubectl` is connected to, so check `kubectl config current-context` first.
+
+**Roll back.** Release the overlay of the earlier version. Migrations stay, so this works only if they kept the earlier version working.
+
+**Backups.** The CronJob `backup` saves an encrypted backup every day at 03:17 UTC in the volume `backups`. To save one now, for example before a release:
+
+```sh
+kubectl -n <namespace> create job backup-now --from cronjob/backup
+kubectl -n <namespace> logs -f job/backup-now
+```
+
+The log ends with the name of the file. Nobody is told if a backup fails, so check `kubectl get jobs` until monitoring exists.
+
+**Restore.** Create an empty database, and run this where you keep the private key:
+
+```sh
+DATABASE_URL=<new database> BACKUP_PASSPHRASE=<passphrase> sh scripts/restore.sh <namespace> <file name> <path>/backup-private.pem
+```
+
+The command stops the API and the worker, restores the backup, and starts them with the new database. The private key is in the cluster only during this time. Everything since the backup is lost, and everybody must sign in again.
 
 ## 6. Add a test
 
@@ -936,7 +964,23 @@ CI releases the four images to a new kind cluster with `scripts/kubernetes-test.
 | A failed migration does not touch the running version | A release with a wrong database password stops, and no deployment changes |
 | A release can be repeated | The second release changes no deployment, and nothing restarts |
 
+### Rehearsal of releases and failures
+
+`scripts/kubernetes-test.sh --rehearse` uses a simulated GitHub and a slow simulated model, so reviews are active during each step. GitHub's webhooks, the API, and the dashboard were called through new connections all the time. Afterwards every pull request had exactly one completed review and one summary, and no comment appeared twice.
+
+| Step | Result |
+| --- | --- |
+| Release a version with a new migration (NFR-REL-007) | All requests were answered. Every active review finished in its first attempt, because a stopping worker first completes its reviews. |
+| Roll back with the migrated schema | All requests were answered, and all active reviews finished. |
+| Kill both workers without warning (NFR-REL-007) | All 10 interrupted reviews continued after 61 to 62 seconds. The limit is 300. |
+| Back up with the daily job (NFR-SEC-003) | The cluster has only the public key |
+| Restore into a new database after the old one is lost (FR-REPO-004) | The first attempt used a wrong passphrase and failed. The second worked. Both together took 17 seconds, with almost no data. |
+
+After the restore, a repository whose 30 days ended after the backup was deleted again and stayed inaccessible. Nobody was still signed in. A pull request that the backup did not know got a new review, which updated the summary already on GitHub.
+
 ### Limits
 
-- The cluster has one node, and its storage does not survive it. No review runs in it.
-- Still open: interrupting an active review during a release, rolling back, restoring a backup in the cluster, the hosting, public addresses with HTTPS, and monitoring from outside.
+- The cluster has one node, and its storage does not survive it. GitHub and the model are simulated.
+- The next version in the rehearsal has the same apps and one added column. It does not show that a future migration keeps the previous version working.
+- Nobody is told when the daily backup fails, and the backups stay in the cluster.
+- Still open: the hosting, public addresses with HTTPS, monitoring from outside, and a rehearsal in the target environment.

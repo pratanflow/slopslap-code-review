@@ -8,5 +8,5 @@
     "emitDecoratorMetadata": true,
     "types": ["node"]
   },
-  "include": ["src", "test", "bench", "vitest.config.ts", "vitest.measure.config.ts"]
+  "include": ["src", "test", "bench", "vitest.config.ts", "vitest.measure.config.ts", "vitest.rehearsal.config.ts"]
 }

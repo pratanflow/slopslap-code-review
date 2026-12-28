@@ -1,0 +1,10 @@
+# The release after the one in ../rehearsal: the same apps, and one more migration.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../rehearsal
+images:
+  - { name: slopslap-api, newTag: next }
+  - { name: slopslap-web, newTag: next }
+  - { name: slopslap-worker, newTag: next }
+  - { name: slopslap-operations, newTag: next }
