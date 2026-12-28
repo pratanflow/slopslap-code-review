@@ -223,6 +223,8 @@ sh scripts/release.sh <overlay directory>
 
 The command migrates the database, replaces the apps one by one, and waits until they are ready. If the migration fails, the running version stays. It changes the cluster that `kubectl` is connected to, so check `kubectl config current-context` first.
 
+Old and new containers run together during a release. The cluster needs free processors and memory for at least one more container of each app: 0.45 processors and 1 GiB. Otherwise the release waits and fails after 10 minutes.
+
 **Roll back.** Release the overlay of the earlier version. Migrations stay, so this works only if they kept the earlier version working.
 
 **Backups.** The CronJob `backup` saves an encrypted backup every day at 03:17 UTC in the volume `backups`. To save one now, for example before a release:

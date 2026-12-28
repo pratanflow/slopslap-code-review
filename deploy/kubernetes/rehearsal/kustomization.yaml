@@ -26,6 +26,10 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/env/-
         value: { name: SIMULATION_URL, valueFrom: { configMapKeyRef: { name: simulation, key: url } } }
+  # During a release, the old and the new containers run together. All must fit on a CI runner with two processors.
+  - target: { kind: Deployment, name: (api|web|worker) }
+    patch: |
+      - { op: replace, path: /spec/template/spec/containers/0/resources/requests/cpu, value: 50m }
   # Reach the services like a load balancer does, so that a request can go to any container.
   - target: { kind: Service, name: api }
     patch: |
