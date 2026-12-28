@@ -44,7 +44,7 @@ Most supporting evidence is code that the changed file imports, which can be fou
 - Do not use GitHub's list of pull request files. It always describes the newest commit.
 - Record a coverage gap when GitHub omits a diff. This happens for large and binary files.
 - GitHub lists at most 300 files in a comparison. Record a gap at that limit.
-- A claim that depends on an unknown caller may remain unresolved.
+- A claim that depends on an unknown caller may remain unresolved. Since 2026-12-28, an uncertain check can choose up to three more files from a list of at most 300 names, sorted by how close they are to the change. The names go to the model, but the content of the other files does not.
 - Offline results with full repository context may not predict live quality. Report the context condition with each result.
 
 ## Revisit Conditions

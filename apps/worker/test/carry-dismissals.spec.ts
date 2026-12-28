@@ -14,7 +14,7 @@ const { signal } = new AbortController();
 const inputOf = (patch = '@@ -0,0 +1 @@\n+a', baseSha = 'base'): ReviewInput => ({
   baseSha,
   headSha: 'head',
-  bundles: [{ files: [{ path: defect('high').location.path, status: 'added', patch }], related: [], available: [] }],
+  bundles: [{ files: [{ path: defect('high').location.path, status: 'added', patch }], related: [], available: [], nearby: [] }],
   sources: new Map(),
   gaps: [],
   readAvailable: async () => '',
@@ -67,6 +67,9 @@ async function review(claims: object[], input = inputOf(), pullRequest = pullReq
   };
   const checkpoints = new ReviewCheckpoints(prisma, row);
   const findings = await checkpoints.saveCandidates(input.bundles[0]!, input, candidates as never);
+  for (const bundle of input.bundles.slice(1)) {
+    await checkpoints.saveCandidates(bundle, input, { ...candidates, defects: [], advisories: [] } as never);
+  }
   const ids = findings.map(({ id }) => id);
   await prisma.finding.updateMany({ where: { id: { in: ids } }, data: { outcome: 'valid' } });
   return { row, ids };
@@ -126,6 +129,51 @@ describe('FR-FEEDBACK-002: keep a dismissal in later reviews', () => {
 
     expect(asked).toEqual([]);
     expect(await dismissalOf(after.ids[0]!)).toBeNull();
+  });
+
+  describe('if a check rests on a file that is not linked to the finding', () => {
+    /** The other side of an interface, which the change may contain too. */
+    const withOther = (isChanged: boolean): ReviewInput => {
+      const [own] = inputOf().bundles;
+      const other = { files: [{ path: 'main.ts', status: 'added', patch: '+a' }], related: [], available: [], nearby: [] };
+      return { ...inputOf(), bundles: [{ ...own!, nearby: ['main.ts'] }, ...(isChanged ? [other] : [])] };
+    };
+    const restOn = (id: string, path: string) =>
+      prisma.finding.update({ where: { id }, data: { evidence: [{ path, startLine: 1, endLine: 1, observation: 'Checks it.' }] } });
+
+    it.each([
+      { name: 'asks if nobody changed it', then: false, now: false, asks: 1 },
+      { name: 'does not ask if it is changed now', then: false, now: true, asks: 0 },
+      { name: 'does not ask if it was changed then', then: true, now: false, asks: 0 },
+    ])('$name', async ({ then, now, asks }) => {
+      const before = await review([defect('high')], withOther(then));
+      await dismiss(before.ids[0]!);
+      await restOn(before.ids[0]!, 'main.ts');
+      const after = await review([defect('high')], withOther(now));
+      await carry(after.row, withOther(now));
+
+      expect(asked).toHaveLength(asks);
+      expect((await dismissalOf(after.ids[0]!)) !== null).toBe(asks === 1);
+    });
+
+    it('does not ask if only the new check rests on it', async () => {
+      await dismiss((await review([defect('high')], withOther(true))).ids[0]!);
+      const after = await review([defect('high')], withOther(true));
+      await restOn(after.ids[0]!, 'main.ts');
+      await carry(after.row, withOther(true));
+
+      expect(asked).toEqual([]);
+    });
+
+    it('asks if the check rests on the changed file itself', async () => {
+      const before = await review([defect('high')], withOther(true));
+      await dismiss(before.ids[0]!);
+      await restOn(before.ids[0]!, defect('high').location.path);
+      const after = await review([defect('high')], withOther(true));
+      await carry(after.row, withOther(true));
+
+      expect(asked).toHaveLength(1);
+    });
   });
 
   it('does not ask without a dismissal, or about another kind of finding', async () => {

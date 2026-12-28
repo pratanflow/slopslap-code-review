@@ -303,7 +303,7 @@ Distinguish a study awaiting execution from a completed comparison with inconclu
 
 **Quality decision** — Inconclusive. No person has checked the labels or the decisions, no label is critical, and no criteria were recorded. The numbers help to find weaknesses. They do not show that Slopslap is good enough.
 
-Both runs reviewed the [nine pilot cases](dataset.md#35-pilot-collection-results) on 2026-12-28 with `anthropic/claude-haiku-5.5` at revision `1e645efb8141`. All cases finished without a retry. The scores use dataset version `pilot-2` with 42 labels.
+The first two runs reviewed the [nine pilot cases](dataset.md#35-pilot-collection-results) on 2026-12-28 with `anthropic/claude-haiku-5.5` at revision `1e645efb8141`. All cases finished without a retry. The scores use dataset version `pilot-2` with 42 labels.
 
 | Measure | EXP-001, all candidates | EXP-002, verified |
 | --- | --- | --- |
@@ -319,7 +319,7 @@ Both runs reviewed the [nine pilot cases](dataset.md#35-pilot-collection-results
 | Cost of a pull request | $0.012 | $0.043 |
 | Median and P95 time of a case | 15.1 s and 68.5 s | 20.7 s and 105.9 s |
 
-The two runs cost $0.39 together, as OpenRouter's own total confirms.
+The first two runs cost $0.39 together, as OpenRouter's own total confirms.
 
 - **What verification changed.** It held back 14 of 36 reported defects: nine wrong ones and five real ones. It never refuted a claim. All 14 ended as unresolved.
 - **Why it held them back.** In several cases, the missing answer was in another file of the repository, such as `electron/main.js` for the claims about `electron/preload.js`, or the tests of the Zod change. Only two of the 14 got a second assessment with more files.
@@ -329,7 +329,28 @@ The two runs cost $0.39 together, as OpenRouter's own total confirms.
 
 A model decided about all 36 reports before it saw the results of the verification. The same model had prepared the labels. Two decisions are debatable: `disaster-ninja/c794f42e/0`, and `zod-intersection/6f5c6986/0`, which names the right line but describes behavior that the change intends. The [records](../apps/worker/evaluation/pilot/runs) name the reason for each decision.
 
-**Next.** Let a person check the labels and decisions. Then examine why verification rarely asks for the files that its own questions name.
+#### More files for uncertain claims
+
+A third run repeated EXP-002 on the same candidates with the prompt `verdict-2`. An uncertain check can now choose from the names of up to 300 code files, instead of only the files that related files import.
+
+| Measure | `verdict-1` | `verdict-2` |
+| --- | --- | --- |
+| Run | `2026-12-28T06-26-48-c76a62` | `2026-12-28T06-36-00-60c822` |
+| Second assessments | 2 of 46 | 15 of 46 |
+| Unresolved | 14 of 46 | 10 of 46 |
+| Wrong defects refuted | 0 of 14 | 3 of 14 |
+| Wrong defects reported | 5 of 14 | 6 of 14 |
+| Real defects refuted | 0 of 22 | 1 of 22 |
+| Precision | 77.3% (17 of 22) | 73.9% (17 of 23) |
+| Recall | 38.1% (16 of 42) | 38.1% (16 of 42) |
+| Cost of the verification | $0.28 | $0.45 |
+| Median and P95 time of a case | 20.7 s and 105.9 s | 23.5 s and 114.3 s |
+
+- **What worked.** Verification asked for more files far more often. It read `electron/main.js`, found the check that two wrong claims said was missing, and refuted both. It also confirmed one real defect that it had held back.
+- **What did not.** Precision and recall did not improve, and verification cost 62% more. It reported one more wrong defect, `apilix/334aad61/4`. It also refuted a real one, `statswales/b07005f2/0`, in the first assessment, so not because of another file. Nine defect claims stayed unresolved, all after a second look.
+- **What this cannot show.** Each prompt ran once. Some answers changed without a further file, such as the refuted Zod claim, so part of every difference is chance. The run started from code that was not committed yet, which the record marks. The compiled review code was the same as in the commit.
+
+**Next.** Let a person check the labels and decisions. Repeat each prompt several times before a decision about quality.
 
 ### Documentation progress
 

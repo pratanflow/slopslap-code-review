@@ -70,7 +70,42 @@ describe('FR-VERIFY-002: offer more evidence for a second look', () => {
     expect(await input.readAvailable('c.ts')).toContain("password = '[REDACTED]'");
   });
 
-  it.each(['d.ts', '.env', 'big.ts', 'missing.ts'])('NFR-SEC-007: refuses to read %s', async (path) => {
+  it('offers the names of other code, the most likely useful first', async () => {
+    const paths = [
+      ...['src/pay/total.ts', 'src/pay/rates.ts', 'src/pay/rules.ts', 'src/app.ts', 'src/pay/sum.ts', 'src/pay/fees.ts', 'src/user/name.ts'],
+      ...['tests/total.test.ts', 'scripts/deep/test_total.py', 'electron/main.ts', 'README.md', '.env.ts', 'big.ts'],
+    ];
+    const content: Record<string, string> = {
+      'src/pay/total.ts': "import './rates.js';",
+      'src/pay/rates.ts': "import './rules.js';",
+      'big.ts': 'x'.repeat(200_001),
+    };
+    const all = Object.fromEntries(paths.map((path) => [path, content[path] ?? '']));
+    const read = vi.fn(openFixture({ files: all }).read);
+    const input = await collect(all, ['src/pay/total.ts', 'electron/main.ts'], { read });
+
+    expect(input.bundles[0]).toMatchObject({ related: ['src/pay/rates.ts'], available: ['src/pay/rules.ts'] });
+    expect(input.bundles[0]!.nearby).toEqual([
+      // Tests of the same name, by distance.
+      ...['tests/total.test.ts', 'scripts/deep/test_total.py'],
+      // The rest of the change.
+      'electron/main.ts',
+      // The closest folders.
+      ...['src/pay/fees.ts', 'src/pay/sum.ts', 'src/app.ts', 'src/user/name.ts'],
+    ]);
+    expect(read).not.toHaveBeenCalledWith('src/pay/sum.ts');
+    expect(await input.readAvailable('src/pay/sum.ts')).toBe('');
+  });
+
+  it('offers at most 300 names', async () => {
+    const paths = Array.from({ length: 302 }, (_, i) => `${String(i).padStart(3, '0')}.ts`);
+    const input = await collect(Object.fromEntries(paths.map((path) => [path, ''])), ['000.ts']);
+
+    expect(input.bundles[0]!.nearby).toEqual(paths.slice(1, 301));
+    await expect(input.readAvailable('301.ts')).rejects.toThrow('not available');
+  });
+
+  it.each(['.env', '.env.ts', 'big.ts', 'style.css', 'missing.ts'])('NFR-SEC-007: refuses to read %s', async (path) => {
     const read = vi.fn(openFixture({ files }).read);
     const input = await collect(files, ['a.ts'], { read });
 

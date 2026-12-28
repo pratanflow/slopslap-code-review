@@ -5,6 +5,8 @@ import type { Bundle, ReviewInput } from '../context/review-input.js';
 
 /** About 60,000 tokens of code. */
 const MAX_CHARACTERS = 200_000;
+/** Kept for files that a check asked for, because a large bundle fills the limit above alone. */
+const MAX_REQUESTED_CHARACTERS = 100_000;
 
 /** Explains the text of a bundle to a model. */
 export const READING_GUIDE = `How to read the message:
@@ -28,20 +30,25 @@ export interface BundleDescription {
  * Describe a bundle, with the diffs first in case not everything fits. Paths are quoted and every line of code
  * starts with a prefix, so code cannot imitate the start of another section (NFR-SEC-007).
  */
-export function describeBundle({ files, related }: Bundle, { sources, gaps: known }: ReviewInput): BundleDescription {
+export function describeBundle(
+  { files, related }: Bundle,
+  { sources, gaps: known }: ReviewInput,
+  requested: string[] = [],
+): BundleDescription {
   const sections: string[] = [];
   const changed = new Set<string>();
   const shown = new Map<string, Set<number>>();
   const gaps: CoverageGap[] = [];
 
-  const paths = new Set([...files.map(({ path }) => path), ...related]);
+  const paths = new Set([...files.map(({ path }) => path), ...related, ...requested]);
   const missing = known.filter((gap) => !('path' in gap) || paths.has(gap.path));
   if (missing.length > 0) sections.push(`=== Not available ===\n${missing.map(quote).join('\n')}`);
   let size = sections.join().length;
+  let limit = MAX_CHARACTERS;
 
   function add(path: string, title: string, { lines, numbers }: NumberedCode): boolean {
     const section = `=== ${title} ===\n${lines.join('\n')}`;
-    if (size + section.length > MAX_CHARACTERS) return false;
+    if (size + section.length > limit) return false;
     size += section.length;
     sections.push(section);
     shown.set(path, new Set([...(shown.get(path) ?? []), ...numbers]));
@@ -64,6 +71,8 @@ export function describeBundle({ files, related }: Bundle, { sources, gaps: know
   }
   // Without a change to review, nothing needs context.
   if (changed.size > 0) for (const path of related) addSource(path, 'Unchanged file');
+  limit = Math.max(MAX_CHARACTERS, size + MAX_REQUESTED_CHARACTERS);
+  for (const path of requested) addSource(path, 'Requested file');
 
   return { text: sections.join('\n\n'), changed, shown, gaps };
 }

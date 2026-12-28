@@ -166,6 +166,55 @@ describe('FR-VERIFY-002: resolve uncertainty with one more round', () => {
     expect(result).toMatchObject({ outcome, question: null, assessments: 2 });
   });
 
+  it('ts-guard-in-the-caller: finds a caller that never passes the input', async () => {
+    const files = {
+      'src/pay.ts': 'export function average(total: number, count: number) {\n  return total / count;\n}\n',
+      'src/cart.ts': "import { average } from './pay.js';\nexport const show = (n: number) => (n > 0 ? average(9, n) : 0);\n",
+    };
+    const first = { ...uncertain, evidence: [at('src/pay.ts', 2)], neededFiles: ['src/cart.ts'] };
+    const second = { ...invalid, evidence: [at('src/cart.ts', 2, 'Never passes 0.')] };
+    const fixture = { id: 'ts-guard-in-the-caller', files, changed: ['src/pay.ts'] };
+    const { result, contents } = await verify([first, second], { fixture });
+
+    expect(contents[0]).toContain('=== Files you can ask for ===\n"src/cart.ts"');
+    expect(contents[0]).not.toContain('n > 0');
+    expect(contents[1]).toContain('=== Requested file "src/cart.ts" ===');
+    expect(result).toMatchObject({ outcome: 'invalid', evidence: second.evidence, assessments: 2 });
+  });
+
+  it('has room for a requested file, although the change fills the message', async () => {
+    const long = `${'// '.repeat(33)}\n`;
+    const files = {
+      'src/pay.ts': "import './check.js';\nimport './more.js';\nimport './last.js';\n",
+      'src/check.ts': long.repeat(1_700),
+      'src/more.ts': long.repeat(1_700),
+      'src/last.ts': 'last();\n',
+      'src/rules.ts': long.repeat(800),
+      'src/huge.ts': long.repeat(1_000),
+    };
+    const fixture = { id: 'full', files, changed: ['src/pay.ts'] };
+    const evidence = [at('src/pay.ts', 1)];
+    const neededFiles = ['src/huge.ts', 'src/rules.ts'];
+    const { contents } = await verify([{ ...uncertain, evidence, neededFiles }, { ...valid, evidence }], { fixture });
+
+    expect(contents[0]).not.toContain('=== Unchanged file "src/more.ts" ===');
+    expect(contents[1]).toContain('=== Unchanged file "src/check.ts" ===');
+    expect(contents[1]).toContain('=== Requested file "src/rules.ts" ===');
+    expect(contents[1]).not.toContain('=== Requested file "src/huge.ts" ===');
+    expect(contents[1]!.length).toBeLessThan(301_000);
+  });
+
+  it('shows a long requested file if there is enough room, and what was hidden in it', async () => {
+    const readAvailable = async () => '// '.repeat(50_000);
+    const { gaps } = await read(distantGuard);
+    const changes = { readAvailable, gaps: [...gaps, { reason: 'secret-hidden', path: 'src/rules.ts' } as const] };
+    const { contents } = await verify([uncertain, valid], { changes });
+
+    expect(contents[0]).not.toContain('=== Not available ===');
+    expect(contents[1]).toContain('{"reason":"secret-hidden","path":"src/rules.ts"}');
+    expect(contents[1]).toContain('=== Requested file "src/rules.ts" ===');
+  });
+
   it('stops after two uncertain assessments and says what to check', async () => {
     const question = 'Can count be 0 in src/rules.ts?';
     const { result, contents } = await verify([uncertain, { ...uncertain, question }]);
@@ -176,7 +225,7 @@ describe('FR-VERIFY-002: resolve uncertainty with one more round', () => {
 
   it.each([
     ['no file is needed', []],
-    ['the file was not offered', ['src/unrelated.ts', '.env', '../other/secret.ts']],
+    ['the file was not offered', ['src/missing.ts', '.env', '../other/secret.ts']],
     ['the file was already shown', ['src/check.ts']],
   ])('does not ask again if %s', async (_, neededFiles) => {
     const readAvailable = vi.fn();
@@ -266,6 +315,6 @@ describe('NFR-MAINT-003: identify the prompt that produced a verdict', () => {
     const hash = createHash('sha256').update(prompt).digest('hex').slice(0, 12);
 
     // If this fails, increase the version and update both values.
-    expect([VERDICT_PROMPT_VERSION, hash]).toEqual(['verdict-1', '8924e5160943']);
+    expect([VERDICT_PROMPT_VERSION, hash]).toEqual(['verdict-2', '13bb10573dca']);
   });
 });

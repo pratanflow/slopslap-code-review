@@ -14,7 +14,8 @@ export function DataDisclosure() {
           <dt>What leaves Slopslap</dt>
           <dd>
             Code changes, the related code needed to check them, pull request titles and descriptions, and the possible
-            problems found in them.
+            problems found in them. To find related code, Slopslap also sends the names of other code files in the
+            repository.
           </dd>
         </div>
         <div>
