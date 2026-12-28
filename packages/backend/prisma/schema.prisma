@@ -230,7 +230,7 @@ enum InferenceFailure {
   unroutable
   // The answer was not in the requested form.
   unusable
-  // OpenRouter refused the request, for example because of an invalid key.
+  // OpenRouter or the installed AI tool refused the request, for example because of an invalid key.
   rejected
 }
 
@@ -250,7 +250,7 @@ enum FindingOutcome {
 
 // What one answer of a model used. Null means that it was not reported, which is not the same as zero.
 model InferenceUsage {
-  // OpenRouter's ID of the request, so saving it twice does not count it twice.
+  // The ID of the request at OpenRouter or in the installed AI tool, so saving it twice does not count it twice.
   generationId   String         @id
   review         Review         @relation(fields: [reviewId], references: [id], onDelete: Cascade)
   reviewId       String
@@ -264,7 +264,7 @@ model InferenceUsage {
   provider       String?
   inputTokens    Int?
   outputTokens   Int?
-  // In US dollars, as charged.
+  // In US dollars, as charged. Null for installed AI tools.
   cost           Decimal?
   durationMs     Int
   createdAt      DateTime       @default(now())

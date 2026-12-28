@@ -65,7 +65,7 @@ flowchart TB
     D -->|Job IDs| Q[(Redis + BullMQ)]
     Q --> W[NestJS review worker]
     W -->|Checkpoints and results| DB
-    W -->|Code with secrets removed| AI[LLM through OpenRouter]
+    W -->|Code with secrets removed| AI[LLM through OpenRouter<br/>or an installed AI tool]
     W -->|Summary and inline comments| GH
 ```
 
@@ -110,7 +110,7 @@ The [architecture document](docs/architecture.md) covers the data model, workflo
 | **API and worker** | NestJS 12, TypeScript 7, Node.js 26, Zod | Shared modules across two processes, with validated model output |
 | **Data** | PostgreSQL 18, Prisma 7 | Constraints and transactions protect the review state |
 | **Background jobs** | Redis 8, BullMQ, Bull Board | Retries, concurrency, and queue inspection |
-| **AI** | OpenRouter, measured with Claude Haiku 5.5 | Models can be changed, with zero-retention routing enforced |
+| **AI** | OpenRouter, measured with Claude Haiku 5.5. Also installed Claude Code or Codex | Models can be changed. OpenRouter enforces zero-retention routing |
 | **Integrations** | GitHub App, Better Auth, Resend | Least-privilege repository access, sign-in, and alert emails |
 | **Infrastructure** | Docker, Kubernetes, Kustomize, kind | Repeatable releases that can be rehearsed locally |
 | **Quality** | Vitest, GitHub Actions, pnpm workspaces | Tests against real PostgreSQL and Redis, and image and cluster checks in CI |
@@ -125,7 +125,7 @@ The [architecture document](docs/architecture.md) covers the data model, workflo
 **Security and privacy**
 - Access follows the [current GitHub permissions](docs/adr/0001-use-github-repository-permissions.md) of the user, checked by the API.
 - Webhook signatures are verified against the original body. Detected secrets are removed before code goes to a model.
-- Only model endpoints with zero data retention are used. Repository text is treated as untrusted input.
+- Through OpenRouter, only model endpoints with zero data retention are used. Installed AI tools start without access to files or commands, and the terms of the user's own account apply. Repository text is treated as untrusted input.
 - Backups are [encrypted with a public key](docs/adr/0018-encrypted-backups.md), so the machine that creates them cannot read them.
 
 **Process**
@@ -208,7 +208,7 @@ docs/         Product, architecture, decisions, and experiments
 
 - Have people check the labels, then measure the review quality again
 - Improve the detection of defects in large pull requests
-- **Make it self-hosted.** One command installs Slopslap on a Linux machine, and you set it up in the browser. It will review with the AI tools that are already installed there, such as Claude Code or Codex, and work without a public address. The [plan](docs/roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine) has four parts. None of them is built yet.
+- **Make it self-hosted.** One command installs Slopslap on a Linux machine, and you set it up in the browser. It will review with the AI tools that are already installed there, such as Claude Code or Codex, and work without a public address. The [plan](docs/roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine) has four parts. The first is built: the worker can already [review with an installed AI tool](docs/setup.md#review-with-an-installed-ai-tool).
 - Later: [browser testing, visual evidence, and suggested fixes](docs/roadmap.md#6-future-roadmap)
 
 ## License

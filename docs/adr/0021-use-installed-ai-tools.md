@@ -1,6 +1,6 @@
 # ADR 0021 — Review with the AI tools installed on the machine
 
-**Status** — Accepted, with open checks  
+**Status** — Accepted. The terms of the providers are still open.  
 **Date** — 2026-12-28
 
 ## Context
@@ -34,18 +34,19 @@ Rules for every installed tool:
 - Start the unmodified command of the user. Never read, copy, or save its credentials, and never offer a sign-in of the provider in Slopslap.
 - Start it in a new empty folder, with a small set of environment variables that holds no secret of Slopslap. Pass the code through standard input, not as an argument that other users of the machine can see.
 - Switch off its tools, MCP servers, hooks, and project instructions. Do not save the session on disk.
-- Offer a tool only after a test shows that a request with hostile instructions can neither read a file nor run a command. This test also runs against new versions.
+- Offer a tool only after a test shows that a request with hostile instructions can neither read a file nor run a command. Repeat the test for new versions.
 - Check the answer against the schema as before. Secrets are still removed from the code first.
 
 | | Claude Code | Codex |
 | --- | --- | --- |
 | Command | `claude -p` | `codex exec` |
 | Fixed form | `--output-format json --json-schema` | `--json --output-schema` |
-| Limits | `--tools ""`, `--safe-mode`, `--strict-mcp-config` | Read-only sandbox, `--ignore-user-config`, `--ignore-rules`, and the shell tool switched off |
+| Limits | `--tools ""`, `--safe-mode`, `--strict-mcp-config`, `--max-turns` | Read-only sandbox without approvals, `--ignore-user-config`, `--ignore-rules`, and the shell and other tools switched off |
 | No saved session | `--no-session-persistence` | `--ephemeral` |
-| Usage | Tokens, and an estimated cost | Tokens, no cost |
+| Usage | Tokens, and an estimated cost, which is not saved | Tokens, no cost |
+| Limit of the plan | Says when it ends | Only says so in words, so the wait is fixed |
 
-The options come from the help of the installed Claude Code and from the public source of Codex. They have not been tried together yet. `--bare` of Claude Code is no alternative, because it ignores the subscription sign-in.
+[A check](../setup.md#check-the-installed-ai-tools) with a simulated hostile model passed on 2026-12-28 with Claude Code 2.1.358 and Codex 0.180.0. Without the options, the same model read a file and ran a command. Codex still offers its tool for patches, which the sandbox stops, and still reads the user's own `AGENTS.md`. `--bare` of Claude Code is no alternative, because it ignores the subscription sign-in.
 
 ### Terms of the providers
 
@@ -57,7 +58,7 @@ Both must be clear before a public release. Until then, only the maintainer uses
 
 ### Privacy
 
-OpenRouter still requires zero data retention and no training. With an installed tool, Slopslap cannot enforce either. The terms and settings of the user's own account apply. For example, [Anthropic](https://code.claude.com/docs/en/data-usage) keeps data of Free, Pro, and Max accounts for 30 days, or for five years if the user allows training. Setup shows this before a repository is connected, and an operator must confirm it.
+OpenRouter still requires zero data retention and no training. With an installed tool, Slopslap cannot enforce either. The terms and settings of the user's own account apply. For example, [Anthropic](https://code.claude.com/docs/en/data-usage) keeps data of Free, Pro, and Max accounts for 30 days, or for five years if the user allows training. Setup will show this before a repository is connected, and an operator must confirm it. Until setup exists, choosing the tool in the configuration counts as the confirmation, and the dashboard describes both ways.
 
 ## Rationale
 

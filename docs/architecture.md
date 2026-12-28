@@ -16,12 +16,12 @@ The [software requirements](requirements.md) define acceptance criteria. [Sectio
 
 ### Change to self-hosting
 
-**Direction of 2026-12-28, not built yet.** Slopslap becomes software that users install on their own Linux machine. This document describes the current system. Three decisions change it in [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine):
+**Direction of 2026-12-28.** The first part is built: the worker can review with an installed AI tool. Slopslap becomes software that users install on their own Linux machine. This document describes the current system. Three decisions change it in [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine):
 
 | Today | Planned | Record |
 | --- | --- | --- |
 | Containers, or Kubernetes for a hosted beta | Docker Compose on one machine, with the worker as a systemd service | [0020](adr/0020-self-hosted-on-one-linux-machine.md) |
-| Every request goes through OpenRouter | Claude Code, Codex, or OpenRouter, chosen in the dashboard | [0021](adr/0021-use-installed-ai-tools.md) |
+| Every request goes through OpenRouter | Claude Code, Codex, or OpenRouter. Built, but chosen in the configuration and not yet in the dashboard. | [0021](adr/0021-use-installed-ai-tools.md) |
 | GitHub sends webhooks | Slopslap asks GitHub about once a minute. Webhooks are optional. | [0022](adr/0022-ask-github-for-changes.md) |
 
 [Section 15](#15-deployment-architecture) shows the planned installation.
@@ -371,7 +371,7 @@ Public visibility alone never grants access to a report. Manual reviews, ratings
 
 ### 11.2 Repository data and inference
 
-This section describes requests through OpenRouter. For installed AI tools, [NFR-SEC-009](requirements.md#nfr-sec-009--limit-installed-ai-tools) and [ADR 0021](adr/0021-use-installed-ai-tools.md) apply once they are built.
+This section describes requests through OpenRouter. For installed AI tools, [NFR-SEC-009](requirements.md#nfr-sec-009--limit-installed-ai-tools) and [ADR 0021](adr/0021-use-installed-ai-tools.md) apply instead. The tool starts in an empty folder without tools, gets the code through standard input, and sees none of the secrets of Slopslap.
 
 Before connection, explain what leaves Slopslap and which providers may process it. Limit retrieval to the authorized repository and revision. Exclude unrelated files and credential values. Each request also includes the project files `AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`, `setup.py`, and `requirements.txt` from the folders of the changed files and the folders above. Before the review of a bundle, the model may choose up to five more code files, and a check that stays uncertain may ask for up to three. For this, the model sees the names of at most 300 code files of the repository, and only those can be read. Treat repository text, pull request descriptions, and model output as untrusted data. They cannot expand retrieval permissions, execute code, change routing, or authorize a merge. Render findings as inert content.
 
@@ -558,7 +558,7 @@ The decision records explain the alternatives considered and when to revisit eac
 | Area | Accepted decision | Record |
 | --- | --- | --- |
 | Authorization | Apply current GitHub repository permissions. | [0001](adr/0001-use-github-repository-permissions.md) |
-| Inference | Route review and verification through eligible OpenRouter endpoints. Installed AI tools are planned. | [0002](adr/0002-use-openrouter-for-mvp-inference.md), [0021](adr/0021-use-installed-ai-tools.md) |
+| Inference | Route review and verification through eligible OpenRouter endpoints, or through an installed AI tool. | [0002](adr/0002-use-openrouter-for-mvp-inference.md), [0021](adr/0021-use-installed-ai-tools.md) |
 | Integration | Use a GitHub App with separate user and installation access. | [0003](adr/0003-use-a-github-app.md) |
 | Backend | Share a modular codebase across API and worker processes. | [0004](adr/0004-modular-monolith-with-background-workers.md) |
 | Application and research | Use Next.js, NestJS, and TypeScript for application work. Use Python, PyTorch, and Hugging Face for research. | [0005](adr/0005-application-and-research-stack.md) |

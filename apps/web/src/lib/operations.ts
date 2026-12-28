@@ -248,7 +248,7 @@ export const CATEGORIES: Record<Category, string> = {
   inferenceUnavailable: 'The model did not answer',
   unroutable: 'No provider meets the privacy rules',
   unusable: 'The model answered in the wrong form',
-  rejected: 'OpenRouter refused the request',
+  rejected: 'The AI provider refused the request',
   interrupted: 'The worker stopped',
   unexpected: 'Unexpected error',
 };

@@ -35,7 +35,7 @@ These roles describe responsibilities in the review workflow. One person may per
 | --- | --- |
 | GitHub | Provides identity and repository permissions, supplies pull request events and changes, and receives review comments. |
 | OpenRouter and downstream inference providers | Process authorized review inputs and return candidate findings or verification results under NFR-SEC-006. |
-| Installed AI tool and its provider | Planned. Does the same through a tool such as Claude Code or Codex that the user installed and signed in to. |
+| Installed AI tool and its provider | Does the same through a tool such as Claude Code or Codex that the user installed and signed in to. |
 
 ### Access boundaries
 
@@ -775,7 +775,7 @@ Use the [product success metrics](product.md#10-success-metrics) to distinguish 
 
 ### 3.10 Installation and Setup
 
-**Status** — Planned for [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine). Nothing in this section is built yet. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md) explain the decisions.
+**Status** — Planned for [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine). Only the use of an installed AI tool is built, chosen in the configuration. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md) explain the decisions.
 
 #### FR-SETUP-001 — Install with one command
 
@@ -994,7 +994,7 @@ See [OWASP Logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat
 
 #### NFR-SEC-009 — Limit installed AI tools
 
-**Status** — Planned for M13. See [ADR 0021](adr/0021-use-installed-ai-tools.md).
+**Status** — Built, except for the notice. A [check](setup.md#check-the-installed-ai-tools) covers the first four criteria. See [ADR 0021](adr/0021-use-installed-ai-tools.md).
 
 **Acceptance criteria**
 
@@ -1239,7 +1239,7 @@ Route code review and finding verification through OpenRouter under [ADR 0002](a
 
 ### 6.3 Installed AI tools
 
-Planned for M13. Start Claude Code or Codex on the machine as [ADR 0021](adr/0021-use-installed-ai-tools.md) describes. Apply NFR-SEC-009 to every request and NFR-REL-006 to retries. Record the tool, its version, the model, and the usage when available.
+Start Claude Code or Codex on the machine as [ADR 0021](adr/0021-use-installed-ai-tools.md) describes. Apply NFR-SEC-009 to every request and NFR-REL-006 to retries. Record the tool, its version, the model, and the usage when available.
 
 ## 7. Constraints
 
@@ -1283,6 +1283,6 @@ The following boundaries clarify how the approved decisions apply to the MVP.
 | OQ-06 | How will observed review sessions measure human verification time against a comparable baseline? | Evaluation protocol | NFR-AI-004 |
 | OQ-07 | What evidence would justify revisiting explicit training consent after adoption? | Future product review | [Model training data policy](#model-training-data-policy) |
 | OQ-08 | Do the terms of Anthropic and OpenAI allow automatic reviews with the subscription of the user? | Before a public release. See [ADR 0021](adr/0021-use-installed-ai-tools.md). | FR-SETUP-003 |
-| OQ-09 | Can Claude Code and Codex be limited so that code under review has no effect on the machine? | First part of M13 | NFR-SEC-009 |
+| OQ-09 | Can Claude Code and Codex be limited so that code under review has no effect on the machine? | Resolved on 2026-12-28 for the [checked versions](setup.md#check-the-installed-ai-tools). Repeat for new versions. | NFR-SEC-009 |
 | OQ-10 | Does GitHub accept a GitHub App whose addresses are on the user's own machine, without a webhook? | Second part of M13. See [ADR 0022](adr/0022-ask-github-for-changes.md). | FR-SETUP-002 |
 | OQ-11 | Under which license may others install Slopslap? | Decision of the owner before a public release | FR-SETUP-001 |

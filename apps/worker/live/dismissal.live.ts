@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config/config.js';
 import { describeChange } from '../src/context/change.js';
 import { collectInput } from '../src/context/review-input.js';
-import { InferenceClient } from '../src/inference/inference-client.js';
+import { connectAi } from '../src/inference/connect-ai.js';
 import type { DefectCandidate } from '../src/pipeline/candidate-prompt.js';
 import { matchClaim } from '../src/pipeline/match-claim.js';
 import { ReviewRunner } from '../src/reviews/review-runner.js';
@@ -121,7 +121,7 @@ const different: [string, DefectCandidate][] = [
 ];
 
 describe('live comparison with dismissed claims', () => {
-  const client = new InferenceClient(config.openRouterApiKey);
+  const client = connectAi(config);
   const ask = (claim: DefectCandidate) =>
     Promise.all(Array.from({ length: RUNS }, () => matchClaim(claim, dismissed, config.reviewModel, client, signal)));
 
