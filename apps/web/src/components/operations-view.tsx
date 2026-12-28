@@ -99,7 +99,7 @@ export function OperationsView({ operations }: { operations: Operations }) {
         )}
       </Section>
 
-      <Section title="Models" text="Tokens and charges as OpenRouter reported them, also for reviews that failed.">
+      <Section title="Models" text="Tokens and charges as reported, also for reviews that failed. Installed AI tools report no charge.">
         {usage.length === 0 ? (
           <Nothing>No model was asked in this period.</Nothing>
         ) : (

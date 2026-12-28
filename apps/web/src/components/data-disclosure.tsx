@@ -21,14 +21,18 @@ export function DataDisclosure() {
         <div>
           <dt>Who processes it, and why</dt>
           <dd>
-            OpenRouter passes it to an AI model provider, which looks for problems and checks whether each one is real.
+            An AI model provider looks for problems and checks whether each one is real. The operator of Slopslap chooses
+            how the code gets there: through OpenRouter, or through an AI tool on the machine that runs Slopslap, such as
+            Claude Code or Codex.
           </dd>
         </div>
         <div>
           <dt>How long they keep it</dt>
           <dd>
-            Slopslap uses only routes with zero data retention, which do not store the content after processing, and
-            which do not use it for training. If no such route is available, the review stops.
+            With OpenRouter, Slopslap uses only routes with zero data retention, which do not store the content after
+            processing, and which do not use it for training. If no such route is available, the review stops. With an
+            AI tool, the terms and settings of the operator&apos;s own account apply. The provider may keep the content
+            or use it for training, and Slopslap cannot prevent that. Ask the operator which one is used.
           </dd>
         </div>
         <div>

@@ -1,7 +1,8 @@
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ConfigError, requireValue } from '@slopslap/backend';
-import { InferenceClient } from '../inference/inference-client.js';
+import { connectAi, readAiSettings } from '../inference/connect-ai.js';
+import type { InferenceClient } from '../inference/inference-client.js';
 import { auditJudges } from './audit.js';
 import { type Collected, collectCases } from './collect.js';
 import { compareRuns } from './compare.js';
@@ -51,6 +52,8 @@ const USAGE = `Usage:
   evaluate compare <dataset> <baseline run> <candidate run>
       Compare two saved runs.
 
+The model is asked through OpenRouter, or through the installed tool in REVIEW_AI.
+
 --partition is smoke, development, or final. --runs <directory> says where the runs are. The default is "runs" in the
 current directory. --clones <directory> says where collect keeps the repositories. The default is "clones". --json
 prints everything as JSON.
@@ -61,7 +64,7 @@ const INCOMPLETE = 2;
 
 interface Surroundings {
   print?: (text: string) => void;
-  /** Answers instead of OpenRouter. */
+  /** Answers instead of a real model. */
   client?: Pick<InferenceClient, 'ask'>;
   /** Asks the person at the terminal. */
   prompt?: Prompt;
@@ -83,7 +86,7 @@ export async function main(
   const store = new RunStore(resolve(values.runs));
   const show = (value: unknown, text: string) => print(values.json ? JSON.stringify(value, null, 2) : text);
 
-  const connect = () => client ?? new InferenceClient(requireValue('OPENROUTER_API_KEY', env.OPENROUTER_API_KEY));
+  const connect = () => client ?? connectAi(readAiSettings(env));
 
   /** Read the reports before their verification, so that one decision serves every run with the same candidates. */
   const readReports = async (runId: string) => {

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig, type WorkerConfig } from '../src/config/config.js';
 import { describeChange } from '../src/context/change.js';
 import { collectInput } from '../src/context/review-input.js';
-import { InferenceClient } from '../src/inference/inference-client.js';
+import { connectAi } from '../src/inference/connect-ai.js';
 import type { DefectCandidate } from '../src/pipeline/candidate-prompt.js';
 import { verifyCandidate } from '../src/pipeline/verify-candidate.js';
 import { ReviewRunner } from '../src/reviews/review-runner.js';
@@ -170,7 +170,7 @@ describe('live check of planted false claims', () => {
     const { signal } = new AbortController();
     const change = describeChange({ baseSha: 'base', headSha: 'head', files: compareFixture(fixture) });
     const input = await collectInput(change, openFixture(fixture), signal);
-    const client = new InferenceClient(config.openRouterApiKey);
+    const client = connectAi(config);
     const progress = { first: null, saveFirst: async () => {} };
     const { outcome, assessments, evidence, question } = await verifyCandidate(
       candidate,

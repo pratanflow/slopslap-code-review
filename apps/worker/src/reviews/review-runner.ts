@@ -2,7 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { type CategorizedError, CONFIG, MAX_ATTEMPTS, PrismaService, type Review } from '@slopslap/backend';
 import type { WorkerConfig } from '../config/config.js';
 import type { ReviewInput } from '../context/review-input.js';
-import { InferenceClient, type TransientInferenceError } from '../inference/inference-client.js';
+import { connectAi } from '../inference/connect-ai.js';
+import type { InferenceClient, TransientInferenceError } from '../inference/inference-client.js';
 import { carryDismissals } from './carry-dismissals.js';
 import type { Coverage } from './coverage.js';
 import { reviewChange } from './review-change.js';
@@ -21,13 +22,13 @@ export class TransientReviewError extends Error implements CategorizedError {
 /** Performs the review itself, and saves its findings. */
 @Injectable()
 export class ReviewRunner {
-  private readonly client: InferenceClient;
+  private readonly client: Pick<InferenceClient, 'ask'>;
 
   constructor(
     @Inject(CONFIG) private readonly config: WorkerConfig,
     private readonly prisma: PrismaService,
   ) {
-    this.client = new InferenceClient(config.openRouterApiKey);
+    this.client = connectAi(config);
   }
 
   /** The signal aborts when the review was cancelled or given to another worker. */

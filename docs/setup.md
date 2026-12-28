@@ -82,8 +82,9 @@ The API reads `apps/api/.env` and the worker reads `apps/worker/.env`, both crea
 | `GITHUB_APP_ID` | API, worker | None, required | App ID of the GitHub App |
 | `GITHUB_APP_PRIVATE_KEY_PATH` | API, worker | None, required | Path to the GitHub App's private key file. Keep the file outside the repository. |
 | `GITHUB_WEBHOOK_SECRET` | API | None, required | Verifies that a webhook came from GitHub. Must match the secret in the GitHub App settings. At least 32 characters. |
-| `OPENROUTER_API_KEY` | Worker | None, required | Pays for the requests to the model. Set a spending limit for the key. |
-| `REVIEW_MODEL` | Worker | None, required | Model that finds and verifies claims, as named by OpenRouter. If none of its endpoints meets the [privacy rules](requirements.md#nfr-sec-006--protect-repository-content-during-external-inference), reviews fail and no code is sent. |
+| `REVIEW_AI` | Worker | `openrouter` | What asks the model: `openrouter`, or an [installed AI tool](#review-with-an-installed-ai-tool), `claude-code` or `codex` |
+| `OPENROUTER_API_KEY` | Worker | None, required for `openrouter` | Pays for the requests to the model. Set a spending limit for the key. |
+| `REVIEW_MODEL` | Worker | None, required | Model that finds and verifies claims, as named by OpenRouter or the installed tool. At OpenRouter, if none of its endpoints meets the [privacy rules](requirements.md#nfr-sec-006--protect-repository-content-during-external-inference), reviews fail and no code is sent. |
 | `OPERATOR_GITHUB_IDS` | API | Empty, so nobody | Numeric GitHub user IDs, separated by commas, of the people who may open the queue monitor at `/operations/queues` and [follow reviews](#follow-a-review). This gives no access to repositories. |
 | `RESEND_API_KEY` | API | Empty, so no emails | Sends [alerts](#get-alerts-by-email) with Resend. Set it together with the next two. |
 | `ALERT_EMAIL_FROM` | API | Empty | Sender of the alerts, such as `Slopslap <alerts@example.com>`. |
@@ -113,6 +114,25 @@ An operator who is signed in to the dashboard can open these addresses of the AP
 | `/operations/audit` | Sign-ins, refused access, and changes of connections. Add `?after=<id>` with the ID of the last event to get older ones. |
 
 The dashboard shows the same data at <http://localhost:3001/operations>. Only operators have a link to it in the account menu. Days are in UTC.
+
+### Review with an installed AI tool
+
+The worker can ask Claude Code or Codex instead of OpenRouter. It starts the command of the user who runs the worker, so it uses their account and the limit of their plan. [ADR 0021](adr/0021-use-installed-ai-tools.md) explains the rules.
+
+**Read this first.** Slopslap cannot enforce zero data retention for these tools. The terms and settings of your own account decide how long the provider keeps the code, and whether it is used for training. It is also not confirmed yet that the providers allow automatic reviews with a subscription. Only use it for code of your own, or with the permission of its owner.
+
+1. Install [Claude Code](https://code.claude.com/docs/en/setup) or [Codex](https://github.com/openai/codex) on the machine that runs the worker, and sign in. In a container, the worker cannot see it.
+2. Set `REVIEW_AI` to `claude-code` or `codex`, and `REVIEW_MODEL` to a name that the tool knows.
+3. Restart the worker.
+
+The worker gives the tool no tools of its own, no settings of the user, and none of the secrets in `.env`. It starts at most four processes at the same time. If a plan reaches its limit, the review waits. Claude Code says until when, and for Codex the worker waits two and a half hours. After three attempts, the review ends with what it has.
+
+| Message on the operations page | Likely cause |
+| --- | --- |
+| The AI provider refused the request | The tool is not installed or not signed in, the version is too old, or it does not know the model. |
+| The model did not answer | The limit of the plan is reached, or the provider is busy. |
+
+Usage shows tokens but no cost. A file `AGENTS.md` in the Codex folder of the user is still read, because Codex has no setting against it.
 
 ### Get alerts by email
 
@@ -280,6 +300,16 @@ pnpm --filter @slopslap/worker check:live
 
 The check fails if a privacy rule, the assessment limit, or the recorded cost is wrong, if the model confirms a planted false claim, or if it takes a different problem for one that was dismissed. Other judgments of the model can vary. They are printed with `asExpected` and do not fail the check. Behind a proxy, also set `NODE_USE_ENV_PROXY=1`.
 
+### Check the installed AI tools
+
+This check starts the real Claude Code and Codex with a simulated model that obeys hostile code. It fails if the model can read a file or run a command, if a hook or an MCP server of the user starts, or if the code stays on the disk. It costs nothing and uses no account, but both tools must be installed. It is not part of `pnpm test` or CI. Run it before you use a new version of a tool.
+
+```sh
+pnpm --filter @slopslap/worker check:ai-tools
+```
+
+It passed on 2026-12-28 with Claude Code 2.1.358 and Codex 0.180.0 on Linux. No review with a real model was made through these tools yet.
+
 ### Check with a real pull request
 
 This check writes comments on a real pull request. It needs the settings of `apps/worker/.env` with a real GitHub App that is installed on a test repository, the local PostgreSQL, and a working `OPENROUTER_API_KEY`. It is not part of `pnpm test` or CI. A run takes about a minute and cost less than $0.01 with Claude Haiku 5.5. It uses its own database, `slopslap_test_github`. Stop other workers that review the same repository.
@@ -320,7 +350,7 @@ pnpm build
 pnpm --filter @slopslap/worker evaluate validate evaluation/smoke --partition smoke
 ```
 
-The next steps ask a real model, so they need `OPENROUTER_API_KEY` in `apps/worker/.env` and cost money.
+The next steps ask a real model, so they need `OPENROUTER_API_KEY` in `apps/worker/.env` and cost money. With `REVIEW_AI`, they use an installed AI tool and the limit of its plan instead.
 
 1. Ask for candidates and report all of them (B1). The command prints the ID of the run.
 

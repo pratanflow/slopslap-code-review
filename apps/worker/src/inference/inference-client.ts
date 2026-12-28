@@ -46,12 +46,13 @@ export class UnusableAnswerError extends InferenceError {
 /** The model reached the token limit before it finished. A question about less code can still succeed. */
 export class CutOffAnswerError extends UnusableAnswerError {}
 
-/** What one request used. Null means that OpenRouter did not report it, which is not the same as zero. */
+/** What one request used. Null means that nobody reported it, which is not the same as zero. */
 export interface Usage {
-  /** OpenRouter's ID of the request, which tells two similar requests apart. */
+  /** The ID that OpenRouter or the installed tool gave the request. Tells two similar requests apart. */
   generationId: string;
   requestedModel: string;
   model: string;
+  /** Who answered: a provider of OpenRouter, or the installed tool and its version. */
   provider: string | null;
   inputTokens: number | null;
   outputTokens: number | null;
@@ -70,7 +71,7 @@ export interface Question<T> {
   maxTokens: number;
 }
 
-/** Asks a model through OpenRouter. Every request that contains code must go through here (ADR 0002). */
+/** Asks a model through OpenRouter, with its privacy rules (ADR 0002). */
 export class InferenceClient {
   private readonly endpoints = new PrivateEndpoints();
   private readonly openRouter: OpenRouter;
@@ -183,7 +184,7 @@ function readUsage(requestedModel: string, result: ChatResult, durationMs: numbe
   };
 }
 
-function parseJson(text: unknown): unknown {
+export function parseJson(text: unknown): unknown {
   try {
     return JSON.parse(String(text));
   } catch {
