@@ -133,6 +133,14 @@ export function readDataset(directory: string, partition: Partition): Dataset {
   };
 }
 
+/** Stop before code is sent to a model whose source does not allow that (dataset.md, section 15). */
+export function requireHostedUse({ cases }: Dataset): void {
+  const forbidden = cases.filter(({ provenance }) => !provenance.permittedUses.includes('hosted-evaluation'));
+  if (forbidden.length === 0) return;
+  const names = forbidden.map(({ caseId }) => caseId).join(', ');
+  throw new EvaluationError(`These cases must not be sent to a hosted model: ${names}.`);
+}
+
 /** Related cases in two partitions would let the development influence the final result (dataset.md, section 12). */
 function findLeaks(cases: EvaluationCase[]): string[] {
   const problems: string[] = [];

@@ -70,6 +70,11 @@ export function scoreRun(
   const repeated = findRepeated(decisions.map(({ findingId }) => findingId));
   if (repeated.length > 0) throw new EvaluationError(`These claims have two decisions: ${repeated.join(', ')}.`);
 
+  // Made-up decisions are only for made-up cases (experiments.md, section 1.3).
+  if (run.dataset.partition !== 'smoke' && decisions.some(({ decidedBy }) => decidedBy !== 'human')) {
+    throw new EvaluationError(`${run.runId} has decisions that no person made.`);
+  }
+
   const finished = results.filter(({ status }) => status === 'complete');
   const failed = results.filter(({ status }) => status === 'failed');
   const processed = new Set(results.map(({ caseId }) => caseId));
@@ -119,7 +124,7 @@ export function scoreRun(
 }
 
 /** Advisories and open questions are no reports of a defect (NFR-AI-003). */
-function isReported({ kind, outcome }: RecordedFinding): boolean {
+export function isReported({ kind, outcome }: RecordedFinding): boolean {
   return kind === 'defect' && (outcome === 'unverified' || outcome === 'valid');
 }
 

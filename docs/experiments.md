@@ -43,6 +43,8 @@ Also inspect reports with no candidate pair. A correct judge cannot recover a re
 
 Before automatic scoring is accepted, document the judge model and version, prompt, routing criteria, audit sampling procedure, and acceptable error limits. Until those criteria are satisfied, require human confirmation of mappings used for final scores. Keep judge decisions separate from [Gold and Silver annotation](dataset.md#6-annotation-guidelines).
 
+**Implementation.** The [evaluation CLI](setup.md#evaluate-the-reviews) has a rule-based search (`search-1`), a judge (`judge-1`), and a check of the judge. Until the judge is accepted, a person decides about every report, so the check covers all of them and needs no sample. The CLI hides the judge's answers while a person decides. A judge matches a pair only if it answers "yes" for all four dimensions. No judge has been validated.
+
 ### 1.4 Calculate and interpret scores
 
 Use the [research metric definitions](research.md#121-candidate-classification-and-defect-detection). Report raw counts and denominators for each configuration and language.

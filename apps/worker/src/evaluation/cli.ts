@@ -2,18 +2,36 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ConfigError, requireValue } from '@slopslap/backend';
 import { InferenceClient } from '../inference/inference-client.js';
+import { auditJudges } from './audit.js';
 import { compareRuns } from './compare.js';
-import { EvaluationError, PARTITIONS, type Partition, parseJson, readDataset, readText } from './dataset.js';
+import {
+  EvaluationError,
+  PARTITIONS,
+  type Partition,
+  parseJson,
+  readDataset,
+  readText,
+  requireHostedUse,
+} from './dataset.js';
+import { decideReports, type Prompt } from './decide.js';
+import { findReports } from './find-references.js';
+import { judgeReports } from './judge.js';
 import { runDataset } from './run-dataset.js';
 import { criteria, RunStore } from './run-record.js';
 import { scoreRun } from './score.js';
-import { showComparison, showReport } from './show.js';
+import { showAudits, showComparison, showJudgment, showPairs, showReport } from './show.js';
 
 const USAGE = `Usage:
   evaluate validate <dataset> --partition <name>
       Check a dataset without asking a model.
   evaluate run <dataset> --partition <name> --experiment <id> --model <name> [--criteria <file>] [--candidates <run>]
       Review every case. With --candidates, verify the claims of that run. This costs money.
+  evaluate judge <dataset> <run> [--model <name>]
+      Ask a model which reports describe which known defects. This costs money. Without --model, only list the pairs.
+  evaluate decide <dataset> <run>
+      Decide about each report yourself. Scores only use these decisions.
+  evaluate audit <dataset> <run>...
+      Compare the judges with your decisions.
   evaluate score <dataset> <run>
       Compute the results of a run from its saved decisions.
   evaluate compare <dataset> <baseline run> <candidate run>
@@ -30,6 +48,8 @@ interface Surroundings {
   print?: (text: string) => void;
   /** Answers instead of OpenRouter. */
   client?: Pick<InferenceClient, 'ask'>;
+  /** Asks the person at the terminal. */
+  prompt?: Prompt;
 }
 
 /** Run a command, and return the exit status. */
@@ -37,7 +57,7 @@ export async function main(
   args: string[],
   env: NodeJS.ProcessEnv,
   signal: AbortSignal,
-  { print = console.log, client }: Surroundings = {},
+  { print = console.log, client, prompt }: Surroundings = {},
 ): Promise<number> {
   const { positionals, values } = readArguments(args);
   const [command, ...names] = positionals;
@@ -47,6 +67,16 @@ export async function main(
   const directory = resolve(names[0] ?? '.');
   const store = new RunStore(resolve(values.runs));
   const show = (value: unknown, text: string) => print(values.json ? JSON.stringify(value, null, 2) : text);
+
+  const connect = () => client ?? new InferenceClient(requireValue('OPENROUTER_API_KEY', env.OPENROUTER_API_KEY));
+
+  /** Read the reports before their verification, so that one decision serves every run with the same candidates. */
+  const readReports = async (runId: string) => {
+    const { run } = store.read(runId);
+    const saved = run.candidatesFrom ? store.read(run.candidatesFrom) : store.read(runId);
+    const dataset = readDataset(directory, run.dataset.partition);
+    return { run: saved.run, dataset, reports: await findReports(dataset, saved, signal) };
+  };
 
   const score = (runId: string) => {
     const saved = store.read(runId);
@@ -84,16 +114,61 @@ export async function main(
         model: requireOption('model', values.model),
         criteria: values.criteria ? parseJson(criteria, readText(resolve(values.criteria)), values.criteria) : null,
         candidatesFrom: values.candidates,
-        client: client ?? new InferenceClient(requireValue('OPENROUTER_API_KEY', env.OPENROUTER_API_KEY)),
+        client: connect(),
         onCase: ({ caseId, status, failure }: { caseId: string; status: string; failure: string | null }) =>
           values.json || print(`${caseId}: ${failure ?? status}`),
       };
       const run = await runDataset(store, request, signal);
-      show(
-        run,
-        `Run ${run.runId} is ${run.status}. Decisions belong in ${store.decisionsPath(run.candidatesFrom ?? run.runId)}.`,
-      );
+      show(run, `Run ${run.runId} is ${run.status}. Next: evaluate decide.`);
       return run.status === 'complete' ? 0 : INCOMPLETE;
+    }
+    case 'judge': {
+      need(2);
+      const { run, dataset, reports } = await readReports(names[1]!);
+      if (!values.model) {
+        const pairs = reports.flatMap(({ finding, plausible }) =>
+          plausible.map(({ defect, reasons }) => ({
+            findingId: finding.findingId,
+            defectId: defect.defectId,
+            reasons,
+          })),
+        );
+        show(pairs, showPairs(pairs, reports.length));
+        return 0;
+      }
+      requireHostedUse(dataset);
+      const { labelsChecksum } = dataset;
+      const request = { run, reports, labelsChecksum, model: values.model, client: connect() };
+      const judgment = await judgeReports(store, request, signal);
+      show(judgment, showJudgment(judgment));
+      return judgment.status === 'complete' ? 0 : INCOMPLETE;
+    }
+    case 'decide': {
+      need(2);
+      if (!prompt) throw new EvaluationError('This command needs a terminal.');
+      const { run, reports } = await readReports(names[1]!);
+      const decided = new Set(store.readDecisions(run).map(({ findingId }) => findingId));
+      const open = reports.filter(({ finding }) => !decided.has(finding.findingId));
+      const left = await decideReports(store, run.runId, open, print, prompt);
+      print(
+        `\n${reports.length - left} of ${reports.length} reports have a decision in ${store.decisionsPath(run.runId)}.`,
+      );
+      return left === 0 ? 0 : INCOMPLETE;
+    }
+    case 'audit': {
+      if (names.length < 2) throw new EvaluationError(USAGE);
+      const runIds = names.slice(1).map((runId) => store.read(runId).run.candidatesFrom ?? runId);
+      const judged = [...new Set(runIds)].map((runId) => {
+        const { run } = store.read(runId);
+        const { checksum, labelsChecksum } = readDataset(directory, run.dataset.partition);
+        if (run.dataset.checksum !== checksum) throw new EvaluationError(`${runId} used other cases.`);
+        // An answer about an older description of a defect says nothing about the current one.
+        const judgments = store.readJudgments(runId).filter((one) => one.labelsChecksum === labelsChecksum);
+        return { judgments, decisions: store.readDecisions(run) };
+      });
+      const audits = auditJudges(judged);
+      show(audits, showAudits(audits));
+      return audits.some(({ pairs }) => pairs > 0) ? 0 : INCOMPLETE;
     }
     case 'score': {
       need(2);

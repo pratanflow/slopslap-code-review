@@ -1,5 +1,6 @@
 import type { Comparison } from './compare.js';
-import type { Run } from './run-record.js';
+import type { Audit } from './audit.js';
+import type { Judgment, Run } from './run-record.js';
 import type { Rate, Report, Scores } from './score.js';
 
 const UNAVAILABLE = 'unavailable';
@@ -83,4 +84,45 @@ export function showComparison(
     `Quality decision: ${decision.result}`,
     ...(obstacles.length > 0 ? [] : decision.reasons.map((reason) => `- ${reason}`)),
   ].join('\n');
+}
+
+export function showPairs(
+  pairs: { findingId: string; defectId: string; reasons: string[] }[],
+  reports: number,
+): string {
+  return [
+    ...pairs.map(({ findingId, defectId, reasons }) => `${findingId} and ${defectId}: ${reasons.join(', ')}`),
+    `${reports} reports, ${pairs.length} questions for a judge.`,
+  ].join('\n');
+}
+
+/** Leave out the answers. Whoever decides next should not know them yet. */
+export function showJudgment({ judgmentId, status, pairs, usage }: Judgment): string {
+  const failed = pairs.filter(({ result }) => result === 'failed');
+  const cost = usage.some((one) => one.cost === null) ? null : usage.reduce((total, one) => total + one.cost!, 0);
+  return [
+    `Judgment ${judgmentId} is ${status}. ${pairs.length - failed.length} pairs were answered for ${dollars(cost)}.`,
+    ...failed.map(({ findingId, defectId, failure }) => `- ${findingId} and ${defectId}: ${failure}`),
+    'Its answers are hidden until you have decided. Then run: evaluate audit.',
+  ].join('\n');
+}
+
+export function showAudits(audits: Audit[]): string {
+  if (audits.length === 0) return 'No judge answered about these runs and labels.';
+  return audits
+    .map((audit) =>
+      [
+        `${audit.model}, ${audit.promptVersion}, ${audit.searchRules}: ${audit.pairs} pairs with a decision of a person`,
+        `False matches          ${describeRate(audit.falseMatches)}`,
+        `Missed matches         ${describeRate(audit.missedMatches)}`,
+        `Undecided              ${describeRate(audit.undecided)}`,
+        `Failed                 ${audit.failed}`,
+        `Not found by search    ${describeRate(audit.notFound)}`,
+        ...audit.disagreements.flatMap(({ findingId, defectId, judge, person }) => [
+          `- ${findingId} and ${defectId}`,
+          ...[`  Judge:  ${judge}`, `  Person: ${person}`],
+        ]),
+      ].join('\n'),
+    )
+    .join('\n\n');
 }

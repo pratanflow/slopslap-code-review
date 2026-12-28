@@ -1,10 +1,11 @@
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CoverageGap } from '@slopslap/backend';
 import { z } from 'zod';
 import type { Usage } from '../inference/inference-client.js';
 import { advisoryCandidate, defectCandidate } from '../pipeline/candidate-prompt.js';
 import { evidence } from '../pipeline/line-range.js';
+import { judgeAnswer } from './judge-prompt.js';
 import { EvaluationError, PARTITIONS, parseJson, readLines, readText } from './dataset.js';
 
 /** Increase this whenever a counting rule in score.ts changes. Results of different rules cannot be compared. */
@@ -59,8 +60,7 @@ const run = z.strictObject({
 });
 export type Run = z.infer<typeof run>;
 
-const usage = z.strictObject({
-  stage: z.enum(['candidates', 'verification', 'comparison']),
+const answerUsage = z.strictObject({
   generationId: z.string(),
   requestedModel: z.string(),
   model: z.string(),
@@ -69,7 +69,8 @@ const usage = z.strictObject({
   outputTokens: z.number().nullable(),
   cost: z.number().nullable(),
   durationMs: z.number(),
-}) satisfies z.ZodType<Usage & { stage: string }>;
+}) satisfies z.ZodType<Usage>;
+const usage = answerUsage.extend({ stage: z.enum(['candidates', 'verification', 'comparison']) });
 
 const finding = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('defect'), candidate: defectCandidate, ...common() }),
@@ -126,6 +127,31 @@ function reasons() {
 }
 export type Decision = z.infer<typeof decision>;
 
+const judgedPair = z.strictObject({
+  findingId: z.string(),
+  defectId: z.string(),
+  result: z.enum(['match', 'distinct', 'undecided', 'failed']),
+  answer: judgeAnswer.nullable(),
+  failure: z.string().nullable(),
+});
+export type JudgedPair = z.infer<typeof judgedPair>;
+
+/** What a model suggested about the reports of a run. It is separate from the decisions, and scores never use it. */
+const judgment = z.strictObject({
+  judgmentId: z.string(),
+  runId: z.string(),
+  status: z.enum(['running', 'complete', 'incomplete']),
+  startedAt: z.iso.datetime(),
+  labelsChecksum: z.string(),
+  model: z.string(),
+  promptVersion: z.string(),
+  searchRules: z.string(),
+  pairs: z.array(judgedPair),
+  /** Not part of the cost of a review. */
+  usage: z.array(answerUsage),
+});
+export type Judgment = z.infer<typeof judgment>;
+
 export interface SavedRun {
   run: Run;
   results: CaseResult[];
@@ -163,6 +189,26 @@ export class RunStore {
   readDecisions({ runId, candidatesFrom }: Run): Decision[] {
     const path = this.decisionsPath(candidatesFrom ?? runId);
     return existsSync(path) ? readLines(path, decision) : [];
+  }
+
+  addDecision(runId: string, value: Decision): void {
+    const path = this.decisionsPath(runId);
+    // A person may have edited the file and left out the last line break.
+    const isOpen = existsSync(path) && !/(^|\n)$/.test(readText(path));
+    appendFileSync(path, `${isOpen ? '\n' : ''}${JSON.stringify(value)}\n`);
+  }
+
+  saveJudgment(value: Judgment): void {
+    mkdirSync(this.pathOf(value.runId, 'judgments'), { recursive: true });
+    const path = this.pathOf(value.runId, join('judgments', `${value.judgmentId}.json`));
+    writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
+  }
+
+  readJudgments(runId: string): Judgment[] {
+    const directory = this.pathOf(runId, 'judgments');
+    if (!existsSync(directory)) return [];
+    const names = readdirSync(directory).filter((name) => name.endsWith('.json'));
+    return names.map((name) => parseJson(judgment, readText(join(directory, name)), `The judgment ${name}`));
   }
 
   decisionsPath(runId: string): string {
