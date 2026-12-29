@@ -14,7 +14,7 @@
 
 [Features](#features) · [Install](#install) · [Architecture](#architecture) · [Tech stack](#tech-stack) · [Engineering highlights](#engineering-highlights) · [Evaluation](#evaluation) · [Development](#development)
 
-<img src="docs/images/hero.png" alt="Slopslap sign-in page with the headline: Slap the slop before you merge" width="850">
+<img src="docs/images/hero.png" alt="Slopslap dashboard with the connected repositories and the results of their reviews" width="850">
 
 </div>
 
@@ -56,15 +56,15 @@ Slopslap runs on your own Linux machine and reviews with the AI tool that you al
 
 ## Install
 
-You need Ubuntu 24.04 with Docker, and Claude Code, Codex, or a key for OpenRouter. The [license](#license) does not allow others to install Slopslap yet, so for now this is for the maintainer.
+You need Ubuntu 24.04 with Docker, and an account for Claude Code or Codex, or a key for OpenRouter. The [license](#license) does not allow others to install Slopslap yet, so for now this is for the maintainer.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/pratanflow/slopslap-code-review/main/deploy/linux/install.sh | sh
 ```
 
-The command prints an address and a setup code. The rest happens in the browser:
+The command prints a link. The rest happens in the browser, in three steps:
 
-<img src="docs/images/setup.png" alt="Setup page with five steps. The fourth lets you choose Claude Code, Codex, or OpenRouter, and test a model" width="700">
+<img src="docs/images/setup.png" alt="Setup page with three steps. The second lets you choose Claude Code, Codex, or OpenRouter, and a model" width="700">
 
 Afterwards, `slopslap update`, `backup`, `restore`, and `uninstall` take care of the installation. The [installation guide](docs/install.md) explains the requirements, access from another computer, and backups.
 
@@ -237,4 +237,4 @@ docs/         Product, architecture, decisions, and experiments
 
 ## Acknowledgements
 
-The review pipeline was informed by [OpenCodeReview](https://github.com/alibaba/open-code-review) from Alibaba (Apache 2.0). The dashboard adapts components from [Kokonut UI](https://kokonutui.com) (MIT). The evaluation builds on [published research](docs/research.md#17-references) and on the [benchmarks and open-source projects](docs/dataset.md#2-data-sources) listed in the dataset document.
+The review pipeline was informed by [OpenCodeReview](https://github.com/alibaba/open-code-review) from Alibaba (Apache 2.0). The dashboard adapts components from [Kokonut UI](https://kokonutui.com) (MIT) and shows marks from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT). They belong to their owners, who have no part in Slopslap. The evaluation builds on [published research](docs/research.md#17-references) and on the [benchmarks and open-source projects](docs/dataset.md#2-data-sources) listed in the dataset document.

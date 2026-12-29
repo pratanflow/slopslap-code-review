@@ -75,9 +75,9 @@ ok 'names what is missing and changes nothing'
 install first || fail 'the installation'
 expect_version first
 code=$(sed -n 's/^SETUP_CODE=//p' "$home/config/settings.env")
-expect "Setup code  $code"
+expect "/setup#code=$code"
 [ "$(stat -c %a "$home/config/settings.env")" = 600 ] || fail 'others can read the settings'
-ok 'one command installs and starts it, and prints the setup code'
+ok 'one command installs and starts it, and prints the setup link'
 
 for port in 4400 4401 4402 4403; do
   ss -Hltn "sport = :$port" | awk '{ print $4 }' | grep -qx "127.0.0.1:$port" || fail "port $port is closed"
@@ -162,7 +162,7 @@ ok 'an update from the dashboard needs no password'
 if systemctl is-active --quiet slopslap-worker; then fail 'the worker still runs'; fi
 install last || fail 'installing it again'
 expect_version last
-expect "Setup code  $code"
+expect "/setup#code=$code"
 [ "$(psql 'SELECT id FROM "Repository"')" = kept ] || fail 'the data is gone'
 ok 'uninstalling keeps the data, and a new installation continues with it'
 

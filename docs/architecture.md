@@ -38,7 +38,7 @@ sequenceDiagram
     participant G as GitHub
     participant D as PostgreSQL
     participant W as Worker
-    O->>A: Setup code
+    O->>A: Setup link with its code
     A-->>O: Proof for one hour, as a cookie
     O->>G: Description of the App
     G->>A: One-time code, through the browser

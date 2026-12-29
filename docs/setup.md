@@ -115,13 +115,14 @@ Instead of creating the GitHub App by hand, you can let the dashboard guide you.
 
 1. Set `INSTALLATION_KEY` in both `.env` files to the same value, and `SETUP_CODE` in `apps/api/.env`. Generate each like `BETTER_AUTH_SECRET`.
 2. Start all three processes and open <http://localhost:3001>. The dashboard shows the first step.
-3. Enter the setup code. This browser can then continue for one hour. After that, enter it again.
-4. Create the GitHub App. GitHub asks you to confirm it, and sends its keys to the API. If you have an App already, enter its values instead.
-5. Sign in with GitHub and become the operator. Only one person can, and the setup code stops working.
-6. Choose Claude Code, Codex, or OpenRouter, and test a model. The dashboard shows what is installed and signed in on the machine of the worker. Read who gets the code, and confirm it.
-7. Choose the repositories on GitHub, and connect them in Slopslap.
+3. Open the setup link: the address of the dashboard with `/setup#code=` and the value of `SETUP_CODE`. This browser can then continue for one hour. After that, open it again.
+4. Continue with GitHub. GitHub asks you to confirm a new GitHub App, and sends its keys to the API. If you have an App already, enter its values instead. You are then signed in, and become the operator. Only one person can, and the setup link stops working.
+5. Choose Claude Code, Codex, or OpenRouter, and a model from the list. If a tool is missing, the dashboard installs it with the installer of its maker and opens its sign-in page. Read who gets the code, and agree. Slopslap then tests the model and uses it.
+6. Choose the repositories on GitHub, and then in Slopslap.
 
-Setup continues at the first open step if you close the page. The operator can change the AI later under **Operations → AI settings**. A change applies to the next review. `OPERATOR_GITHUB_IDS` adds more operators.
+The sign-in page of a tool sends its answer to `localhost`, so the browser must run on the machine of the worker. This includes Windows with WSL. Otherwise, sign in with a terminal on that machine. The dashboard notices it.
+
+Setup continues at the first open step if you close the page. The operator can change the AI later under **AI**. A change applies to the next review. `OPERATOR_GITHUB_IDS` adds more operators.
 
 Slopslap [asks GitHub about once a minute](#how-slopslap-notices-changes) what changed, so it needs no public address. If the API has one with HTTPS, step 4 offers to switch on webhooks, which report changes at once.
 
@@ -1086,6 +1087,7 @@ Checked on 2026-12-28. The [installed AI tools](#check-the-installed-ai-tools) h
 
 | Behavior | Test |
 | --- | --- |
+| A missing tool is installed, its sign-in page is passed on, and any other page is refused | `apps/worker/test/ai-setup.spec.ts` |
 | Every change needs the setup code, and the proof ends after one hour or with a new code | `apps/api/test/setup.spec.ts` |
 | Only the browser that started can finish connecting the GitHub App | `apps/api/test/setup.spec.ts` |
 | One person becomes the operator, and nobody after that | `apps/api/test/setup.spec.ts` |
@@ -1102,7 +1104,7 @@ Checked on 2026-12-28. The [installed AI tools](#check-the-installed-ai-tools) h
 
 ### Check in a browser
 
-The built API, worker, and dashboard were set up from an empty database in Chromium, from the setup code to the last step. GitHub and the answers of the AI tools were simulated. The API was back about one second after the App was connected. No secret appeared in a log.
+The built API, worker, and dashboard were set up from an empty database in Chromium, from the setup code to the last step. This was before the setup had three steps. The new pages were clicked through with a simulated API, from the setup link to the connected repositories, including the installation of a tool and its sign-in page. GitHub and the answers of the AI tools were simulated. The API was back about one second after the App was connected. No secret appeared in a log.
 
 ### Changes without webhooks
 
@@ -1122,7 +1124,7 @@ Each pull request got one review and one summary. The API and the worker sent ab
 | Behavior | Check |
 | --- | --- |
 | Names what is missing and changes nothing (FR-SETUP-001) | A port is in use, and no file is left behind |
-| Installs and starts with one command (FR-SETUP-001) | The API, the dashboard, and the worker run, and the setup code is printed |
+| Installs and starts with one command (FR-SETUP-001) | The API, the dashboard, and the worker run, and the setup link is printed |
 | Accepts no connection from another machine (FR-SETUP-001) | All four ports only listen on 127.0.0.1 |
 | The worker runs as the user, without the secrets of the API | Its owner and its environment |
 | Starts again (FR-SETUP-001) | Docker is restarted, and the service is enabled |

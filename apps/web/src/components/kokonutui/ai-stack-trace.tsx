@@ -22,19 +22,19 @@ const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 const TONES = {
   rose: {
     wash: "rgb(244 63 94 / 0.12)",
-    mark: "from-rose-400 to-rose-600 text-white",
+    mark: "from-rose-400 to-rose-600 text-[#fff]",
     label: "text-rose-700",
     line: "border-rose-400",
   },
   amber: {
     wash: "rgb(245 158 11 / 0.14)",
-    mark: "from-amber-300 to-amber-400 text-zinc-950",
+    mark: "from-amber-300 to-amber-400 text-[#09090b]",
     label: "text-amber-800",
     line: "border-amber-400",
   },
   sky: {
     wash: "rgb(14 165 233 / 0.1)",
-    mark: "from-sky-400 to-sky-600 text-white",
+    mark: "from-sky-400 to-sky-600 text-[#fff]",
     label: "text-sky-800",
     line: "border-sky-400",
   },

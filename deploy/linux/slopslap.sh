@@ -27,7 +27,7 @@ usage() {
   cat <<EOF
 Usage: slopslap <command>
   status               Show what runs, and the address of the dashboard
-  setup-code           Show the code for the first visit
+  setup-link           Show the link for the first visit
   logs [api|web|worker]
   restart              Apply changes in $settings, and look for the AI tools again
   update               Install the newest version
@@ -69,6 +69,8 @@ operations() {
 migrate() { operations "$1" node node_modules/prisma/build/index.js migrate deploy; }
 sql() { compose "$(installed_version)" exec -T postgres psql -v ON_ERROR_STOP=1 -q -U slopslap -d postgres -c "$1" </dev/null; }
 read_setting() { sed -n "s/^$1=//p" "$settings"; }
+# A browser does not send the part after # to the server by itself, so the code reaches no log.
+setup_link() { echo "$(read_setting WEB_URL)/setup#code=$(read_setting SETUP_CODE)"; }
 require_installation() { [ -L "$home/current" ] && [ -f "$settings" ] || fail 'Slopslap is not installed.'; }
 # Tell the dashboard how far the update is that it asked for: step <name>. The worker knows the same names.
 step() {
@@ -370,8 +372,8 @@ If the next update fails as well, go back to the backup first: slopslap restore 
 
 Slopslap is running and starts with this machine.
 
-  Open        $(read_setting WEB_URL)
-  Setup code  $(read_setting SETUP_CODE)
+Open this link to set it up. Do not share it before you have finished:
+  $(setup_link)
 
 From another computer, first open a tunnel there, and keep it open:
   ssh -L $(read_setting WEB_PORT):localhost:$(read_setting WEB_PORT) -L $(read_setting API_PORT):localhost:$(read_setting API_PORT) $(id -un)@<this machine>
@@ -518,7 +520,7 @@ main() {
     run-worker) run_worker ;;
     requested-update) requested_update ;;
     update) update ;;
-    status | logs | backup | restore | restart | setup-code | uninstall)
+    status | logs | backup | restore | restart | setup-link | uninstall)
       require_installation
       [ "$(id -u)" != 0 ] || fail 'Run this as the user who installed Slopslap, without sudo.'
       case $command in backup | restore | restart | uninstall) lock ;; esac
@@ -531,7 +533,7 @@ main() {
           save_path
           start_apps "$(installed_version)" && start_worker || fail 'Slopslap did not start. See: slopslap logs'
           ;;
-        setup-code) read_setting SETUP_CODE ;;
+        setup-link) setup_link ;;
         uninstall) uninstall "$@" ;;
       esac
       ;;

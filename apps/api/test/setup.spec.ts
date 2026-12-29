@@ -38,6 +38,7 @@ beforeEach(async () => {
   await prisma.installation.deleteMany();
   await prisma.aiTool.deleteMany();
   await prisma.aiCheck.deleteMany();
+  await prisma.aiToolSetup.deleteMany();
   await prisma.softwareUpdate.deleteMany();
   await prisma.auditEvent.deleteMany();
   await prisma.user.deleteMany();
@@ -158,7 +159,7 @@ describe('FR-SETUP-002: before a GitHub App is connected', () => {
     });
 
     const response = await get(`/setup/github-app/created?code=one/time&state=${state}`, cookies);
-    expect(response.headers.location).toBe(`${WEB_URL}/setup`);
+    expect(response.headers.location).toBe(`${WEB_URL}/setup?connected=1`);
     expect(asked).toEqual(['POST https://api.github.com/app-manifests/one%2Ftime/conversions']);
     expect(await hasChanged()).toBe(true);
     const saved = await readInstallation(prisma);
@@ -320,13 +321,32 @@ describe('FR-SETUP-002: after the GitHub App is connected', () => {
 
     it('shows what the worker found', async () => {
       await post('/operations/ai/scan', {}, cookies).expect(202);
-      expect(await show()).toMatchObject({ isGuided: true, isScanning: true, tools: [], chosen: null, check: null });
+      expect(await show()).toMatchObject({ isGuided: true, isScanning: true, tools: [], chosen: null, toolSetup: null, check: null });
 
-      const tool = { name: 'codex' as const, version: '1.2.3', isSignedIn: false };
+      const models = [{ id: 'm', name: 'M', note: 'Fast' }];
+      const tool = { name: 'codex' as const, version: '1.2.3', isSignedIn: false, models };
       await prisma.aiTool.create({ data: tool });
       await prisma.installation.updateMany({ data: { scannedAt: new Date() } });
       expect(await show()).toMatchObject({ isScanning: false, tools: [tool] });
       expect((await show()).installUrl).toBe('https://github.com/apps/slopslap-7/installations/new');
+    });
+
+    it('asks the worker to set a tool up', async () => {
+      await post('/operations/ai/tools', { tool: 'codex' }, cookies).expect(202);
+      await post('/operations/ai/tools', { tool: 'claudeCode' }, cookies).expect(202);
+      expect(await prisma.aiToolSetup.count()).toBe(1);
+      const waiting = { tool: 'claudeCode', signInUrl: null, isFinished: false, failure: null };
+      expect((await show()).toolSetup).toEqual(waiting);
+      await prisma.aiToolSetup.updateMany({ data: { finishedAt: new Date(), failure: 'signIn' } });
+      expect((await show()).toolSetup).toEqual({ ...waiting, isFinished: true, failure: 'signIn' });
+    });
+
+    it('sets up only known tools, and only for operators', async () => {
+      await post('/operations/ai/tools', { tool: 'openrouter' }, cookies).expect(400);
+      await post('/operations/ai/tools', { tool: 'curl' }, cookies).expect(400);
+      await post('/operations/ai/tools', { tool: 'codex' }, readCookies(await signIn(app!, bob))).expect(404);
+      await post('/operations/ai/tools', { tool: 'codex' }, cookies, 'https://attacker.example').expect(403);
+      expect(await prisma.aiToolSetup.count()).toBe(0);
     });
 
     it('only accepts a model that answered, and a person who read where the code goes', async () => {

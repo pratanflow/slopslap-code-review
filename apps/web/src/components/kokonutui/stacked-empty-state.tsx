@@ -26,12 +26,12 @@ export interface StackedEmptyStateProps
 }
 
 const BACK_CARD =
-  "absolute top-4 h-[78px] w-[128px] rounded-xl border border-black/[0.06] bg-zinc-100/80 motion-safe:transition-[rotate,translate] motion-safe:duration-300 motion-safe:ease-out dark:border-white/[0.08] dark:bg-zinc-800/60";
+  "absolute top-4 h-[78px] w-[128px] rounded-xl border border-black/[0.06] bg-zinc-100/80 motion-safe:transition-[rotate,translate] motion-safe:duration-300 motion-safe:ease-out";
 
 const DOT =
-  "size-4 rounded-full bg-zinc-200 ring-2 ring-white dark:bg-zinc-700 dark:ring-zinc-950";
+  "size-4 rounded-full bg-zinc-200 ring-2 ring-white";
 
-const LINE = "h-2 rounded-full bg-zinc-100 dark:bg-zinc-800";
+const LINE = "h-2 rounded-full bg-zinc-100";
 
 /**
  * A blank post on top of two others, fanned out like one post going to
@@ -52,9 +52,9 @@ function StackedCards({ icon: Icon }: { icon: LucideIcon }) {
           "right-1 rotate-6 group-hover/empty:translate-x-1 group-hover/empty:rotate-9"
         )}
       />
-      <div className="absolute top-0 left-1/2 flex h-[96px] w-[144px] -translate-x-1/2 flex-col justify-between rounded-xl border border-zinc-300 border-dashed bg-white p-3 group-hover/empty:-translate-y-0.5 motion-safe:transition-[translate] motion-safe:duration-300 motion-safe:ease-out dark:border-zinc-700 dark:bg-zinc-950">
+      <div className="absolute top-0 left-1/2 flex h-[96px] w-[144px] -translate-x-1/2 flex-col justify-between rounded-xl border border-zinc-300 border-dashed bg-white p-3 group-hover/empty:-translate-y-0.5 motion-safe:transition-[translate] motion-safe:duration-300 motion-safe:ease-out">
         <div className="flex items-center justify-between">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-orange-500 text-zinc-950">
+          <span className="flex size-8 items-center justify-center rounded-lg bg-orange-500 text-[#09090b]">
             <Icon className="size-4" strokeWidth={2.5} />
           </span>
           <span className="flex -space-x-1.5">
@@ -90,10 +90,10 @@ export default function StackedEmptyState({
       )}
     >
       <StackedCards icon={icon} />
-      <p className="mt-5 font-medium text-[15px] text-zinc-900 dark:text-zinc-100">
+      <p className="mt-5 font-medium text-[15px] text-zinc-900">
         {title}
       </p>
-      <p className="mt-1 max-w-sm text-balance text-[13.5px] text-zinc-500 dark:text-zinc-400">
+      <p className="mt-1 max-w-sm text-balance text-[13.5px] text-zinc-500">
         {description}
       </p>
       {actions && (

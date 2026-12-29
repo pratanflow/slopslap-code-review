@@ -8,6 +8,7 @@ import {
   chooseAi,
   currentStep,
   enterGitHubApp,
+  readSetupCode,
   fetchSetupPatiently,
   type SetupStatus,
   testAi,
@@ -58,8 +59,21 @@ describe('FR-SETUP-002: the steps', () => {
   it('asks for the sign-in before anybody becomes the operator', () => {
     const setup = { hasCode: true, hasGitHubApp: true };
     expect(show(setup)).toContain('Sign in with GitHub');
-    expect(show(setup)).not.toContain('Make me the operator');
-    expect(show(setup, { ...operator, isOperator: false })).toContain('Make me the operator');
+    // From here on, nobody has to click.
+    expect(show(setup, { ...operator, isOperator: false })).toContain('Welcome, Alice');
+  });
+
+  it('shows three steps, and marks the current one', () => {
+    const current = (setup: Partial<SetupStatus>) => /aria-current="step".*?<h2[^>]*>([^<]*)/.exec(show(setup, operator))?.[1];
+    expect(current({})).toBe('Connect GitHub');
+    expect(current({ hasCode: true, hasGitHubApp: true })).toBe('Connect GitHub');
+    expect(current({ hasGitHubApp: true, hasOperator: true })).toBe('Choose the AI');
+    expect(current({ hasGitHubApp: true, hasOperator: true, hasAi: true })).toBe('Choose repositories');
+  });
+
+  it('takes the code from the setup link', () => {
+    expect(readSetupCode('http://localhost:4400/setup#code=abc123 ')).toBe('abc123');
+    expect(readSetupCode(' abc123')).toBe('abc123');
   });
 
   it('shows the choice of the AI only to the operator', () => {
@@ -70,15 +84,20 @@ describe('FR-SETUP-002: the steps', () => {
 });
 
 describe('FR-SETUP-003: the choice of the AI', () => {
+  const models = [
+    { id: 'sonnet', name: 'Claude Sonnet', note: 'Good' },
+    { id: 'opus', name: 'Claude Opus', note: 'Thorough' },
+  ];
   const settings: AiSettings = {
     isGuided: true,
     installUrl: null,
     chosen: null,
     tools: [
-      { name: 'claudeCode', version: '2.1.0', isSignedIn: true },
-      { name: 'codex', version: null, isSignedIn: false },
+      { name: 'claudeCode', version: '2.1.0', isSignedIn: true, models },
+      { name: 'codex', version: null, isSignedIn: false, models: [] },
     ],
     isScanning: false,
+    toolSetup: null,
     check: null,
   };
   const check = { id: 'c', reviewAi: 'claudeCode' as const, reviewModel: 'sonnet', isFinished: true, failure: null };
@@ -88,38 +107,65 @@ describe('FR-SETUP-003: the choice of the AI', () => {
         settings={{ ...settings, ...more }}
         isLate={isLate}
         onScan={async () => {}}
+        onSetUp={async () => {}}
         onTest={async () => {}}
         onChoose={async () => {}}
       />,
     );
 
-  it('shows what the machine has', () => {
+  const codex = (version: string | null) => [{ name: 'codex' as const, version, isSignedIn: false, models: [] }];
+
+  it('starts with the tool that is ready, and with a model', () => {
     const html = show();
+    expect(html).toMatch(/checked="" value="claudeCode"/);
     expect(html).toContain('Ready · 2.1.0');
     expect(html).toContain('Not installed');
-    expect(show({ tools: [{ name: 'codex', version: '1.0.0', isSignedIn: false }] })).toContain('Not signed in');
+    expect(html).toContain('Claude Sonnet');
+    expect(html).toContain('Agree and use Claude Code');
+    const onlyCodex = [{ name: 'codex' as const, version: '1.0.0', isSignedIn: true, models: [{ id: 'm', name: 'M', note: '' }] }];
+    expect(show({ tools: onlyCodex })).toContain('Agree and use Codex');
     expect(show({ tools: [], isScanning: true })).toContain('Looking…');
   });
 
-  it('says how to sign in to a tool', () => {
+  it('lets nobody type the name of a model, but keeps one that is in use', () => {
+    expect(show()).not.toContain('name="reviewModel"');
+    expect(show({ chosen: { reviewAi: 'claudeCode', reviewModel: 'claude-old' } })).toContain('claude-old');
+  });
+
+  it('says who gets the code before the AI can be used', () => {
+    const html = show();
+    expect(html.indexOf('to Anthropic with your Claude Code account')).toBeGreaterThan(0);
+    expect(html.indexOf('to Anthropic with your')).toBeLessThan(html.indexOf('Agree and use'));
+    expect(html).toContain('How long they keep it');
+  });
+
+  it('installs a tool and signs in to it', () => {
     const chosen = { reviewAi: 'codex' as const, reviewModel: 'm' };
-    const html = show({ chosen, tools: [{ name: 'codex', version: '1.0.0', isSignedIn: false }] });
-    expect(html).toContain('codex login');
-    expect(html).not.toContain('Test the model');
+    const toolSetup = { tool: 'codex' as const, signInUrl: null, isFinished: false, failure: null };
+    expect(show({ chosen, tools: codex(null) })).toContain('Install Codex');
+    expect(show({ chosen, tools: codex('1.0.0') })).toContain('Sign in to Codex');
+    expect(show({ chosen, tools: codex('1.0.0') })).not.toContain('Agree and use');
+    expect(show({ chosen, tools: codex(null), toolSetup })).toContain('Installing Codex');
+    const signInUrl = 'https://auth.openai.com/oauth/authorize';
+    const waiting = show({ chosen, tools: codex('1.0.0'), toolSetup: { ...toolSetup, signInUrl } });
+    expect(waiting).toContain(`href="${signInUrl}"`);
+    expect(waiting).toContain('Continue with ChatGPT');
+    const failed = { ...toolSetup, isFinished: true, failure: 'install' as const };
+    expect(show({ chosen, tools: codex(null), toolSetup: failed })).toContain('Codex could not be installed');
   });
 
-  it('shows who gets the code before the AI can be used', () => {
-    const html = show({ check });
-    expect(html).toContain('through Claude Code');
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Use sonnet/);
+  it('says how to continue without a list of models', () => {
+    const chosen = { reviewAi: 'codex' as const, reviewModel: '' };
+    const tools = [{ name: 'codex' as const, version: '0.1.0', isSignedIn: true, models: [] }];
+    expect(show({ chosen, tools })).toContain('Run codex update');
   });
 
-  it('offers nothing to use while the test runs or after it failed', () => {
-    expect(show({ check: { ...check, isFinished: false } })).toContain('Testing…');
-    expect(show({ check: { ...check, isFinished: false } })).not.toContain('Use sonnet');
+  it('offers nothing to use while the test runs, and explains a failure', () => {
+    expect(show({ check: { ...check, isFinished: false } })).toContain('Testing the model…');
+    expect(show({ check: { ...check, isFinished: false } })).not.toContain('Agree and use');
     const failed = show({ check: { ...check, failure: 'rejected' } });
-    expect(failed).toContain('Check that it is signed in');
-    expect(failed).not.toContain('Use sonnet');
+    expect(failed).toContain('Claude Sonnet cannot be used');
+    expect(failed).toContain('may not include this model');
   });
 
   it('says that the worker may not run', () => {
@@ -145,7 +191,7 @@ describe('requests', () => {
     await expect(enterGitHubApp(API, {})).rejects.toThrow('does not have all permissions');
     answer(409);
     await expect(becomeOperator(API)).rejects.toThrow('Somebody else');
-    await expect(chooseAi(API, 'c')).rejects.toThrow('Test the model again');
+    await expect(chooseAi(API, 'c')).rejects.toThrow('Try again');
     answer(400);
     await expect(testAi(API, { reviewAi: 'openrouter', reviewModel: '', openRouterApiKey: '' })).rejects.toThrow('API key');
   });

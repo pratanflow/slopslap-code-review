@@ -31,7 +31,8 @@ Use option 1 for Claude Code and Codex, and keep OpenRouter as a choice. The ope
 
 Rules for every installed tool:
 
-- Start the unmodified command of the user. Never read, copy, or save its credentials, and never offer a sign-in of the provider in Slopslap.
+- Start the unmodified command of the user. Never read, copy, or save its credentials.
+- Setup may install a missing tool with the official installer of its maker, and start the tool's own sign-in. Slopslap takes the place of the browser only to pass on the address of the sign-in page. It accepts only pages of the provider that send their answer to `localhost`, so the answer goes from the browser straight to the tool. Slopslap never asks for a code or a token.
 - Start it in a new empty folder, with a small set of environment variables that holds no secret of Slopslap. Pass the code through standard input, not as an argument that other users of the machine can see.
 - Switch off its tools, MCP servers, hooks, and project instructions. Do not save the session on disk.
 - Offer a tool only after a test shows that a request with hostile instructions can neither read a file nor run a command. Repeat the test for new versions.
@@ -51,6 +52,8 @@ Rules for every installed tool:
 ### Terms of the providers
 
 [Anthropic](https://code.claude.com/docs/en/legal-and-compliance) does not let developers "route requests through Free, Pro, Max, or Ultra plan credentials on behalf of their users". The same page says that this does not prevent "an end user from signing in to the unmodified Claude Code binary with their own Claude subscription". Slopslap starts that binary on the user's machine and never touches the sign-in. Whether this covers automatic reviews is **not confirmed**. An API key in Claude Code avoids the question.
+
+The page also says that Anthropic "does not permit third-party developers to offer Claude.ai login into their own applications", and that developers may not "collect, store, or intermediate Claude.ai credentials or session tokens". Since 2026-12-29, setup starts `claude auth login` for the user, which opens Anthropic's own page. Whether a button that does this counts as offering the login is **not confirmed** either.
 
 The terms of OpenAI for automatic use of a ChatGPT plan have **not been checked** yet.
 

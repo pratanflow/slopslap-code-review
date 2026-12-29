@@ -52,12 +52,8 @@ export function ReviewHistory({ apiUrl, repositoryId, after }: Props) {
     <>
       <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-3xl font-semibold tracking-tight">Reviews</h1>
-          {data && (
-            <p className="mt-1 break-words text-zinc-600">
-              {data.repository.owner}/{data.repository.name}
-            </p>
-          )}
+          <h1 className="text-3xl font-semibold tracking-tight break-words">{data ? data.repository.name : 'Reviews'}</h1>
+          {data && <p className="mt-1 text-zinc-600">Reviews of {data.repository.owner}/{data.repository.name}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           {data?.repository.permission === 'admin' && (
@@ -72,8 +68,7 @@ export function ReviewHistory({ apiUrl, repositoryId, after }: Props) {
       </div>
       {canRequest && isRequesting && (
         <div className="mt-6">
-          {/* The list of the search box must be able to leave the card. */}
-          <Panel className="overflow-visible p-4">
+          <Panel className="p-4">
             <ReviewRequest
               apiUrl={apiUrl}
               repositoryId={repositoryId}

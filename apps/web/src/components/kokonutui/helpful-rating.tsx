@@ -120,7 +120,7 @@ export default function HelpfulRating({
                 className={cn(
                   "relative flex h-8 items-center gap-1 rounded-full bg-zinc-100 pr-3 pl-1.5 font-medium text-[12.5px] outline-hidden transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-zinc-400",
                   selected
-                    ? "text-white"
+                    ? "text-[#fff]"
                     : "text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900 active:bg-zinc-300"
                 )}
                 disabled={busy}

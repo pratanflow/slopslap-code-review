@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import './globals.css';
 import { Geist, Geist_Mono } from "next/font/google";
+import { APPLY_SAVED_THEME } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 const geist = Geist({subsets:['latin'],variable:'--font-sans'});
@@ -14,8 +15,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={cn("font-sans", geist.variable, geistMono.variable)}>
-      <body className="min-h-dvh bg-zinc-50 text-zinc-900">{children}</body>
+    // The script below may change the class before React starts.
+    <html lang="en" suppressHydrationWarning className={cn("dark font-sans", geist.variable, geistMono.variable)}>
+      <body className="min-h-dvh text-zinc-900">
+        <script dangerouslySetInnerHTML={{ __html: APPLY_SAVED_THEME }} />
+        {children}
+      </body>
     </html>
   );
 }
