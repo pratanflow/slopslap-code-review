@@ -122,14 +122,11 @@ flowchart TB
     admin -->|Connects repositories and manages settings| system
     reviewer -->|Inspects reports and submits feedback| system
     operator -->|Monitors operations and runs benchmarks| system
-    github -->|Supplies identity, permissions, events and code| system
-    system -->|Publishes summaries and inline comments| github
-    system -->|Sends scoped review inputs| tool
-    tool -->|Uses the account of the user| account
-    system -.->|Or sends them to| router
-    router -->|Routes requests to approved ZDR endpoints| provider
-    provider -->|Returns model outputs| router
-    router -->|Returns findings and verification results| system
+    system <-->|Reads code and permissions,<br/>publishes results| github
+    system <-->|Review inputs and findings| tool
+    tool <-->|Account of the user| account
+    system <-.->|As an alternative| router
+    router <-->|Only approved ZDR endpoints| provider
 
     classDef core fill:#164e63,color:#fff,stroke:#0891b2
     classDef external fill:#334155,color:#fff,stroke:#64748b
@@ -146,7 +143,7 @@ flowchart TB
 The diagram follows a live review from acceptance to publication. PostgreSQL holds the durable record of accepted work. Redis holds the BullMQ queue. The dispatcher is shown separately to explain the handoff. Its process placement remains open.
 
 ```mermaid
-flowchart LR
+flowchart TB
     user["Developer or administrator"]
     github["GitHub"]
     ai["Claude Code, Codex,<br/>or OpenRouter"]
@@ -158,16 +155,16 @@ flowchart LR
         queue[("BullMQ review queue<br/>Redis")]
         worker["Review worker<br/>NestJS standalone · TypeScript"]
         web -->|Requests reports and submits actions| api
-        api -->|Commits review state and outbox entry together| db
-        dispatcher -->|Reads due entries and records dispatch| db
+        api -->|Review state and outbox entry| db
+        dispatcher -->|Due entries| db
         dispatcher -->|Enqueues job IDs| queue
         worker -->|Claims eligible jobs| queue
-        worker -->|Reads job state and saves results| db
+        worker -->|Job state and results| db
     end
     user -->|Uses dashboard| web
-    api -->|Asks for new revisions, checks identity and access| github
+    api -->|New revisions and access| github
     github -.->|Optional webhooks| api
-    worker -->|Checks revision and access, reads code and publishes results| github
+    worker -->|Code and results| github
     worker -->|Requests review and verification| ai
 ```
 
