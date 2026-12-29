@@ -71,8 +71,17 @@ const read = (element: React.ReactElement) =>
   renderToStaticMarkup(element)
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ');
+const PARTS = ['performance', 'failures', 'usage'] as const;
+/** Every part, one after the other. */
+const render = (operations: Operations) => (
+  <>
+    {PARTS.map((part) => (
+      <OperationsView key={part} operations={operations} part={part} />
+    ))}
+  </>
+);
 const show = (changes: Partial<Metrics> = {}, more: Partial<Operations> = {}) =>
-  read(<OperationsView operations={{ metrics: { ...metrics, ...changes }, ...rest, ...more }} />);
+  read(render({ metrics: { ...metrics, ...changes }, ...rest, ...more }));
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -120,11 +129,11 @@ describe('NFR-OBS-002: operator page', () => {
       ...rest,
       failedReviews: [{ ...review, failure }],
     };
-    const text = read(<OperationsView operations={operations} />);
+    const text = read(render(operations));
     expect(text).toContain('Check a finding: No provider meets the privacy rules');
     expect(text).toContain('attempt 1 · completed in the end');
     expect(text).toContain('Check a finding No provider meets the privacy rules 5');
-    expect(renderToStaticMarkup(<OperationsView operations={operations} />)).toContain('href="/operations/reviews/r1"');
+    expect(renderToStaticMarkup(render(operations))).toContain('href="/operations/reviews/r1"');
   });
 
   it('shows an empty state before the first review', () => {

@@ -9,7 +9,7 @@
  * @website: https://kokonutui.com
  * @github: https://github.com/kokonut-labs/kokonutui
  *
- * Local changes: only the tab list with its sliding indicator. The panel is a plain child, so that its text can be
+ * Local changes: only the tab list with its sliding indicator, lower and with smaller corners. The panel is a plain child, so that its text can be
  * selected and its height follows the content.
  */
 
@@ -64,7 +64,7 @@ function indicatorRect(rects: TabRect[], position: number): TabRect | null {
 }
 
 const TAB =
-  "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 font-medium text-sm";
+  "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 font-medium text-[13px]";
 
 export default function SmoothTab({
   items,
@@ -89,7 +89,7 @@ export default function SmoothTab({
     const rect = indicatorRect(rects.current, p);
     if (overlayRef.current && rect) {
       const right = width.current - rect.left - rect.width;
-      overlayRef.current.style.clipPath = `inset(4px ${right}px 4px ${rect.left}px round 999px)`;
+      overlayRef.current.style.clipPath = `inset(4px ${right}px 4px ${rect.left}px round 6px)`;
     }
   }, []);
 
@@ -148,10 +148,10 @@ export default function SmoothTab({
   return (
     <div className="flex flex-col gap-4">
       {/* More tabs than fit: the list scrolls sideways inside its pill. */}
-      <div className="max-w-full self-start overflow-x-auto rounded-full [scrollbar-width:none]">
+      <div className="max-w-full self-start overflow-x-auto rounded-lg [scrollbar-width:none]">
         <div
           aria-label={label}
-          className="relative inline-flex rounded-full bg-zinc-200/60 p-1 align-top"
+          className="relative inline-flex rounded-lg bg-zinc-200/60 p-1 align-top"
           ref={listRef}
           role="tablist"
         >

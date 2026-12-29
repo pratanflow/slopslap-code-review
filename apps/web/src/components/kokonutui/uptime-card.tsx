@@ -75,7 +75,7 @@ export default function UptimeCard({ title, unit, series, days }: UptimeCardProp
   };
 
   return (
-    <Panel className="p-5">
+    <Panel className="p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <h2 className="text-sm text-zinc-600">{title}</h2>
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-zinc-600">
@@ -105,7 +105,7 @@ export default function UptimeCard({ title, unit, series, days }: UptimeCardProp
         role="slider"
         tabIndex={0}
       >
-        <div className="flex h-32 border-zinc-200 border-b" ref={barsRef}>
+        <div className="flex h-28 border-zinc-200 border-b" ref={barsRef}>
           {days.map(({ date, counts }, index) => (
             <div
               className={cn(

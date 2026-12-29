@@ -4,25 +4,35 @@ import { Panel, Stat, StatusMark } from '@/components/kokonutui/ai-test-results'
 import { CurrentBadge, Time, toneOf } from '@/components/review-status';
 import { count, describeDuration, describeStatus, isActive, type ListedReview } from '@/lib/reports';
 
+interface Props {
+  /** Of all these reviews. Without it, each of them names its own. */
+  repositoryId?: string;
+  reviews: (ListedReview & { repositoryId?: string })[];
+  /** Set if the reviews belong to several repositories. */
+  nameOf?: (repositoryId: string) => string | undefined;
+}
+
 /** Lists reviews. A review without a report says so, because zeros would look like a clean result. */
-export function ReviewTable({ repositoryId, reviews }: { repositoryId: string; reviews: ListedReview[] }) {
+export function ReviewTable({ repositoryId, reviews, nameOf }: Props) {
   return (
     <Panel>
-      <ul className="p-1.5">
+      <ul className="divide-y divide-zinc-100">
         {reviews.map((review) => {
           const { id, pullRequest, headSha, isCurrent, createdAt } = review;
+          const owner = repositoryId ?? review.repositoryId ?? '';
+          const name = nameOf?.(owner);
           const duration = describeDuration(review);
           return (
             <li key={id}>
               <Link
-                href={`/repositories/${repositoryId}/reviews/${id}`}
-                className="group flex items-start gap-3 rounded-xl px-3 py-3 outline-none transition-colors duration-150 hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-zinc-400"
+                href={`/repositories/${owner}/reviews/${id}`}
+                className="group flex items-start gap-3 px-4 py-2.5 text-sm outline-none transition-colors duration-150 hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:ring-inset"
               >
                 <StatusMark tone={toneOf(review)} className="mt-0.5" />
                 <span className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-2 sm:flex-row sm:items-center sm:justify-between">
                   <span className="min-w-0">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="font-medium">Pull request #{pullRequest}</span>
+                      <span className="font-medium break-words">{name ? `${name} #${pullRequest}` : `Pull request #${pullRequest}`}</span>
                       <code className="font-mono text-[12px] text-zinc-500">{headSha.slice(0, 7)}</code>
                       {isCurrent && <CurrentBadge />}
                     </span>

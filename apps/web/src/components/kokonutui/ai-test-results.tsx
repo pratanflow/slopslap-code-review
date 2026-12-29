@@ -6,7 +6,7 @@
  * @github: https://github.com/kokonut-labs/kokonutui
  *
  * Local changes: split into parts that also show reviews and coverage. Added the tones "warn" and "waiting", and left
- * out the sample run, the footer, and the suites that open.
+ * out the sample run, the footer, and the suites that open. The card is flatter and has smaller corners.
  */
 
 import { Check, Clock, Minus, TriangleAlert, X } from "lucide-react";
@@ -18,11 +18,11 @@ export type Tone = "pass" | "warn" | "fail" | "skip" | "waiting" | "running";
 /** A white card inside a soft frame. */
 export function Panel({ className, children, ...props }: ComponentProps<"div">) {
   return (
-    <div className="rounded-[22px] bg-zinc-950/[0.035] p-1 ring-1 ring-black/[0.03]">
+    <div className="h-full rounded-[14px] bg-zinc-950/[0.035] p-[3px] ring-1 ring-black/[0.03]">
       <div
         {...props}
         className={cn(
-          "relative isolate overflow-hidden rounded-[18px] bg-white shadow-[0_1px_2px_rgb(0_0_0/0.04),0_12px_32px_-16px_rgb(0_0_0/0.18)] ring-1 ring-black/[0.06]",
+          "relative isolate overflow-hidden rounded-[11px] bg-white shadow-[0_1px_2px_rgb(0_0_0/0.05)] ring-1 ring-black/[0.06]",
           className
         )}
       >

@@ -1,10 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Dashboard } from '../src/components/dashboard.js';
 import { OverviewView } from '../src/components/overview-view.js';
-import { describeRate, fetchOverview, type Overview } from '../src/lib/overview.js';
+import { RepositoryTable } from '../src/components/repository-table.js';
+import { WorkspaceContext } from '../src/components/workspace.js';
+import { describeRate, fetchOverview, type Overview, type RecentReview, type RepositoryState, sortByUrgency } from '../src/lib/overview.js';
 
 const overview: Overview = {
   repositories: [],
+  recentReviews: [],
   reviews: { completed: 8, partial: 1, failed: 1, cancelled: 2 },
   completionRate: 0.8,
   averageDurationMs: 74_000,
@@ -15,11 +19,27 @@ const overview: Overview = {
   incomplete: false,
 };
 
+const none = { critical: 0, high: 0, medium: 0, low: 0 };
+const review: RecentReview = {
+  ...{ id: 'v1', repositoryId: 'r1', pullRequest: 42, headSha: 'abcdef1234', status: 'completed' },
+  ...{ isPublishing: false, isCurrent: true, createdAt: '2027-01-01T10:00:00Z', finishedAt: '2027-01-01T10:01:00Z' },
+  counts: { defects: 2, advisories: 0, unresolved: 0, dismissed: 0 },
+};
+const shop: RepositoryState = { id: 'r1', owner: 'acme', name: 'shop', permission: 'read', activeDefects: none, latestReview: null };
+
 /** The text that a reader sees, without markup. */
-const show = (changes: Partial<Overview> = {}) =>
-  renderToStaticMarkup(<OverviewView overview={{ ...overview, ...changes }} />)
+const read = (element: React.ReactElement) =>
+  renderToStaticMarkup(element)
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ');
+const show = (changes: Partial<Overview> = {}) => read(<OverviewView overview={{ ...overview, ...changes }} />);
+const dashboard = (changes: Partial<Overview>) => (
+  <WorkspaceContext
+    value={{ apiUrl: '', hasSessionFailed: false, refreshOverview: () => {}, overview: { ...overview, repositories: [shop], ...changes } }}
+  >
+    <Dashboard />
+  </WorkspaceContext>
+);
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -64,14 +84,36 @@ describe('FR-DASH-001: overview', () => {
   it('shows token usage per repository, and says when it is incomplete', () => {
     const repository = { id: 'r1', owner: 'acme', name: 'shop' };
     const usage = { repository, inputTokens: 12_345, outputTokens: 678, isIncomplete: false };
-    expect(show()).not.toContain('Token usage');
-    expect(show({ tokenUsage: [usage] })).toContain('acme/shop 12,345 678');
-    expect(show({ tokenUsage: [usage] })).not.toContain('Incomplete:');
-    expect(show({ tokenUsage: [{ ...usage, isIncomplete: true }] })).toContain('Incomplete:');
+    const table = (tokenUsage: Overview['tokenUsage']) => read(<RepositoryTable repositories={[shop]} tokenUsage={tokenUsage} />);
+    expect(table([])).not.toContain('Tokens');
+    expect(table([usage])).toMatch(/acme\/shop .*12,345 \/ 678/);
+    expect(table([usage])).not.toContain('Incomplete:');
+    expect(table([{ ...usage, isIncomplete: true }])).toContain('Incomplete:');
+  });
+
+  it('puts the repository with the worst defects first', () => {
+    const billing = { ...shop, id: 'r2', name: 'billing' };
+    const worst = { ...shop, id: 'r3', name: 'worst', activeDefects: { ...none, critical: 1 } };
+    const many = { ...shop, id: 'r4', name: 'many', activeDefects: { ...none, medium: 9 } };
+    expect(sortByUrgency([shop, many, billing, worst]).map(({ name }) => name)).toEqual(['worst', 'many', 'billing', 'shop']);
+  });
+
+  it('does not call a repository clean that was never reviewed', () => {
+    const table = (state: Partial<RepositoryState>) => read(<RepositoryTable repositories={[{ ...shop, ...state }]} tokenUsage={[]} />);
+    expect(table({})).toContain('Not reviewed yet');
+    expect(table({ latestReview: review })).toContain('None known');
+    expect(table({ latestReview: review, activeDefects: { ...none, high: 2, low: 1 } })).toMatch(/2 high .*1 low .*Completed · #42/);
+  });
+
+  it('leads from a recent review straight to its report', () => {
+    const element = dashboard({ recentReviews: [review] });
+    expect(read(element)).toContain('acme/shop #42');
+    expect(renderToStaticMarkup(element)).toContain('href="/repositories/r1/reviews/v1"');
   });
 
   it('says when some repositories are not counted', () => {
-    expect(show({ incomplete: true })).toContain('These numbers may be too low');
+    expect(read(dashboard({ incomplete: true }))).toContain('the numbers may be too low');
+    expect(read(dashboard({}))).not.toContain('may be too low');
   });
 
   it.each([

@@ -4,7 +4,7 @@ import AIStackTrace from '@/components/kokonutui/ai-stack-trace';
 import { Panel, StatusMark, Ticks, type Tone } from '@/components/kokonutui/ai-test-results';
 import InlineAlert from '@/components/kokonutui/inline-alert';
 import Loader from '@/components/kokonutui/loader';
-import MetricCard from '@/components/kokonutui/metric-card';
+import { Metric, MetricGroup } from '@/components/kokonutui/metric-card';
 import { FindingDismissal } from '@/components/finding-dismissal';
 import { FindingFeedback } from '@/components/finding-feedback';
 import { FindingRecording } from '@/components/finding-recording';
@@ -43,8 +43,8 @@ export function ReportView({ apiUrl, repositoryId, review, target }: Props) {
   const duration = describeDuration(review);
   return (
     <article>
-      <header className="mt-3">
-        <h1 className="text-3xl font-semibold tracking-tight">Review of pull request #{pullRequest}</h1>
+      <header>
+        <h1 className="text-2xl font-semibold tracking-tight">Review of pull request #{pullRequest}</h1>
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-zinc-600">
           <span className="flex items-center gap-1.5 font-medium text-zinc-900">
             <StatusMark tone={toneOf(review)} />
@@ -86,6 +86,13 @@ function ReportBody({ apiUrl, repositoryId, review, report, target }: Props & { 
   const [movedId, setMovedId] = useState<string>();
   const defects = SEVERITIES.flatMap(({ id }) => report.defects.filter(({ severity }) => severity === id));
   const notReviewed = gaps.filter(({ isReviewed }) => !isReviewed);
+  const parts = [
+    { id: 'defects', total: 1, label: count(defects.length, 'confirmed defect') },
+    { id: 'questions', total: unresolved.length, label: count(unresolved.length, 'open question') },
+    { id: 'not-reviewed', total: notReviewed.length, label: `${notReviewed.length} not reviewed` },
+    { id: 'advisories', total: advisories.length, label: count(advisories.length, 'advisory', 'advisories') },
+    { id: 'dismissed', total: dismissed.length, label: `${dismissed.length} dismissed` },
+  ];
   const show = (finding: Finding) => (
     <FindingItem
       key={finding.id}
@@ -105,56 +112,71 @@ function ReportBody({ apiUrl, repositoryId, review, report, target }: Props & { 
           The pull request has changed, was reviewed again, or needs no review now.
         </InlineAlert>
       )}
-      <div className="mt-6 grid items-stretch gap-4 sm:grid-cols-2">
-        <MetricCard
-          label="Confirmed defects"
-          value={defects.length}
-          parts={SEVERITIES.map(({ id, label, className }) => ({
-            label,
-            className,
-            value: defects.filter(({ severity }) => severity === id).length,
-          }))}
-        />
-        <Panel className="flex h-full flex-col p-5">
-          <p className="text-sm text-zinc-600">Coverage</p>
-          <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums">
-            {report.filesReviewed}
-            <span className="text-zinc-400"> / {report.filesTotal}</span>
+      {/* The findings come first on a wide screen, with the summary next to them. */}
+      <div className="mt-6 grid gap-x-8 gap-y-6 xl:grid-cols-[minmax(0,1fr)_17rem]">
+        <aside aria-label="Summary" className="top-20 self-start xl:sticky xl:order-last">
+          <MetricGroup className="sm:grid-cols-2 xl:grid-cols-1">
+            <Metric
+              label="Confirmed defects"
+              value={defects.length}
+              parts={SEVERITIES.map(({ id, label, className }) => ({
+                label,
+                className,
+                value: defects.filter(({ severity }) => severity === id).length,
+              }))}
+            />
+            <div className="p-4">
+              <p className="text-[13px] text-zinc-600">Coverage</p>
+              <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
+                {report.filesReviewed}
+                <span className="text-zinc-400"> / {report.filesTotal}</span>
+              </p>
+              <div className="mt-3">
+                <Ticks tones={coverageTones(report)} />
+              </div>
+              <p className="mt-2 text-[13px] text-zinc-600">{describeCoverage(review, report)}</p>
+            </div>
+            <nav aria-label="Parts of the report" className="col-span-full flex flex-wrap gap-x-4 gap-y-1 p-4 text-[13px] xl:flex-col">
+              {parts
+                .filter(({ total }) => total > 0)
+                .map(({ id, label }) => (
+                  <a
+                    key={id}
+                    href={`#${id}`}
+                    className="rounded text-zinc-600 underline decoration-zinc-300 underline-offset-4 outline-none hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-400"
+                  >
+                    {label}
+                  </a>
+                ))}
+            </nav>
+          </MetricGroup>
+        </aside>
+        <div className="flex min-w-0 flex-col gap-8">
+          <Section id="defects" title="Confirmed defects">
+            {defects.length > 0 ? defects.map(show) : <NoDefects review={review} report={report} />}
+          </Section>
+          {unresolved.length > 0 && (
+            <Section id="questions" title="Needs human verification" note="Slopslap could neither confirm nor refute these.">
+              {unresolved.map(show)}
+            </Section>
+          )}
+          <Gaps id="not-reviewed" title="Not reviewed" tone="warn" gaps={notReviewed} />
+          {advisories.length > 0 && (
+            <Section id="advisories" title="Optional advisories" note="Ideas for easier maintenance. They are not defects.">
+              {advisories.map(show)}
+            </Section>
+          )}
+          {dismissed.length > 0 && (
+            <Section id="dismissed" title="Dismissed" note="Someone decided that these describe intended behavior. They do not count.">
+              {dismissed.map(show)}
+            </Section>
+          )}
+          <Gaps id="less-context" title="Reviewed with less context" tone="skip" gaps={gaps.filter(({ isReviewed }) => isReviewed)} />
+          <p className="border-t pt-4 text-sm text-zinc-600">
+            Written by AI, which can be wrong or miss problems. The decision to merge is yours.
           </p>
-          <div className="mt-4">
-            <Ticks tones={coverageTones(report)} />
-          </div>
-          <p className="mt-3 text-sm text-zinc-600">{describeCoverage(review, report)}</p>
-          <p className="mt-auto pt-3 text-sm text-zinc-600">
-            {count(unresolved.length, 'open question')} · {count(advisories.length, 'advisory', 'advisories')}
-            {dismissed.length > 0 && ` · ${dismissed.length} dismissed`}
-          </p>
-        </Panel>
+        </div>
       </div>
-
-      <Section title="Confirmed defects">
-        {defects.length > 0 ? defects.map(show) : <NoDefects review={review} report={report} />}
-      </Section>
-      {unresolved.length > 0 && (
-        <Section title="Needs human verification" note="Slopslap could neither confirm nor refute these.">
-          {unresolved.map(show)}
-        </Section>
-      )}
-      <Gaps title="Not reviewed" tone="warn" gaps={notReviewed} />
-      {advisories.length > 0 && (
-        <Section title="Optional advisories" note="Ideas for easier maintenance. They are not defects.">
-          {advisories.map(show)}
-        </Section>
-      )}
-      {dismissed.length > 0 && (
-        <Section title="Dismissed" note="Someone decided that these describe intended behavior. They do not count.">
-          {dismissed.map(show)}
-        </Section>
-      )}
-      <Gaps title="Reviewed with less context" tone="skip" gaps={gaps.filter(({ isReviewed }) => isReviewed)} />
-      <p className="mt-12 border-t pt-4 text-sm text-zinc-600">
-        Written by AI, which can be wrong or miss problems. The decision to merge is yours.
-      </p>
     </>
   );
 }
@@ -175,10 +197,10 @@ function NoDefects({ review, report }: { review: ReviewDetails; report: Report }
   );
 }
 
-function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+function Section({ id, title, note, children }: { id: string; title: string; note?: string; children: ReactNode }) {
   return (
-    <section className="mt-10">
-      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+    <section id={id} className="scroll-mt-20">
+      <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>
       {note && <p className="text-sm text-zinc-600">{note}</p>}
       <div className="mt-3 flex flex-col gap-4">{children}</div>
     </section>
@@ -258,10 +280,10 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Gaps({ title, tone, gaps }: { title: string; tone: Tone; gaps: Gap[] }) {
+function Gaps({ id, title, tone, gaps }: { id: string; title: string; tone: Tone; gaps: Gap[] }) {
   if (gaps.length === 0) return null;
   return (
-    <Section title={title}>
+    <Section id={id} title={title}>
       <Panel>
         <ul className="divide-y divide-zinc-100 px-4 text-sm">
           {gaps.map(({ path, text, specifier }, index) => (

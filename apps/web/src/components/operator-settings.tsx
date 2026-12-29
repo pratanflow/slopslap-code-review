@@ -28,7 +28,7 @@ export function OperatorSettings({ apiUrl }: { apiUrl: string }) {
   return (
     <Section
       title="Operators"
-      description="They can change the AI and everything on this page. Who sees which repository is still decided on GitHub."
+      description="They can change the AI and everything in these settings. Who sees which repository is still decided on GitHub."
     >
       <OperatorList
         operators={operators ?? []}

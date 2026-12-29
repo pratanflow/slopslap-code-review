@@ -17,13 +17,16 @@ export class OverviewController {
   async show(@Req() request: SignedInRequest) {
     const { repositories, incomplete } = await this.connections.list(request.user.id);
     const administered = repositories.filter(({ permission }) => permission === 'admin');
-    const [summary, tokens] = await Promise.all([
+    const [{ states, ...summary }, tokens] = await Promise.all([
       this.overview.summarize(repositories.map(({ repository }) => repository.id)),
       this.overview.countTokens(administered.map(({ repository }) => repository.id)),
     ]);
     return {
       // The home page also lists them. One answer means one round of checks with GitHub.
-      repositories: repositories.map(({ repository: { id, owner, name }, permission }) => ({ id, owner, name, permission })),
+      repositories: repositories.map(({ repository: { id, owner, name }, permission }) => ({
+        ...{ id, owner, name, permission },
+        ...states.get(id),
+      })),
       ...summary,
       // One entry per repository and no total, so nobody can work out the usage of a repository that is left out.
       tokenUsage: administered.map(({ repository: { id, owner, name } }) => ({

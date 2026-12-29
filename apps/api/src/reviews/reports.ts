@@ -5,7 +5,7 @@ import {
   type Finding,
   type FindingRating,
   groupFindings,
-  type Prisma,
+  Prisma,
   PrismaService,
   type PullRequest,
   type Review,
@@ -16,6 +16,8 @@ import { WITH_REPORT } from './published.js';
 import { presentFeedback } from './ratings.js';
 
 const PAGE_SIZE = 50;
+/** Enough for the home page to show what happens now. */
+const RECENT_SIZE = 6;
 
 /** The claim as the worker saved it. */
 interface SavedClaim {
@@ -40,6 +42,12 @@ type RatedFinding = Finding & {
 };
 type ListedReview = Review & { pullRequest: PullRequest };
 
+const WITH_COUNTS = {
+  pullRequest: true,
+  bundles: { select: { findings: { select: { kind: true, outcome: true, dismissal: true } } } },
+} satisfies Prisma.ReviewInclude;
+type CountedReview = Prisma.ReviewGetPayload<{ include: typeof WITH_COUNTS }>;
+
 /** Reads reviews for the dashboard. The caller has checked access to the repository. */
 @Injectable()
 export class Reports {
@@ -58,27 +66,42 @@ export class Reports {
       ...(after !== undefined && { cursor: { id: after as string }, skip: 1 }),
       // One more than a page, to learn whether there are others.
       take: PAGE_SIZE + 1,
-      include: {
-        pullRequest: true,
-        bundles: { select: { findings: { select: { kind: true, outcome: true, dismissal: true } } } },
-      },
+      include: WITH_COUNTS,
     });
     const page = found.slice(0, PAGE_SIZE);
     const current = await this.findCurrent(page);
-    return {
-      reviews: page.map(({ bundles, ...review }) => {
-        const { defects, advisories, unresolved, dismissed } = groupFindings(bundles.flatMap(({ findings }) => findings));
-        const counts = {
-          defects: defects.length,
-          advisories: advisories.length,
-          unresolved: unresolved.length,
-          dismissed: dismissed.length,
-        };
-        // Without a report, zero would look like a clean result.
-        return { ...present(review, current), counts: hasReport(review) ? counts : null };
+    return { reviews: page.map((review) => presentCounted(review, current)), hasMore: found.length > PAGE_SIZE };
+  }
+
+  /** Find the newest reviews of all these repositories together, and the newest one of each. */
+  async findNewest(repositoryIds: string[]) {
+    if (repositoryIds.length === 0) return { recent: [], latest: [] };
+    const [recentIds, latestIds] = await Promise.all([
+      this.prisma.review.findMany({
+        where: { pullRequest: { repositoryId: { in: repositoryIds } } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: RECENT_SIZE,
+        select: { id: true },
       }),
-      hasMore: found.length > PAGE_SIZE,
-    };
+      this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT DISTINCT ON (p."repositoryId") r.id
+        FROM "Review" r
+        JOIN "PullRequest" p ON p.id = r."pullRequestId"
+        WHERE p."repositoryId" IN (${Prisma.join(repositoryIds)})
+        ORDER BY p."repositoryId", r."createdAt" DESC, r.id DESC`,
+    ]);
+    const found = await this.prisma.review.findMany({
+      where: { id: { in: [...recentIds, ...latestIds].map(({ id }) => id) } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      include: WITH_COUNTS,
+    });
+    const current = await this.findCurrent(found);
+    const reviews = found.map((review) => ({
+      repositoryId: review.pullRequest.repositoryId,
+      ...presentCounted(review, current),
+    }));
+    const pick = (ids: { id: string }[]) => reviews.filter((review) => ids.some(({ id }) => id === review.id));
+    return { recent: pick(recentIds), latest: pick(latestIds) };
   }
 
   async show(repositoryId: string, reviewId: string, userId: string) {
@@ -123,13 +146,22 @@ export class Reports {
   }
 
   /** Find the confirmed defects that nobody dismissed in the current reports of these repositories. */
-  async findActiveDefects(repositoryIds: string[]): Promise<{ severity?: string }[]> {
+  async findActiveDefects(repositoryIds: string[]): Promise<{ repositoryId: string; severity?: string }[]> {
     const current = await this.findCurrentWhere({ repositoryId: { in: repositoryIds } });
     const findings = await this.prisma.finding.findMany({
       where: { bundle: { reviewId: { in: [...current] } } },
-      select: { kind: true, outcome: true, dismissal: true, candidate: true },
+      select: {
+        kind: true,
+        outcome: true,
+        dismissal: true,
+        candidate: true,
+        bundle: { select: { review: { select: { pullRequest: { select: { repositoryId: true } } } } } },
+      },
     });
-    return groupFindings(findings).defects.map(({ candidate }) => candidate as unknown as SavedClaim);
+    return groupFindings(findings).defects.map(({ candidate, bundle }) => ({
+      repositoryId: bundle.review.pullRequest.repositoryId,
+      severity: (candidate as unknown as SavedClaim).severity,
+    }));
   }
 
   private findCurrent(reviews: ListedReview[]): Promise<Set<string>> {
@@ -180,6 +212,18 @@ function present(review: ListedReview, current: Set<string>) {
     createdAt,
     finishedAt,
   };
+}
+
+function presentCounted({ bundles, ...review }: CountedReview, current: Set<string>) {
+  const { defects, advisories, unresolved, dismissed } = groupFindings(bundles.flatMap(({ findings }) => findings));
+  const counts = {
+    defects: defects.length,
+    advisories: advisories.length,
+    unresolved: unresolved.length,
+    dismissed: dismissed.length,
+  };
+  // Without a report, zero would look like a clean result.
+  return { ...present(review, current), counts: hasReport(review) ? counts : null };
 }
 
 function presentFinding(finding: RatedFinding, userId: string) {

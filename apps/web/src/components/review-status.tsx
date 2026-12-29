@@ -18,7 +18,7 @@ export function toneOf({ status, isPublishing }: { status: ReviewStatus; isPubli
 /** Marks the report that describes its pull request as it is now. */
 export function CurrentBadge() {
   return (
-    <span className="rounded-full bg-zinc-900 px-2 py-0.5 text-[11px] font-medium text-white">Current</span>
+    <span className="rounded-full border border-zinc-300 px-1.5 text-[11px] leading-[1.125rem] font-medium text-zinc-600">Current</span>
   );
 }
 

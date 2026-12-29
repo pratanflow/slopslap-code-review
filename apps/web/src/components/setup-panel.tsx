@@ -81,7 +81,7 @@ export function SetupPanel({ apiUrl, appProblem, signInFailed, isConnected = fal
 
   return (
     <>
-      <SiteHeader apiUrl={apiUrl} user={state?.user} hasLinks={false} />
+      <SiteHeader apiUrl={apiUrl} user={state?.user} />
       <main className="mx-auto w-full max-w-2xl px-4 pt-8 pb-20">
         <h1 className="text-3xl font-semibold tracking-tight">Set up Slopslap</h1>
         <p className="mt-1 mb-6 text-zinc-600">Three steps. You can close this page and continue later.</p>
