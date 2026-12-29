@@ -7,9 +7,9 @@ import InlineAlert from '@/components/kokonutui/inline-alert';
 import SmoothTab from '@/components/kokonutui/smooth-tab';
 import { isWorking, Section, TaskNote } from '@/components/settings-panel';
 import { Button } from '@/components/ui/button';
+import { useUpdate } from '@/components/update-toast';
 import { useAction } from '@/hooks/use-action';
 import { formatSize, type Machine, startTask } from '@/lib/machine';
-import { fetchSoftwareUpdate, type SoftwareUpdate } from '@/lib/software-update';
 
 interface Props {
   apiUrl: string;
@@ -22,10 +22,7 @@ const LOW_DISK_BYTES = 5e9;
 export function SystemSettings({ apiUrl, machine, onChanged }: Props) {
   const { task, logs } = machine;
   const { run, isBusy, failure } = useAction();
-  const [update, setUpdate] = useState<SoftwareUpdate>();
-  useEffect(() => {
-    fetchSoftwareUpdate(apiUrl).then(setUpdate, () => {});
-  }, [apiUrl, machine.version]);
+  const { update, news, onShow } = useUpdate();
   const start = (kind: 'restart' | 'logs') => run(() => startTask(apiUrl, kind).then(onChanged));
   const isLocked = isBusy || isWorking(machine);
 
@@ -33,6 +30,7 @@ export function SystemSettings({ apiUrl, machine, onChanged }: Props) {
     <Section title="System" description="What is installed, and whether it runs.">
       <SystemState machine={machine} release={update && (update.release?.name ?? null)} />
       <div className="flex flex-wrap gap-3">
+        {news && <Button onClick={onShow}>Show the update</Button>}
         <Button variant="outline" disabled={isLocked} onClick={() => start('restart')}>
           Restart
         </Button>
@@ -57,7 +55,7 @@ interface StateProps {
 export function SystemState({ machine, release }: StateProps) {
   const { version, isWorkerRunning, diskFreeBytes } = machine;
   const isDiskLow = diskFreeBytes !== null && diskFreeBytes < LOW_DISK_BYTES;
-  const news = release ? `${release} is available, see above` : release === null && 'the newest';
+  const news = release ? `${release} is available` : release === null && 'the newest';
   const rows = [
     { name: 'Version', isGood: true, text: [version, news].filter(Boolean).join(' · ') },
     // This page needs both, so they work if you can read it.

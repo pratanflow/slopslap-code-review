@@ -33,6 +33,42 @@ export function describeUpdateFailure(step: UpdateStep | null): string {
   return step ? FAILURES[step] : 'The update failed.';
 }
 
+export interface UpdateNews {
+  kind: 'available' | 'running' | 'finished' | 'failed';
+  /** Other news has another ID, so closing one does not hide the next. */
+  id: string;
+}
+
+/** What the operator should know now. `hasSeenUpdate` means that this page is still the one of the previous version. */
+export function findUpdateNews({ release, progress }: SoftwareUpdate, hasSeenUpdate: boolean): UpdateNews | null {
+  if (progress?.status === 'running') return { kind: 'running', id: 'running' };
+  if (progress?.status === 'finished' && hasSeenUpdate) return { kind: 'finished', id: 'finished' };
+  if (!release) return null;
+  return progress?.status === 'failed'
+    ? { kind: 'failed', id: `failed:${release.tag}:${progress.step}` }
+    : { kind: 'available', id: `available:${release.tag}` };
+}
+
+const CLOSED_KEY = 'closed-update-news';
+
+/** Without storage, the notice only comes back on the next visit. */
+export function readClosedNews(): string | null {
+  try {
+    return localStorage.getItem(CLOSED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveClosedNews(id: string | null): void {
+  try {
+    if (id) localStorage.setItem(CLOSED_KEY, id);
+    else localStorage.removeItem(CLOSED_KEY);
+  } catch {
+    // The page still remembers it.
+  }
+}
+
 export async function fetchSoftwareUpdate(apiUrl: string): Promise<SoftwareUpdate> {
   const response = await send(`${apiUrl}/operations/update`, {});
   if (response.status === 404) throw new AccessError('Only the operator can update Slopslap.');

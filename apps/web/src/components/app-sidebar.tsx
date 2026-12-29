@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/affectui/skeleton';
 import { Tooltip } from '@/components/affectui/tooltip';
 import { StatusMark } from '@/components/kokonutui/ai-test-results';
 import { Logo } from '@/components/logo';
+import { UpdateButton } from '@/components/update-toast';
 import { useWorkspace } from '@/components/workspace';
 import { readRepositoryId, SETTINGS } from '@/lib/navigation';
 import { countDefects, type RepositoryState, sortByUrgency } from '@/lib/overview';
@@ -19,7 +20,7 @@ const ROW =
   'flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-zinc-400';
 
 /** Every page is one click away. What the user is looking at now also shows its parts. */
-export function AppSidebar() {
+export function AppSidebar({ onClose }: { onClose?: () => void }) {
   const { user, overview, overviewError } = useWorkspace();
   const path = usePathname() ?? '/';
   const current = readRepositoryId(path);
@@ -94,6 +95,7 @@ export function AppSidebar() {
           </Group>
         )}
       </nav>
+      <UpdateButton onShown={onClose} />
     </div>
   );
 }

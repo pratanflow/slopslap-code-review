@@ -72,7 +72,7 @@ If the shell does not find `slopslap`, open a new terminal, or use `~/.local/bin
 
 ### Update
 
-When a new version is released, the operator sees a notice in the dashboard within about an hour. Click **Update now**. It takes a few minutes, and the page shows the current step. You can also run `slopslap update` in a terminal.
+When a new version is released, the operator sees a notice in the corner of the dashboard within about an hour. Click **Update now**. It takes a few minutes, and the notice shows the current step. If you close it, it stays closed until there is something new, and **Update available** in the sidebar opens it again. You can also run `slopslap update` in a terminal.
 
 If you installed Slopslap before the dashboard had this button, run `slopslap update` in a terminal once. It asks for your password and installs the service that the button needs. The dashboard says so if a later version needs this again.
 

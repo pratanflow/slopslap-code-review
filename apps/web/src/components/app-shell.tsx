@@ -12,7 +12,7 @@ import ProfileDropdown from '@/components/kokonutui/profile-dropdown';
 import { Logo } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
-import { UpdateBanner } from '@/components/update-banner';
+import { UpdateProvider } from '@/components/update-toast';
 import { useWorkspace } from '@/components/workspace';
 import { listCrumbs } from '@/lib/navigation';
 import { fullName } from '@/lib/repositories';
@@ -37,51 +37,48 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className={cn('min-h-dvh', !isSignedOut && 'lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]')}>
-      <a
-        href="#content"
-        className="sr-only z-50 rounded-lg bg-white px-3 py-2 text-sm focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
-      >
-        Skip to the content
-      </a>
-      {!isSignedOut && (
-        <aside className="sticky top-0 hidden h-dvh border-r border-zinc-200 bg-(--sidebar) lg:block">
-          <AppSidebar />
-        </aside>
-      )}
-      <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-zinc-200 bg-(--page)/85 px-4 backdrop-blur sm:px-6">
-          {isSignedOut ? (
-            <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-              <Logo className="size-6" /> Slopslap
-            </Link>
-          ) : (
-            <>
-              <MobileNavigation />
-              <Breadcrumbs />
-            </>
-          )}
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            {user && <CommandMenu />}
-            <ThemeToggle />
-            {user && <ProfileDropdown name={user.name} onSignOut={() => void handleSignOut()} />}
-          </div>
-        </header>
-        <main id="content" className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-20 sm:px-6">
-          {hasFailed && (
-            <InlineAlert role="alert" tone="error" title="Sign-out failed" className="mb-6">
-              You are still signed in. Try again.
-            </InlineAlert>
-          )}
-          {user?.isOperator && (
-            <div className="mb-6 empty:hidden">
-              <UpdateBanner apiUrl={apiUrl} />
+    <UpdateProvider apiUrl={apiUrl} isOperator={user?.isOperator ?? false}>
+      <div className={cn('min-h-dvh', !isSignedOut && 'lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]')}>
+        <a
+          href="#content"
+          className="sr-only z-50 rounded-lg bg-white px-3 py-2 text-sm focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+        >
+          Skip to the content
+        </a>
+        {!isSignedOut && (
+          <aside className="sticky top-0 hidden h-dvh border-r border-zinc-200 bg-(--sidebar) lg:block">
+            <AppSidebar />
+          </aside>
+        )}
+        <div className="flex min-w-0 flex-col">
+          <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-zinc-200 bg-(--page)/85 px-4 backdrop-blur sm:px-6">
+            {isSignedOut ? (
+              <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
+                <Logo className="size-6" /> Slopslap
+              </Link>
+            ) : (
+              <>
+                <MobileNavigation />
+                <Breadcrumbs />
+              </>
+            )}
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              {user && <CommandMenu />}
+              <ThemeToggle />
+              {user && <ProfileDropdown name={user.name} onSignOut={() => void handleSignOut()} />}
             </div>
-          )}
-          {children}
-        </main>
+          </header>
+          <main id="content" className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-20 sm:px-6">
+            {hasFailed && (
+              <InlineAlert role="alert" tone="error" title="Sign-out failed" className="mb-6">
+                You are still signed in. Try again.
+              </InlineAlert>
+            )}
+            {children}
+          </main>
+        </div>
       </div>
-    </div>
+    </UpdateProvider>
   );
 }
 
@@ -145,7 +142,7 @@ function MobileNavigation() {
           className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] border-r border-zinc-200 bg-(--sidebar) outline-none data-open:animate-in data-open:slide-in-from-left motion-reduce:animate-none lg:hidden"
         >
           <Dialog.Title className="sr-only">Navigation</Dialog.Title>
-          <AppSidebar />
+          <AppSidebar onClose={() => setIsOpen(false)} />
           <Dialog.Close asChild>
             <Button variant="ghost" size="icon-lg" className="absolute top-2.5 right-2" aria-label="Close the navigation">
               <X aria-hidden />
