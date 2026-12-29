@@ -19,11 +19,13 @@ interface Props {
   /** The first choice. The user has just chosen these repositories on GitHub, so all of them start selected. */
   isFirst: boolean;
   connected: RepositoryName[];
+  /** This person has just agreed to how the AI gets the code, so a reminder is enough. */
+  hasAgreed?: boolean;
   onConnected: () => void;
 }
 
 /** Connects repositories, so that Slopslap reviews their pull requests (FR-REPO-001). */
-export function RepositoryPicker({ apiUrl, isOperator, isFirst, connected, onConnected }: Props) {
+export function RepositoryPicker({ apiUrl, isOperator, isFirst, connected, hasAgreed, onConnected }: Props) {
   // undefined means that the choices have not loaded.
   const [available, setAvailable] = useState<RepositoryName[]>();
   const [loadError, setLoadError] = useState('');
@@ -87,7 +89,7 @@ export function RepositoryPicker({ apiUrl, isOperator, isFirst, connected, onCon
           installUrl={installUrl}
           isBusy={progress !== ''}
           onConnect={() => void handleConnect(choices.filter(isSelected))}
-          disclosure={<DataDisclosure apiUrl={apiUrl} />}
+          disclosure={<DataDisclosure apiUrl={apiUrl} isShort={hasAgreed} />}
         />
       )}
       {/* The live region stays on the page while empty, because screen readers announce only changes to it. */}
@@ -124,7 +126,7 @@ export function PickerForm({ choices, isSelected, onSelect, installUrl, isBusy, 
             : 'There are no other repositories that you can add. You must be an administrator of the repository, and the operator must have given Slopslap access to it on GitHub.'}
         </p>
         {installUrl && (
-          <Button asChild className="self-start">
+          <Button asChild size="lg" className="self-start">
             <a href={installUrl}>
               Choose repositories on GitHub <ArrowUpRight aria-hidden />
             </a>
@@ -160,7 +162,7 @@ export function PickerForm({ choices, isSelected, onSelect, installUrl, isBusy, 
       {/* The disclosure comes before the button, so it can be read before connecting (NFR-SEC-006). */}
       {disclosure}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Button disabled={selected === 0 || isBusy} onClick={onConnect}>
+        <Button size="lg" disabled={selected === 0 || isBusy} onClick={onConnect}>
           {selected === 0 ? 'Choose a repository' : `Review ${selected === 1 ? 'this repository' : `these ${selected} repositories`}`}
         </Button>
         {installUrl && (

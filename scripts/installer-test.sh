@@ -85,6 +85,19 @@ expect "/setup#code=$code"
 [ "$(stat -c %a "$home/config/settings.env")" = 600 ] || fail 'others can read the settings'
 ok 'one command installs and starts it, and prints the setup link'
 
+mkdir "$work/bin"
+printf '#!/bin/sh\necho "$1" >"%s"\n' "$work/opened" >"$work/bin/xdg-open"
+cp "$work/bin/xdg-open" "$work/bin/wslview"
+chmod +x "$work/bin/xdg-open" "$work/bin/wslview"
+PATH=$work/bin:$PATH DISPLAY=:0 SSH_CONNECTION=1 "$slopslap" setup-link >"$work/output"
+sleep 1
+[ ! -e "$work/opened" ] || fail 'it opened a browser over SSH'
+PATH=$work/bin:$PATH DISPLAY=:0 SSH_CONNECTION='' "$slopslap" setup-link >"$work/output"
+expect "/setup#code=$code"
+sleep 1
+grep -q "/setup#code=$code" "$work/opened" || fail 'the browser did not open'
+ok 'the setup link opens in the browser, but not over SSH'
+
 expect_no_build_files() {
   if docker buildx inspect slopslap-build >/dev/null 2>&1; then fail 'the builder is still there'; fi
   [ "$(docker volume ls -q --filter name=buildx_buildkit_slopslap)" = '' ] || fail 'the builder left its files'

@@ -29,22 +29,22 @@ export function SiteHeader({ apiUrl, user }: Props) {
   }
 
   return (
-    <header className="mx-auto w-full max-w-4xl px-4 pt-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+    <header>
+      <div className="flex h-14 items-center justify-between gap-2 border-b border-zinc-200 px-4 sm:px-6">
         <a
           href="/"
-          className="flex h-12 items-center gap-2 rounded-lg text-lg font-semibold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+          className="flex items-center gap-2 rounded font-semibold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
         >
-          <Logo className="size-7" />
+          <Logo className="size-6" />
           Slopslap
         </a>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <ThemeToggle />
           {user && <ProfileDropdown name={user.name} onSignOut={() => void handleSignOut()} />}
         </div>
       </div>
       {hasFailed && (
-        <InlineAlert role="alert" tone="error" title="Sign-out failed" className="mt-3">
+        <InlineAlert role="alert" tone="error" title="Sign-out failed" className="mx-auto mt-6 max-w-2xl">
           You are still signed in. Try again.
         </InlineAlert>
       )}

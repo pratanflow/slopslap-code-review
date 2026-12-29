@@ -201,7 +201,7 @@ export function AiForm({ settings, isLate, onScan, onSetUp, onTest, onChoose }: 
           {/* The person must be able to read who gets the code before the AI is used (FR-SETUP-003). */}
           <Disclosure reviewAi={reviewAi} />
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Button type="submit" size="lg" className="h-11 px-6" disabled={!model || isTesting || isBusy}>
+            <Button type="submit" size="lg" disabled={!model || isTesting || isBusy}>
               {isTesting && <LoaderCircle aria-hidden className="animate-spin" />}
               {isTesting ? 'Testing the model…' : `Agree and use ${AI_NAMES[reviewAi]}`}
             </Button>
@@ -221,7 +221,8 @@ export function AiForm({ settings, isLate, onScan, onSetUp, onTest, onChoose }: 
   );
 }
 
-function nameModel({ tools }: AiSettings, { reviewAi, reviewModel }: { reviewAi: ReviewAi; reviewModel: string }): string {
+/** The name of a model, or its ID if the list no longer has it. */
+export function nameModel({ tools }: AiSettings, { reviewAi, reviewModel }: { reviewAi: ReviewAi; reviewModel: string }): string {
   return tools.find(({ name }) => name === reviewAi)?.models.find(({ id }) => id === reviewModel)?.name ?? reviewModel;
 }
 
@@ -286,7 +287,7 @@ function ToolSetup({ name, isInstalled, progress, isBusy, isScanning, onStart, o
               ? `${AI_NAMES[name]} is on this machine. It still needs your ${account} account.`
               : `Slopslap downloads ${AI_NAMES[name]} from its maker to this machine. Then you sign in with your ${account} account.`}
           </p>
-          <Button size="lg" className="h-11 px-6" disabled={isBusy} onClick={onStart}>
+          <Button size="lg" disabled={isBusy} onClick={onStart}>
             {isInstalled ? `Sign in to ${AI_NAMES[name]}` : `Install ${AI_NAMES[name]}`}
           </Button>
         </>
@@ -298,7 +299,7 @@ function ToolSetup({ name, isInstalled, progress, isBusy, isScanning, onStart, o
       )}
       {isRunning && progress.signInUrl && (
         <>
-          <Button asChild size="lg" className="h-11 px-6">
+          <Button asChild size="lg">
             <a href={progress.signInUrl} target="_blank" rel="noreferrer">
               Continue with {account} <ArrowUpRight aria-hidden />
             </a>

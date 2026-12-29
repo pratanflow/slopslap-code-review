@@ -1,8 +1,9 @@
 'use client';
 
 import { ArrowUpRight } from 'lucide-react';
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { AiChoice } from '@/components/ai-choice';
+import { type ClipboardEvent, type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { CodeBlock } from '@/components/affectui/code-block';
+import { AiChoice, nameModel } from '@/components/ai-choice';
 import AiPlan, { type PlanStep } from '@/components/kokonutui/ai-plan';
 import InlineAlert from '@/components/kokonutui/inline-alert';
 import Loader from '@/components/kokonutui/loader';
@@ -16,12 +17,15 @@ import { useAction } from '@/hooks/use-action';
 import { describeError } from '@/lib/request';
 import { fetchUser, type SignedInUser, startSignIn } from '@/lib/session';
 import {
+  AI_NAMES,
+  type AiSettings,
   becomeOperator,
   currentStep,
   describeAppProblem,
   describeGitHubApp,
   enterCode,
   enterGitHubApp,
+  fetchAiSettings,
   fetchSetupPatiently,
   forgetGitHubApp,
   readSetupCode,
@@ -29,13 +33,28 @@ import {
   type SetupStep,
 } from '@/lib/setup';
 
-const STEPS: PlanStep[] = [
-  { id: 'github', title: 'Connect GitHub', detail: 'You confirm it on GitHub.' },
-  { id: 'ai', title: 'Choose the AI', detail: 'Claude Code, Codex, or OpenRouter.' },
-  { id: 'repositories', title: 'Choose repositories', detail: 'Slopslap then reviews their pull requests.' },
-];
 /** What people see as one step can need several from Slopslap. */
 const POSITIONS: Record<SetupStep, number> = { code: 0, github: 0, operator: 0, ai: 1, done: 2 };
+
+/** Each step says what to do now, or what came out of it. */
+function describeSteps(step: SetupStep, user: SignedInUser | null, ai?: AiSettings): PlanStep[] {
+  const titles: Partial<Record<SetupStep, string>> = { code: 'Confirm that this is your server', operator: 'Sign in' };
+  return [
+    {
+      id: 'github',
+      title: titles[step] ?? 'Connect GitHub',
+      detail: user ? `Signed in as ${user.name}` : 'The GitHub App is ready.',
+    },
+    { id: 'ai', title: 'Choose the AI', detail: step === 'done' ? describeAi(user, ai) : 'Claude Code, Codex, or OpenRouter.' },
+    { id: 'repositories', title: 'Choose repositories', detail: 'Slopslap then reviews their pull requests.' },
+  ];
+}
+
+/** Only an operator may know the model. */
+function describeAi(user: SignedInUser | null, ai?: AiSettings): string {
+  if (ai?.chosen) return `${AI_NAMES[ai.chosen.reviewAi]} · ${nameModel(ai, ai.chosen)}`;
+  return user?.reviewAi ? AI_NAMES[user.reviewAi] : 'The operator has chosen one.';
+}
 
 interface Props {
   apiUrl: string;
@@ -50,7 +69,7 @@ interface Props {
 const returnUrl = () => `${window.location.origin}/setup`;
 
 export function SetupPanel({ apiUrl, appProblem, signInFailed, isConnected = false }: Props) {
-  const [state, setState] = useState<{ setup: SetupStatus; user: SignedInUser | null }>();
+  const [state, setState] = useState<{ setup: SetupStatus; user: SignedInUser | null; ai?: AiSettings }>();
   const [failure, setFailure] = useState('');
   const [codeProblem, setCodeProblem] = useState('');
 
@@ -59,7 +78,9 @@ export function SetupPanel({ apiUrl, appProblem, signInFailed, isConnected = fal
       const setup = await fetchSetupPatiently(apiUrl);
       // Nobody can sign in before the App is connected.
       const user = setup.hasGitHubApp ? await fetchUser(apiUrl) : null;
-      if (setup.isGuided) setState({ setup, user });
+      // Without the name of the model, everything else still works.
+      const ai = setup.hasAi && user?.isOperator ? await fetchAiSettings(apiUrl).catch(() => undefined) : undefined;
+      if (setup.isGuided) setState({ setup, user, ai });
       else window.location.replace('/');
       setFailure('');
     } catch (cause) {
@@ -82,9 +103,9 @@ export function SetupPanel({ apiUrl, appProblem, signInFailed, isConnected = fal
   return (
     <>
       <SiteHeader apiUrl={apiUrl} user={state?.user} />
-      <main className="mx-auto w-full max-w-2xl px-4 pt-8 pb-20">
-        <h1 className="text-3xl font-semibold tracking-tight">Set up Slopslap</h1>
-        <p className="mt-1 mb-6 text-zinc-600">Three steps. You can close this page and continue later.</p>
+      <main className="mx-auto w-full max-w-2xl px-4 pt-10 pb-20">
+        <h1 className="text-2xl font-semibold tracking-tight">Set up Slopslap</h1>
+        <p className="mt-1 mb-6 text-sm text-zinc-600">Three steps. You can close this page and continue later.</p>
         {failure && (
           <InlineAlert
             role="alert"
@@ -115,11 +136,13 @@ export function SetupPanel({ apiUrl, appProblem, signInFailed, isConnected = fal
 interface StepsProps extends Props {
   setup: SetupStatus;
   user: SignedInUser | null;
+  /** Set after an operator has chosen the AI. */
+  ai?: AiSettings;
   codeProblem?: string;
   onChange: () => Promise<void>;
 }
 
-export function SetupSteps({ apiUrl, setup, user, appProblem, codeProblem, signInFailed, isConnected = false, onChange }: StepsProps) {
+export function SetupSteps({ apiUrl, setup, user, ai, appProblem, codeProblem, signInFailed, isConnected = false, onChange }: StepsProps) {
   const step = currentStep(setup);
   const contents: Record<SetupStep, () => ReactNode> = {
     code: () => <CodeStep apiUrl={apiUrl} problem={codeProblem} onDone={onChange} />,
@@ -152,6 +175,7 @@ export function SetupSteps({ apiUrl, setup, user, appProblem, codeProblem, signI
           isOperator={user.isOperator}
           isFirst
           connected={[]}
+          hasAgreed={user.isOperator}
           onConnected={() => window.location.assign('/')}
         />
       ) : (
@@ -159,7 +183,7 @@ export function SetupSteps({ apiUrl, setup, user, appProblem, codeProblem, signI
       ),
   };
   return (
-    <AiPlan steps={STEPS} current={POSITIONS[step]}>
+    <AiPlan steps={describeSteps(step, user, ai)} current={POSITIONS[step]}>
       {contents[step]()}
     </AiPlan>
   );
@@ -189,16 +213,29 @@ function CodeStep({ apiUrl, problem, onDone }: { apiUrl: string; problem?: strin
       await onDone();
     });
   }
+  /** A whole link needs no more clicks. */
+  function handlePaste({ clipboardData, currentTarget }: ClipboardEvent<HTMLInputElement>) {
+    if (!clipboardData.getData('text').includes('#code=')) return;
+    // The field has the text only after this event.
+    setTimeout(() => currentTarget.form?.requestSubmit());
+  }
   return (
     <form onSubmit={handleSubmit}>
-      <p className="mb-4 text-sm text-zinc-600">
-        Open the setup link that the installer printed. To see it again, run{' '}
-        <code className="rounded bg-zinc-100 px-1.5 py-0.5 whitespace-nowrap">slopslap setup-link</code> in the terminal. It
-        proves that this is your server.
+      <p className="mb-3 text-sm text-zinc-600">
+        Run this on the server. It opens this page again and confirms it, so you do not have to enter anything.
       </p>
-      <Field label="Or paste the link here" name="code" required disabled={isBusy} />
-      <Button type="submit" className="mt-4" disabled={isBusy}>
-        Continue
+      <CodeBlock code="slopslap setup-link" filename="Terminal" />
+      <Field
+        className="mt-5"
+        label="No browser on the server? Paste the link that the command shows"
+        name="code"
+        placeholder="http://localhost:4400/setup#code=…"
+        required
+        disabled={isBusy}
+        onPaste={handlePaste}
+      />
+      <Button type="submit" size="lg" className="mt-4" disabled={isBusy}>
+        {isBusy ? 'Checking…' : 'Continue'}
       </Button>
       <Failure message={failure ?? problem} />
     </form>
@@ -236,7 +273,7 @@ function GitHubStep({ apiUrl, problem, onDone }: { apiUrl: string; problem?: str
           GitHub asks you to confirm a new GitHub App. It belongs to you, and lets Slopslap read pull requests and write
           comments.
         </p>
-        <Button type="submit" size="lg" className="h-11 px-6" disabled={isBusy}>
+        <Button type="submit" size="lg" disabled={isBusy}>
           Continue with GitHub <ArrowUpRight aria-hidden />
         </Button>
         <Failure message={failure} />
@@ -332,7 +369,7 @@ function OperatorStep({ apiUrl, user, signInFailed, isAutomatic, onDone }: Opera
     return failure ? (
       <>
         <Failure message={failure} />
-        <Button className="mt-4" disabled={isBusy} onClick={claim}>
+        <Button size="lg" className="mt-4" disabled={isBusy} onClick={claim}>
           Try again
         </Button>
       </>

@@ -63,7 +63,7 @@ You need Ubuntu 24.04 with Docker, and an account for Claude Code or Codex, or a
 curl -fsSL https://raw.githubusercontent.com/pratanflow/slopslap-code-review/main/deploy/linux/install.sh | sh
 ```
 
-The command prints a link. The rest happens in the browser, in three steps:
+The command opens the setup in your browser, or prints a link if it cannot. The rest happens there, in three steps:
 
 <img src="docs/images/setup.png" alt="Setup page with three steps. The second lets you choose Claude Code, Codex, or OpenRouter, and a model" width="700">
 

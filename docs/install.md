@@ -24,9 +24,9 @@ You need no Node.js, no domain, and no open port. A [domain](#use-a-domain) is o
 curl -fsSL https://raw.githubusercontent.com/pratanflow/slopslap-code-review/main/deploy/linux/install.sh | sh
 ```
 
-If something is missing, the installer names it and changes nothing. Otherwise it builds Slopslap on your machine, which takes several minutes, and prints a link.
+If something is missing, the installer names it and changes nothing. Otherwise it builds Slopslap on your machine, which takes several minutes, and opens the setup in your browser.
 
-1. Open the link. It proves that the server is yours, so do not share it before you have finished.
+1. If no browser opens, such as over SSH, open the link that the installer prints. It proves that the server is yours, so do not share it before you have finished.
 2. Follow the three [steps in the browser](setup.md#set-up-in-the-browser). They connect GitHub, choose the AI, and choose your repositories.
 
 <img src="images/setup.png" alt="Setup page with three steps. The second lets you choose Claude Code, Codex, or OpenRouter, and a model" width="700">
@@ -57,7 +57,7 @@ A certificate from the real Let's Encrypt and a sign-in with the real GitHub at 
 | Command | What it does |
 | --- | --- |
 | `slopslap status` | Shows what runs, and the address |
-| `slopslap setup-link` | Shows the setup link again |
+| `slopslap setup-link` | Opens the setup link again, and shows it |
 | `slopslap logs` | Shows the last log lines. Add `api`, `web`, `worker`, or `proxy`. |
 | `slopslap restart` | Applies changes in the settings, and looks for the AI tools again |
 | `slopslap update` | Installs the newest version. The [dashboard](#update) can do this, too. |
