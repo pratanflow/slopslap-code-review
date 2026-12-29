@@ -13,13 +13,14 @@ import type { WorkerConfig } from '../config/config.js';
 import { advisoryCandidate, defectCandidate } from '../pipeline/candidate-prompt.js';
 import type { Evidence } from '../pipeline/line-range.js';
 import { type Coverage, readCoverage } from '../reviews/coverage.js';
+import { RECORDING_RESULT } from './describe-recording.js';
 import { type ReportFindings, renderSummary, SUMMARY_MARKER } from './summary.js';
 
 const WITH_FINDINGS = {
   pullRequest: { include: { repository: true } },
   bundles: {
     orderBy: { createdAt: 'asc' },
-    include: { findings: { orderBy: { position: 'asc' }, include: { dismissal: true } } },
+    include: { findings: { orderBy: { position: 'asc' }, include: { dismissal: true, recording: RECORDING_RESULT } } },
   },
 } satisfies Prisma.ReviewInclude;
 type ReviewWithFindings = Prisma.ReviewGetPayload<{ include: typeof WITH_FINDINGS }>;
@@ -103,6 +104,7 @@ function selectFindings(findings: ReviewWithFindings['bundles'][number]['finding
     defects: defects.map((finding) => ({
       candidate: defectCandidate.parse(finding.candidate),
       evidence: read(finding),
+      recording: finding.recording,
     })),
     advisories: advisories.map((finding) => ({
       candidate: advisoryCandidate.parse(finding.candidate),

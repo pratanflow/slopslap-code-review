@@ -47,6 +47,15 @@ export interface Finding {
   question: string | null;
   feedback: Feedback;
   dismissal: Dismissal | null;
+  recording: Recording | null;
+}
+
+/** What happened when a script used the code. The picture and the video have an address of their own. */
+export interface Recording {
+  isReproduced: boolean;
+  checks: { label: string; expected: string; actual: string; isMet: boolean }[];
+  script: string;
+  stubs: { specifier: string; code: string }[];
 }
 
 /** What is needed to change findings. Only users with write access have it. */
@@ -96,6 +105,11 @@ export async function fetchReview(apiUrl: string, repositoryId: string, reviewId
   if (response.status === 404) throw new AccessError('This report does not exist, or you have no access to it.');
   if (!response.ok) throw new RequestError('Slopslap could not load the report.');
   return response.json();
+}
+
+export function linkToRecording(apiUrl: string, repositoryId: string, findingId: string) {
+  const folder = `${apiUrl}/repositories/${encodeURIComponent(repositoryId)}/findings/${encodeURIComponent(findingId)}/recording`;
+  return { image: `${folder}/image.png`, video: `${folder}/video.webm` };
 }
 
 export function isActive({ status }: { status: ReviewStatus }): boolean {

@@ -27,6 +27,7 @@ const OPERATIONS: Partial<Record<Alert['operation'], string>> = {
   candidates: 'Find problems',
   verification: 'Check a finding',
   comparison: 'Compare with dismissed findings',
+  recording: 'Record a defect',
   attempt: 'Whole attempt',
 };
 

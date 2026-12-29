@@ -14,6 +14,7 @@ import { Overview } from './overview.js';
 import { RatingController } from './rating.controller.js';
 import { PullRequestChecks } from './pull-request-checks.js';
 import { Ratings } from './ratings.js';
+import { RecordingController } from './recording.controller.js';
 import { ReviewLoop } from './review-loop.js';
 import { ReportController } from './report.controller.js';
 import { Reports } from './reports.js';
@@ -38,7 +39,7 @@ import { ReviewSchedule } from './review-schedule.js';
       }),
     }),
   ],
-  controllers: [ReviewController, ReportController, RatingController, DismissalController, OverviewController],
+  controllers: [ReviewController, ReportController, RatingController, DismissalController, RecordingController, OverviewController],
   providers: [ReviewSchedule, PullRequestChecks, DueReviews, ManualReviews, ReviewRecovery, ReviewOutbox, ReviewLoop, Reports, Ratings, Dismissals, Overview],
   exports: [ReviewSchedule],
 })

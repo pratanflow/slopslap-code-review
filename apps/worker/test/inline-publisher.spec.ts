@@ -110,6 +110,13 @@ describe('FR-REPORT-002: choose what gets an inline comment', () => {
     expect(await savedIds(attempt.id)).toEqual([null, '5000', null, '5001', null, null, null]);
   });
 
+  it('FR-VERIFY-003: says that a recording shows the defect', async () => {
+    const checks = [{ label: 'Pays once', expected: '1', actual: '2', isMet: false }];
+    const recording = { isReproduced: true, checks, script: '', stubs: [], image: new Uint8Array(), video: new Uint8Array() };
+    await review([{ ...valid(at(5, 5)), recording: { create: recording } }]);
+    expect(comments[0]!.body).toContain('Reproduced in a test: Pays once. Expected 1, observed 2.');
+  });
+
   it.each([
     ['several lines', 5, 6, { start_line: 5, line: 6 }],
     ['the shown part of a longer range', 1, 5, { start_line: 4, line: 5 }],

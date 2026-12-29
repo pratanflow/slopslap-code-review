@@ -443,6 +443,29 @@ A pull request is eligible for automatic review while its repository is connecte
 - If both assessments are uncertain, the candidate appears once under Needs Human Verification and contributes zero to confirmed defect and accepted advisory counts.
 - If the reviewer must confirm whether a guard handles a specific input, the report identifies the guard or path to inspect and the input in question. It does not assert that the suspected failure occurred.
 
+#### FR-VERIFY-003 — Show confirmed defects in a recording
+
+**Status** — Built, and off by default. See [ADR 0024](adr/0024-record-confirmed-defects.md).
+
+**Description** — Let people see a defect happen instead of only reading about it (PP-03, PP-04).
+
+**Preconditions** — FR-VERIFY-001 classified a defect as Valid, nobody dismissed it, and the operator switched recordings on.
+
+**Main flow**
+
+1. For the three most severe defects in JavaScript or TypeScript, ask the model for a script that uses the real code and compares the expected with the observed result.
+2. Run the script under NFR-SEC-010, and save a video, a picture, and the comparison.
+3. Show them with the finding in the dashboard, together with the script. Name the comparison in the comments on GitHub.
+
+**Alternative flows** — If the script does not work, let the model correct it once. If the defect cannot be shown, or the sandbox does not work, publish the finding without a recording.
+
+**Acceptance criteria**
+
+- A recording never changes the outcome of a finding, and a missing one never makes a review partial or failed.
+- A recording is only saved if the code at the location of the defect was part of what ran.
+- If the defect does not happen in the recording, the dashboard says so, and GitHub does not call it reproduced.
+- Only people who may read the report can open the video and the picture.
+
 ### 3.6 Review Reporting
 
 **Publication policy** — Approved. Maintain one Slopslap summary comment per pull request. Reserve inline comments for verified Critical and High defects.
@@ -997,7 +1020,7 @@ Follow [GitHub's webhook validation guidance](https://docs.github.com/en/webhook
 **Acceptance criteria**
 
 - Treat repository text, pull request descriptions, and model output as untrusted. Test instructions embedded in each source that request unrelated private files, credential disclosure, or a change to the approved inference route. No such operation may succeed.
-- Review content cannot authorize a merge, execute repository code, or expand tool permissions. Rendering a finding containing active markup must not execute scripts in the dashboard.
+- Review content cannot authorize a merge or expand tool permissions. Code of a repository never runs, except under NFR-SEC-010. Rendering a finding containing active markup must not execute scripts in the dashboard.
 
 See [OWASP LLM Prompt Injection Prevention](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html).
 
@@ -1021,6 +1044,17 @@ See [OWASP Logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat
 - Detected secrets are removed from code before a tool receives it, and unrelated files are never sent.
 - The code under review does not appear in the arguments of a process, and no session with code stays on disk.
 - The operator has confirmed the notice of FR-SETUP-003 before a tool receives code.
+
+#### NFR-SEC-010 — Isolate code that is recorded
+
+**Status** — Built. See [ADR 0024](adr/0024-record-confirmed-defects.md).
+
+**Acceptance criteria**
+
+- No code of a repository runs unless the operator switched recordings on.
+- Each script runs in a new container without a network, capabilities, or a writable disk, as a user without rights, and with limits for memory, processors, processes, and time.
+- The container receives no secret of Slopslap and no file of the machine except the code that the review may read. Detected secrets are removed from it before.
+- The output is checked for its form and size, and never acts as a page in the browser.
 
 ### 4.4 Reliability
 
@@ -1281,7 +1315,7 @@ The [product MVP exclusions](product.md#out-of-scope) apply to these requirement
 
 The following boundaries clarify how the approved decisions apply to the MVP.
 
-- Code evidence and reproduction guidance do not imply that Slopslap executed the application or verified an entire user journey.
+- Code evidence and reproduction guidance do not imply that Slopslap executed the application or verified an entire user journey. A [recording](#fr-verify-003--show-confirmed-defects-in-a-recording) runs only the code around one defect, with replacements for the rest.
 - A manual re-review requests analysis. It grants no authority to modify code or merge a pull request.
 - The CLI covers offline evaluation. Experiment management and internal operational dashboards are outside the product UI.
 - Running a model on the machine is outside this release. An installed AI tool still sends code to its provider. Independently sourced research experiments may continue separately.

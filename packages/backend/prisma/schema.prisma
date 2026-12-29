@@ -189,8 +189,27 @@ model Finding {
 
   ratings   FindingRating[]
   dismissal FindingDismissal?
+  recording FindingRecording?
 
   @@unique([bundleId, position])
+}
+
+// What happened when a script used the code of a confirmed defect (FR-VERIFY-003). It never changes the outcome.
+model FindingRecording {
+  finding      Finding  @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  findingId    String   @id
+  // Whether something else happened than the script expected of correct code.
+  isReproduced Boolean
+  // What the script compared.
+  checks       Json
+  // Written by the model, so that people can judge what the recording proves.
+  script       String
+  stubs        Json
+  // PNG
+  image        Bytes
+  // WebM
+  video        Bytes
+  createdAt    DateTime @default(now())
 }
 
 // A person said that the finding describes intended behavior (FR-FEEDBACK-002). It no longer counts as active, but its
@@ -292,6 +311,8 @@ enum InferenceStage {
   verification
   // Compares a finding with dismissed ones.
   comparison
+  // Writes the script that shows a defect.
+  recording
 }
 
 // A step of a review that has ended (NFR-OBS-001). Only operators see it, so it must not hold repository content.
@@ -407,6 +428,7 @@ enum TraceOperation {
   candidates
   verification
   comparison
+  recording
   // Writing the summary and the inline comments on GitHub.
   summary
   inlineComments

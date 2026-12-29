@@ -14,6 +14,23 @@ const empty: Report = {
   unresolved: [],
 };
 
+describe('FR-VERIFY-003: say what a recording shows', () => {
+  const recorded = (isMet: boolean) => ({
+    isReproduced: !isMet,
+    checks: [{ label: 'Pays @octocat once', expected: '1', actual: isMet ? '1' : '2', isMet }],
+  });
+  const render = (recording: Report['defects'][number]['recording']) =>
+    renderSummary({ ...empty, defects: [{ candidate: defect('high'), evidence, recording }] });
+
+  it('names what was expected and observed', () => {
+    expect(render(recorded(false))).toContain('Reproduced in a test: Pays @&#8203;octocat once. Expected 1, observed 2.');
+  });
+
+  it('says nothing without a recording, or if the defect did not happen', () => {
+    for (const recording of [null, recorded(true)]) expect(render(recording)).not.toContain('Reproduced');
+  });
+});
+
 describe('FR-REPORT-001: summary of a review', () => {
   it('counts four defects, two advisories, and one question, with the most severe defect first', () => {
     const summary = renderSummary({
