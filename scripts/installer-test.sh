@@ -59,7 +59,12 @@ archive last "$migrations/29990101000000_test/migration.sql" deploy/kubernetes/r
 
 node -e "require('node:net').createServer().listen(4402, '127.0.0.1')" &
 blocker=$!
-sleep 1
+waited=0
+until ss -Hltn 'sport = :4402' | grep -q .; do
+  [ "$waited" -lt 30 ] || fail 'nothing listens on port 4402'
+  sleep 1
+  waited=$((waited + 1))
+done
 if install first; then fail 'it installed although a port is in use'; fi
 kill "$blocker"
 expect 'Port 4402 is in use'
