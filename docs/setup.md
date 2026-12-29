@@ -83,7 +83,7 @@ The API reads `apps/api/.env` and the worker reads `apps/worker/.env`, both crea
 | `GITHUB_CLIENT_SECRET` | API | None, required | Client secret of the GitHub App |
 | `GITHUB_APP_ID` | API, worker | None, required | App ID of the GitHub App |
 | `GITHUB_APP_PRIVATE_KEY_PATH` | API, worker | None, required | Path to the GitHub App's private key file. Keep the file outside the repository. |
-| `GITHUB_WEBHOOK_SECRET` | API | None, required | Verifies that a webhook came from GitHub. Must match the secret in the GitHub App settings. At least 32 characters. |
+| `GITHUB_WEBHOOK_SECRET` | API | Empty, so no webhooks | Verifies that a webhook came from GitHub. Must match the secret in the GitHub App settings. At least 32 characters. |
 | `REVIEW_AI` | Worker | `openrouter` | What asks the model: `openrouter`, or an [installed AI tool](#review-with-an-installed-ai-tool), `claude-code` or `codex` |
 | `OPENROUTER_API_KEY` | Worker | None, required for `openrouter` | Pays for the requests to the model. Set a spending limit for the key. |
 | `REVIEW_MODEL` | Worker | None, required | Model that finds and verifies claims, as named by OpenRouter or the installed tool. At OpenRouter, if none of its endpoints meets the [privacy rules](requirements.md#nfr-sec-006--protect-repository-content-during-external-inference), reviews fail and no code is sent. |
@@ -110,9 +110,20 @@ Instead of creating the GitHub App by hand, you can let the dashboard guide you.
 
 Setup continues at the first open step if you close the page. The operator can change the AI later under **Operations → AI settings**. A change applies to the next review. `OPERATOR_GITHUB_IDS` adds more operators.
 
-**Reviews do not start by themselves yet if GitHub cannot reach the API.** Slopslap only learns about pull requests from webhooks until the [third part of M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine) is built. If the API has a public address with HTTPS, step 4 offers to switch them on.
+Slopslap [asks GitHub about once a minute](#how-slopslap-notices-changes) what changed, so it needs no public address. If the API has one with HTTPS, step 4 offers to switch on webhooks, which report changes at once.
 
 Keep `INSTALLATION_KEY` in a safe place, but not next to the backups. Without it, a restored database cannot be used, and the API and the worker stop at startup.
+
+### How Slopslap notices changes
+
+About once a minute, the API asks GitHub for the open pull requests of each connected repository. New pull requests and drafts that become ready are reviewed at once. After a push, the review waits 60 seconds for more pushes. This check always runs. With webhooks, it finds what a lost webhook did not report.
+
+- Pull requests that were already open when you connected the repository are not reviewed by themselves. Their next push is. You can also request a review in the dashboard.
+- If Slopslap was stopped, it finds the changes after the next start.
+- If the App loses access to a repository, the check disconnects it.
+- If less than a fifth of GitHub's requests per hour is left, the check runs every five minutes.
+
+To use webhooks without setup in the browser, set `GITHUB_WEBHOOK_SECRET`.
 
 ### Follow a review
 
@@ -195,7 +206,7 @@ DATABASE_URL=<new database> BACKUP_PRIVATE_KEY_PATH=<path>/backup-private.pem BA
 DATABASE_URL=<new database> pnpm --filter @slopslap/backend db:deploy
 ```
 
-Then start the API and the worker with the new `DATABASE_URL`. Everybody must sign in again. A repository that was disconnected after the backup is connected again, so disconnect it once more.
+Then start the API and the worker with the new `DATABASE_URL`. Everybody must sign in again. A repository that was disconnected after the backup is connected again, so disconnect it once more. Open pull requests that changed after the backup are reviewed again, which costs a review each. Their summaries on GitHub are updated, not repeated.
 
 The commands run `pg_dump` and `pg_restore`, which must be at least as new as the server. To use the ones in the Docker container, set `BACKUP_POSTGRES_CONTAINER` to its name, such as `slopslap-code-review-postgres-1`. In PowerShell, set each variable with `$env:NAME = '...'` first.
 
@@ -207,7 +218,7 @@ The commands run `pg_dump` and `pg_restore`, which must be at least as new as th
 | Redis is down or lost its data | Accepted reviews stay in PostgreSQL and are queued again. | Start Redis. |
 | OpenRouter or GitHub is down | Reviews are tried again, up to three attempts. Then they end as failed or partial. | Wait until the service works, then request the review again in the dashboard. It continues with the saved results. |
 | No provider meets the privacy rules | No code is sent. An alert names the review. | Choose another `REVIEW_MODEL` and restart the worker. |
-| The API is down | Nothing. GitHub does not send the webhooks again. | Start the API. Send the failed webhooks again from the App's recent deliveries, or request the reviews in the dashboard. |
+| The API is down | Reviews start later. GitHub does not send the webhooks again. | Start the API. The regular check finds the changes within about a minute. |
 | The database is lost | Nothing | [Restore a backup](#back-up-the-database). |
 
 ## 5. Run the Docker images
@@ -357,6 +368,8 @@ pnpm --filter @slopslap/api measure:system
 With a simulated model, it takes about six minutes and costs nothing. It measures one day of the early beta and checks that no code reaches another repository.
 
 With a real model, it only measures 20 reviews of 1,000 changed lines, five at a time. This sends made-up code. A run with Claude Haiku 5.5 took four and a half minutes and cost $0.90. Set `MEASURE_MODEL` to the name of the model and `OPENROUTER_API_KEY` to a working key.
+
+To measure how fast changes are noticed without webhooks, run `pnpm --filter @slopslap/api measure:checks`. It takes about two minutes, with a simulated GitHub and model.
 
 ### Evaluate the reviews
 
@@ -1061,12 +1074,27 @@ Checked on 2026-12-28. The [installed AI tools](#check-the-installed-ai-tools) h
 | The worker finds the tools, tests a model, and uses a changed AI without a restart | `apps/worker/test/ai-setup.spec.ts` |
 | Secrets are encrypted in the database, and another key cannot read them | `apps/worker/test/ai-setup.spec.ts` |
 | The dashboard continues at the first open step | `apps/web/test/setup.spec.tsx` |
+| Without webhooks, new and changed pull requests are reviewed once, and those from before the connection are left alone | `apps/api/test/pull-request-checks.spec.ts` |
+| Unchanged answers do not count towards GitHub's limit, and the check slows down or waits near the limit | `apps/api/test/pull-request-checks.spec.ts` |
+| The check disconnects a removed repository, and catches up after an outage or a restart | `apps/api/test/pull-request-checks.spec.ts` |
 
 ### Check in a browser
 
 The built API, worker, and dashboard were set up from an empty database in Chromium, from the setup code to the last step. GitHub and the answers of the AI tools were simulated. The API was back about one second after the App was connected. No secret appeared in a log.
 
+### Changes without webhooks
+
+The built API and worker watched 200 connected repositories with a simulated GitHub and model. 40 pull requests were opened over 70 seconds.
+
+| From opening the pull request | Median | Longest | Target |
+| --- | ---: | ---: | --- |
+| To the request of the review (NFR-PERF-006) | 33 s | 57 s | 120 s |
+| To the published summary, with a fast simulated model | 36 s | 68 s | None |
+
+Each pull request got one review and one summary. The API and the worker sent about 600 requests a minute, because the simulated GitHub never says that an answer is unchanged. The real one should, and those answers do not count.
+
 ### Limits
 
 - The real GitHub has not been asked. It may refuse an App with addresses such as `localhost`, or without a webhook (OQ-10).
+- How often the real GitHub answers that nothing changed was not measured, so the real use of its limit is unknown.
 - No real account of Claude Code or Codex was used. `claude auth status` and `codex login status` were only checked while signed out.

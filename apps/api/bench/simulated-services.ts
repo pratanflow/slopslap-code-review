@@ -97,6 +97,12 @@ export class SimulatedServices {
       return answer === null ? { status: 404, body: {} } : { status, body: answer };
     }
 
+    if (path === 'pulls') {
+      const open = [...this.pullRequests.values()].filter((one) => one.repository === Number(repository));
+      const [page, size] = ['page', 'per_page'].map((name) => Number(url.searchParams.get(name)));
+      const list = open.map(({ number, headSha }) => ({ number, title: `Change ${number}`, draft: false, head: { sha: headSha } }));
+      return { status, body: list.slice((page! - 1) * size!, page! * size!) };
+    }
     const sha = /[0-9a-f]{40}$/.exec(path)?.[0] ?? '';
     const change = this.changes.get(sha);
     if (path.startsWith('compare/') && change) return { status, body: { merge_base_commit: { sha: BASE_SHA }, files: change.files } };

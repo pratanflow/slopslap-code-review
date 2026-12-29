@@ -158,6 +158,8 @@ export class RepositoryConnections {
         create: { githubId, ...current },
         update: { ...current, disconnectedAt: null },
       });
+      // What was opened meanwhile does not start reviews by itself. The next check notes it.
+      if (previous?.disconnectedAt) await tx.repositoryCheck.deleteMany({ where: { repositoryId: repository.id } });
       const event = { action: 'connect', outcome: 'succeeded', actorId: userId, repositoryId: repository.id } as const;
       await saveSecurityEvent(tx, event);
       return repository;

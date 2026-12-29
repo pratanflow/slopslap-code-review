@@ -298,8 +298,9 @@ it('FR-REPO-004: a restored backup brings back no expired data, and reviews cont
   expect(await prisma.session.count()).toBe(1);
   expect(await kubectl('get', 'secrets', '-o', 'name')).not.toContain('slopslap-restore');
 
-  // The backup does not know this pull request. Its new review must find the summary that is already on GitHub.
-  expect(await reviewsOf([lost])).toEqual([]);
+  // The backup does not know this pull request. The regular check finds it without an event (ADR 0022), and an event
+  // about it adds nothing. The new review must find the summary that is already on GitHub.
+  await waitUntil('the regular check', async () => (await reviewsOf([lost])).length > 0, 120_000);
   expect(await deliver(lost, 'reopened')).toBe(200);
   await expectOneResultEach([lost]);
 });

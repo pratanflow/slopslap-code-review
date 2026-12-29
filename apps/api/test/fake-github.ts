@@ -25,6 +25,12 @@ export interface GitHubState {
   suspended: boolean;
   /** Pull requests by repository and number, such as "1/7". */
   pullRequests: Record<string, { head: string; title?: string; state?: 'open' | 'closed'; draft?: boolean }>;
+  /** The part of GitHub's limit that is left. */
+  remaining: number;
+  /** The requests so far, without those that GitHub answered as unchanged. */
+  counted: string[];
+  /** Tokens from before this number no longer work. */
+  firstToken: number;
   /** Return this status for every request, as in an outage. */
   outage?: number;
   /** Alice's current login. Only the login "alice" has grants. */
@@ -49,6 +55,9 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
     invisible: [],
     suspended: false,
     pullRequests: {},
+    remaining: 1,
+    counted: [],
+    firstToken: 0,
     appPermissions: {
       metadata: 'read',
       administration: 'read',
@@ -62,6 +71,7 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
     ...overrides,
   };
 
+  let tokens = 0;
   vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit) => {
     if (state.outage) return Response.json({}, { status: state.outage });
     const url = new URL(input instanceof Request ? input.url : input);
@@ -94,7 +104,7 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
       const id = ids?.[0] ?? toId(names[0]);
       if (state.failing.includes(id)) return Response.json({}, { status: 500 });
       return state.installed.includes(id)
-        ? Response.json({ token: 'test', permissions: state.appPermissions }, { status: 201 })
+        ? Response.json({ token: `test-${++tokens}`, permissions: state.appPermissions }, { status: 201 })
         : Response.json({}, { status: 422 });
     }
     const pulls = /^\/repositories\/(\d+)\/pulls$/.exec(url.pathname);
@@ -102,8 +112,19 @@ export function stubRepositoryAccess(overrides: Partial<GitHubState> = {}): GitH
       if (url.searchParams.get('state') !== 'open') throw new Error('Expected open pull requests only');
       const open = Object.entries(state.pullRequests)
         .filter(([key, pull]) => key.startsWith(`${pulls[1]}/`) && pull.state !== 'closed')
-        .map(([key, { title = '', draft = false }]) => ({ number: Number(key.split('/')[1]), title, draft }));
-      return Response.json(page(open, url));
+        .map(([key, { title = '', draft = false, head }]) => {
+          return { number: Number(key.split('/')[1]), title, draft, head: { sha: head } };
+        });
+      const headers = new Headers(init.headers);
+      const token = headers.get('authorization')!;
+      if (Number(token.split('-')[1]) <= state.firstToken) return Response.json({}, { status: 401 });
+      const items = page(open, url);
+      // Like GitHub, recognize an unchanged answer only for the same token.
+      const etag = `"${token.split(' ')[1]}:${JSON.stringify(items)}"`;
+      const limits = { etag, 'x-ratelimit-limit': '5000', 'x-ratelimit-remaining': String(5000 * state.remaining) };
+      if (headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: limits });
+      state.counted.push(url.pathname);
+      return Response.json(items, { headers: limits });
     }
     const pull = /^\/repositories\/(\d+)\/pulls\/(\d+)$/.exec(url.pathname);
     if (pull) {

@@ -25,7 +25,7 @@ Reviews start when GitHub sends a webhook. A [self-hosted Slopslap](0020-self-ho
 
 Use option 3.
 
-- The API asks GitHub about once a minute for open pull requests of the connected repositories. Unchanged answers are requested with an `ETag`.
+- The API asks GitHub about once a minute for open pull requests of the connected repositories. Unchanged answers are requested with an `ETag`. It only works with the same token, so the check keeps a token for 50 minutes.
 - A new or changed revision takes the same path as a webhook, so an event that arrives in both ways starts one review.
 - The same check finds repositories that were removed from the installation, and lost permissions.
 - With a public address, the operator can also switch on webhooks. The regular check stays on and finds missed events.
@@ -38,7 +38,8 @@ A delay of about a minute matters little, because a review takes minutes and pus
 ## Consequences
 
 - The start of a review can be about a minute later than with webhooks.
-- Many repositories use more of the request limit. The time between two checks must grow before the limit is reached.
+- Many repositories use more of the request limit. Below a fifth of the limit, the check runs every five minutes. If GitHub names a time to wait, all repositories of the installation wait.
+- What was open before a repository was connected is not reviewed until it changes. Otherwise, connecting a repository could start many reviews at once.
 - The credentials move from files to the database. The key that encrypts them stays outside the database and its backups, so a restore needs both.
 
 **Not confirmed yet.** Whether GitHub accepts an address on the user's own machine as the return address of the manifest, and an app without an active webhook. The documentation names `hook_attributes.active`, but not these cases. If GitHub refuses, setup falls back to entering the values by hand. Setup was built on 2026-12-28, but only tested with a simulated GitHub, so both questions are still open.

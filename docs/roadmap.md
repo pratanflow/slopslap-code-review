@@ -250,7 +250,7 @@ Each milestone names its direct dependencies. Acceptance criteria describe obser
 | --- | --- | --- |
 | 1. AI tools (built, not yet used with a real account) | The worker reviews with Claude Code or Codex, limited so that code under review has no effect on the machine. OpenRouter keeps working. | FR-SETUP-003, NFR-SEC-009 |
 | 2. Setup in the browser (built, not yet used with the real GitHub) | Setup code, GitHub App, operator, and choice of the AI tool. | FR-SETUP-002, FR-SETUP-003 |
-| 3. Changes without webhooks | Slopslap notices new revisions by asking GitHub. | FR-PR-001, NFR-PERF-006 |
+| 3. Changes without webhooks (built, not yet used with the real GitHub) | Slopslap notices new revisions by asking GitHub. | FR-PR-001, NFR-PERF-006 |
 | 4. Installer | Install, start with the machine, update, and uninstall. | FR-SETUP-001, FR-SETUP-004 |
 
 **Dependencies.** M01–M10, [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md).

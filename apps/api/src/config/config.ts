@@ -75,7 +75,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     githubClientSecret: requireValue('GITHUB_CLIENT_SECRET', env.GITHUB_CLIENT_SECRET),
     githubAppId: requireValue('GITHUB_APP_ID', env.GITHUB_APP_ID),
     githubAppPrivateKey: readPrivateKey(env.GITHUB_APP_PRIVATE_KEY_PATH),
-    githubWebhookSecret: parseSecret('GITHUB_WEBHOOK_SECRET', env.GITHUB_WEBHOOK_SECRET),
+    // Without webhooks, the regular check notices every change (ADR 0022).
+    githubWebhookSecret: env.GITHUB_WEBHOOK_SECRET
+      ? parseSecret('GITHUB_WEBHOOK_SECRET', env.GITHUB_WEBHOOK_SECRET)
+      : null,
   };
 }
 
