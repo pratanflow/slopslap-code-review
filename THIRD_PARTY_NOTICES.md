@@ -5,6 +5,7 @@ Slopslap has the [Apache License 2.0](LICENSE). These parts of the source code c
 | Project | Where | License |
 | --- | --- | --- |
 | [Kokonut UI](https://github.com/kokonut-labs/kokonutui) | `apps/web/src/components/kokonutui`. Each file names its changes. | MIT, Copyright (c) 2025 kokonutUI |
+| [affectUI](https://www.affectui.com) | `apps/web/src/components/affectui`. Only free components. Each file names its changes. | MIT, affectUI |
 | [shadcn/ui](https://github.com/shadcn-ui/ui) | `apps/web/src/components/ui/button.tsx`, and the names of the colors in `apps/web/src/app/globals.css` | MIT, Copyright (c) 2023 shadcn |
 | [Lobe Icons](https://github.com/lobehub/lobe-icons) | The marks in `apps/web/src/components/ai-icon.tsx` | MIT, Copyright (c) 2023 LobeHub |
 

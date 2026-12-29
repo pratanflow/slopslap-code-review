@@ -46,23 +46,36 @@ export class Overview {
   ) {}
 
   async summarize(repositoryIds: string[]) {
-    const [outcomes, defects, feedback] = await Promise.all([
+    const [outcomes, defects, feedback, { recent, latest }] = await Promise.all([
       this.countOutcomes(repositoryIds),
       this.reports.findActiveDefects(repositoryIds),
       this.countFeedback(repositoryIds),
+      this.reports.findNewest(repositoryIds),
     ]);
     const decided = feedback.accepted + feedback.rejected;
     const { firstCompleted, firstEnded, averageMs, ...reviews } = outcomes;
-    const countSeverity = (severity: string) => defects.filter((defect) => defect.severity === severity).length;
+    const countSeverities = (counted: typeof defects) =>
+      Object.fromEntries(SEVERITIES.map((severity) => [severity, counted.filter((defect) => defect.severity === severity).length]));
     return {
       reviews,
       /** Null if no review can be measured, which is not the same as zero. */
       completionRate: firstEnded > 0 ? firstCompleted / firstEnded : null,
       averageDurationMs: averageMs,
-      activeDefects: Object.fromEntries(SEVERITIES.map((severity) => [severity, countSeverity(severity)])),
+      activeDefects: countSeverities(defects),
       /** Only findings on which the ratings agree. Ratings are opinions, not proof. */
       acceptanceRate: decided > 0 ? feedback.accepted / decided : null,
       feedback,
+      recentReviews: recent,
+      /** What the user finds behind each repository. */
+      states: new Map(
+        repositoryIds.map((id) => [
+          id,
+          {
+            activeDefects: countSeverities(defects.filter(({ repositoryId }) => repositoryId === id)),
+            latestReview: latest.find(({ repositoryId }) => repositoryId === id) ?? null,
+          },
+        ]),
+      ),
     };
   }
 

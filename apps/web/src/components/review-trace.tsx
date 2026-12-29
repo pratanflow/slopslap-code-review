@@ -41,7 +41,7 @@ export function TraceView({ trace }: { trace: Trace }) {
   return (
     <section className="flex flex-col gap-4">
       <div>
-        <h1 className="flex items-center gap-2.5 text-3xl font-semibold tracking-tight">
+        <h1 className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight">
           <StatusMark tone={toneOf(look)} className="size-6" /> {describeStatus(look)}
         </h1>
         <p className="mt-1 text-zinc-600">

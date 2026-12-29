@@ -10,7 +10,7 @@
  * @github: https://github.com/kokonut-labs/kokonutui
  *
  * Local changes: one account with only "Sign out". It draws only initials, because the original can send the name
- * to a service that draws faces. Status, theme, and account switching are gone.
+ * to a service that draws faces. Status, theme, and account switching are gone. The trigger is lower.
  */
 
 import { ChevronsUpDown, LogOut } from "lucide-react";
@@ -58,7 +58,7 @@ function Identity({ name, isShort = false }: { name: string; isShort?: boolean }
     <span className="flex min-w-0 flex-1 items-center gap-2.5">
       <span
         aria-hidden="true"
-        className="grid size-7 shrink-0 place-items-center rounded-full bg-zinc-900 font-medium text-[10px] text-white tracking-wide"
+        className="grid size-6 shrink-0 place-items-center rounded-full bg-zinc-900 font-medium text-[10px] text-white tracking-wide"
       >
         {initialsOf(name)}
       </span>
@@ -142,7 +142,7 @@ export default function ProfileDropdown({ name, onSignOut }: ProfileDropdownProp
         aria-controls={open ? id : undefined}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="flex max-w-56 items-center gap-2 rounded-2xl border border-zinc-200 bg-white p-1.5 pr-2.5 text-left outline-none transition-colors duration-150 hover:border-zinc-300 focus-visible:ring-2 focus-visible:ring-zinc-400"
+        className="flex max-w-56 items-center gap-2 rounded-lg border border-zinc-200 bg-white py-0.5 pr-2 pl-1 text-left outline-none transition-colors duration-150 hover:border-zinc-300 focus-visible:ring-2 focus-visible:ring-zinc-400"
         onClick={() => setOpen(true)}
         ref={triggerRef}
         type="button"

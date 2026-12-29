@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AiForm } from '../src/components/ai-choice.js';
+import { ShortDisclosure } from '../src/components/data-disclosure.js';
 import { SetupSteps } from '../src/components/setup-panel.js';
+import type { SignedInUser } from '../src/lib/session.js';
 import {
   type AiSettings,
   becomeOperator,
@@ -9,6 +11,7 @@ import {
   currentStep,
   enterGitHubApp,
   readSetupCode,
+  type ReviewAi,
   fetchSetupPatiently,
   type SetupStatus,
   testAi,
@@ -34,12 +37,13 @@ describe('FR-SETUP-002: the steps', () => {
     expect(currentStep({ ...nothing, ...done })).toBe(step);
   });
 
-  const show = (setup: Partial<SetupStatus>, user: typeof operator | null = null, apiUrl = API, problem?: string) =>
+  const show = (setup: Partial<SetupStatus>, user: SignedInUser | null = null, apiUrl = API, problem?: string, ai?: AiSettings) =>
     renderToStaticMarkup(
       <SetupSteps
         apiUrl={apiUrl}
         setup={{ ...nothing, ...setup }}
         user={user}
+        ai={ai}
         appProblem={problem}
         signInFailed={false}
         onChange={async () => {}}
@@ -65,10 +69,34 @@ describe('FR-SETUP-002: the steps', () => {
 
   it('shows three steps, and marks the current one', () => {
     const current = (setup: Partial<SetupStatus>) => /aria-current="step".*?<h2[^>]*>([^<]*)/.exec(show(setup, operator))?.[1];
-    expect(current({})).toBe('Connect GitHub');
-    expect(current({ hasCode: true, hasGitHubApp: true })).toBe('Connect GitHub');
+    expect(current({})).toBe('Confirm that this is your server');
+    expect(current({ hasCode: true })).toBe('Connect GitHub');
+    expect(current({ hasCode: true, hasGitHubApp: true })).toBe('Sign in');
     expect(current({ hasGitHubApp: true, hasOperator: true })).toBe('Choose the AI');
     expect(current({ hasGitHubApp: true, hasOperator: true, hasAi: true })).toBe('Choose repositories');
+  });
+
+  it('says what came out of the finished steps', () => {
+    const done = { hasGitHubApp: true, hasOperator: true, hasAi: true };
+    const ai: AiSettings = {
+      ...{ isGuided: true, installUrl: null, isScanning: false, toolSetup: null, check: null },
+      chosen: { reviewAi: 'claudeCode', reviewModel: 'm' },
+      tools: [{ name: 'claudeCode', version: '1', isSignedIn: true, models: [{ id: 'm', name: 'Large', note: '' }] }],
+    };
+    const html = show(done, operator, API, undefined, ai);
+    expect(html).toContain('Signed in as Alice');
+    expect(html).toContain('Claude Code · Large');
+    expect(html).not.toContain('Codex');
+    // Others learn who gets the code, but not the model.
+    expect(show(done, { ...operator, isOperator: false, reviewAi: 'codex' })).toContain('>Codex<');
+    expect(show(done)).toContain('The operator has chosen one.');
+  });
+
+  it('still names who gets the code in the short reminder', () => {
+    const short = (reviewAi: ReviewAi) => renderToStaticMarkup(<ShortDisclosure reviewAi={reviewAi} />);
+    expect(short('claudeCode')).toContain('goes to Anthropic, which may keep it or train on it');
+    expect(short('openrouter')).toContain('through OpenRouter, only to providers that do not keep it');
+    expect(short('codex')).toContain('How long they keep it');
   });
 
   it('takes the code from the setup link', () => {

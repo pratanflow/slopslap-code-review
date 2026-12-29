@@ -37,31 +37,29 @@ export function AuditList({ apiUrl, first }: { apiUrl: string; first: AuditPage 
   }
 
   return (
-    <div className="mt-12">
-      <Section isFolded title="Security events" text="Sign-ins, refused access, and changes of connections. They are kept for 90 days.">
-        <Panel>
-          {events.length === 0 ? (
-            <p className="p-5 text-sm text-zinc-600">Nothing was recorded yet.</p>
-          ) : (
-            <ul className="divide-y divide-zinc-100 px-5 py-1.5">
-              {(isOpen ? events : events.slice(0, SHOWN)).map((event) => (
-                <Item key={event.id} event={event} />
-              ))}
-            </ul>
-          )}
-          {(hasMore || (!isOpen && events.length > SHOWN)) && (
-            <div className="flex items-center gap-3 border-t border-black/[0.06] px-5 py-3">
-              <Button variant="outline" onClick={handleMore} disabled={isLoading}>
-                {isLoading ? 'Loading…' : 'Show older events'}
-              </Button>
-              <p role="alert" className="text-sm text-rose-700">
-                {error}
-              </p>
-            </div>
-          )}
-        </Panel>
-      </Section>
-    </div>
+    <Section title="Security events" text="Sign-ins, refused access, and changes of connections. They are kept for 90 days.">
+      <Panel>
+        {events.length === 0 ? (
+          <p className="p-5 text-sm text-zinc-600">Nothing was recorded yet.</p>
+        ) : (
+          <ul className="divide-y divide-zinc-100 px-5 py-1.5">
+            {(isOpen ? events : events.slice(0, SHOWN)).map((event) => (
+              <Item key={event.id} event={event} />
+            ))}
+          </ul>
+        )}
+        {(hasMore || (!isOpen && events.length > SHOWN)) && (
+          <div className="flex items-center gap-3 border-t border-black/[0.06] px-5 py-3">
+            <Button variant="outline" onClick={handleMore} disabled={isLoading}>
+              {isLoading ? 'Loading…' : 'Show older events'}
+            </Button>
+            <p role="alert" className="text-sm text-rose-700">
+              {error}
+            </p>
+          </div>
+        )}
+      </Panel>
+    </Section>
   );
 }
 

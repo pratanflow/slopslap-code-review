@@ -55,7 +55,7 @@ const FAILURES: Record<TaskStep, string> = {
   prepare: 'The machine did not start with it.',
   ports: 'Another program uses port 80 or 443. Stop it, and try again.',
   certificate: 'The domain does not lead to this machine yet, so there is no certificate. Nothing was changed.',
-  start: 'Slopslap did not start with the change. The logs below may say why.',
+  start: 'Slopslap did not start with the change. The logs under System may say why.',
   backup: 'The backup could not be saved. Check the free space.',
   logs: 'The logs could not be read.',
   busy: 'Another command of Slopslap is running on the machine. Try again in a few minutes.',

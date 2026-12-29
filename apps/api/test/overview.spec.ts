@@ -77,6 +77,8 @@ async function save(repositoryId: string, saved: Saved = {}): Promise<string> {
   return (await prisma.review.create({ data: data as any })).id;
 }
 
+const none = { critical: 0, high: 0, medium: 0, low: 0 };
+
 describe('FR-DASH-001: overview', () => {
   it('shows rates without data as unavailable, not as zero', async () => {
     stubRepositoryAccess({ direct: true, installed: [1, 2] });
@@ -85,9 +87,10 @@ describe('FR-DASH-001: overview', () => {
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.body).toEqual({
       repositories: [
-        { id: a, owner: 'acme', name: 'repo-1', permission: 'read' },
-        { id: b, owner: 'acme', name: 'repo-2', permission: 'read' },
+        { id: a, owner: 'acme', name: 'repo-1', permission: 'read', activeDefects: none, latestReview: null },
+        { id: b, owner: 'acme', name: 'repo-2', permission: 'read', activeDefects: none, latestReview: null },
       ],
+      recentReviews: [],
       reviews: { completed: 0, partial: 0, failed: 0, cancelled: 0 },
       completionRate: null,
       averageDurationMs: null,
@@ -133,6 +136,30 @@ describe('FR-DASH-001: overview', () => {
     expect((await get()).body.activeDefects).toEqual({ critical: 0, high: 2, medium: 0, low: 1 });
   });
 
+  it('says for each repository what is open, and how its newest review went', async () => {
+    stubRepositoryAccess({ direct: true, installed: [1, 2] });
+    await save(a, { headSha: 'old', findings: [defect('critical')] });
+    const newest = await save(a, { findings: [defect('high'), defect('low')] });
+    const failed = await save(b, { status: 'cancelled' });
+
+    const { repositories } = (await get()).body;
+    expect(repositories).toMatchObject([
+      { id: a, activeDefects: { ...none, high: 1, low: 1 }, latestReview: { id: newest, isCurrent: true, counts: { defects: 2 } } },
+      // No report, which is not the same as a clean one.
+      { id: b, activeDefects: none, latestReview: { id: failed, status: 'cancelled', counts: null } },
+    ]);
+  });
+
+  it('lists the newest reviews of all repositories together', async () => {
+    stubRepositoryAccess({ direct: true, installed: [1, 2] });
+    const saved: string[] = [];
+    for (let index = 0; index < 10; index++) saved.push(await save(index % 2 ? a : b, { number: index + 1 }));
+
+    const { recentReviews } = (await get()).body;
+    expect(recentReviews.map(({ id }: { id: string }) => id)).toEqual(saved.toReversed().slice(0, 6));
+    expect(recentReviews[0]).toMatchObject({ repositoryId: a, pullRequest: 10, status: 'completed' });
+  });
+
   it('takes nothing from a repository that the user cannot see', async () => {
     await save(a, { seconds: 60 });
     await save(b, { status: 'failed' });
@@ -147,6 +174,7 @@ describe('FR-DASH-001: overview', () => {
       activeDefects: { critical: 0 },
     });
     expect(response.body.tokenUsage).toHaveLength(1);
+    expect(response.body.recentReviews).toHaveLength(1);
     expect(response.text).not.toMatch(new RegExp(`repo-2|${b}`));
   });
 

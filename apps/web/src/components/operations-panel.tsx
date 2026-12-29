@@ -3,49 +3,64 @@
 import { ArrowUpRight, Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useCallback, useState } from 'react';
+import { SegmentedControl } from '@/components/affectui/segmented-control';
 import { AlertList } from '@/components/alert-list';
 import { AuditList } from '@/components/audit-list';
 import SmoothTab from '@/components/kokonutui/smooth-tab';
+import { CardsSkeleton } from '@/components/skeletons';
 import { LoadStatus } from '@/components/load-status';
-import { OperationsView } from '@/components/operations-view';
+import { OperationsView, Section } from '@/components/operations-view';
 import { Button } from '@/components/ui/button';
-import { Fold } from '@/components/ui/fold';
 import { usePolled } from '@/hooks/use-polled';
 import { fetchOperations } from '@/lib/operations';
 import { AccessError } from '@/lib/request';
 
-const PERIODS = [7, 30, 90].map((days) => ({ id: String(days), title: `${days} days` }));
+const PERIODS = ['7', '30', '90'].map((value) => ({ value, label: `${value} days` }));
+const PARTS = [
+  { id: 'performance', title: 'Performance' },
+  { id: 'failures', title: 'Failures' },
+  { id: 'usage', title: 'Usage' },
+  { id: 'security', title: 'Security events' },
+] as const;
 const isActive = () => false;
 
 export function OperationsPanel({ apiUrl }: { apiUrl: string }) {
-  const [period, setPeriod] = useState('30');
-  const load = useCallback(() => fetchOperations(apiUrl, Number(period)), [apiUrl, period]);
+  const [period, setPeriod] = useState(30);
+  const [part, setPart] = useState<(typeof PARTS)[number]['id']>('performance');
+  const load = useCallback(() => fetchOperations(apiUrl, period), [apiUrl, period]);
   const { data, error } = usePolled(load, isActive);
-  const status = <LoadStatus apiUrl={apiUrl} subject="the numbers" isLoaded={data !== undefined} error={error} />;
+  const status = (
+    <LoadStatus apiUrl={apiUrl} subject="the numbers" isLoaded={data !== undefined} error={error} skeleton={<CardsSkeleton />} />
+  );
   // Say nothing else to users who may not see this page.
   if (error instanceof AccessError) return status;
   return (
     <>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Operations</h1>
-          <p className="mt-1 text-zinc-600">How Slopslap and its models perform, across all repositories.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Operations</h1>
+          <p className="mt-1 text-sm text-zinc-600">How Slopslap and its models perform, across all repositories.</p>
         </div>
+        <SegmentedControl aria-label="Period" options={PERIODS} value={String(period)} onChange={(days) => setPeriod(Number(days))} />
       </div>
       {data && <AlertList apiUrl={apiUrl} alerts={data.alerts} />}
-      <SmoothTab label="Period" items={PERIODS} value={period} onValueChange={setPeriod}>
+      <SmoothTab label="Part" items={[...PARTS]} value={part} onValueChange={(id) => setPart(id as typeof part)}>
         {status}
-        {data && <OperationsView operations={data} />}
+        {data && part === 'security' && <AuditList apiUrl={apiUrl} first={data.audit} />}
+        {data && part !== 'security' && <OperationsView operations={data} part={part} />}
+        {part === 'failures' && (
+          <div className="mt-8">
+            <Section title="Look closer" text="Follow one review through all of its steps, or see what waits in the queue.">
+              <TraceSearch />
+              <Button asChild variant="outline">
+                <a href={`${apiUrl}/operations/queues`} target="_blank" rel="noreferrer">
+                  Queue monitor <ArrowUpRight aria-hidden />
+                </a>
+              </Button>
+            </Section>
+          </div>
+        )}
       </SmoothTab>
-      {data && <AuditList apiUrl={apiUrl} first={data.audit} />}
-      <Fold title={<h2 className="text-base font-medium text-zinc-900">Troubleshooting</h2>} className="mt-12">
-        <TraceSearch />
-        <Button asChild variant="outline">
-          <a href={`${apiUrl}/operations/queues`} target="_blank" rel="noreferrer">
-            Queue monitor <ArrowUpRight aria-hidden />
-          </a>
-        </Button>
-      </Fold>
     </>
   );
 }
@@ -59,7 +74,7 @@ export function TraceSearch() {
     if (id) router.push(`/operations/reviews/${encodeURIComponent(id)}`);
   }
   return (
-    <form role="search" onSubmit={handleSubmit} className="mb-6 flex gap-2">
+    <form role="search" onSubmit={handleSubmit} className="mb-3 flex max-w-xl gap-2">
       <label className="relative flex-1">
         <span className="sr-only">ID of a review or a request</span>
         <Search aria-hidden className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-500" />

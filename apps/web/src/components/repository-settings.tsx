@@ -31,7 +31,7 @@ export function RepositorySettings({ apiUrl, repositoryId }: Props) {
   const [disconnected, setDisconnected] = useState<RepositoryName>();
   return (
     <>
-      <h1 className="mt-3 text-3xl font-semibold tracking-tight">Settings</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
       {disconnected ? (
         <Disconnected apiUrl={apiUrl} repository={disconnected} onConnected={() => setDisconnected(undefined)} />
       ) : (
@@ -47,10 +47,10 @@ function Connected({ apiUrl, repositoryId, onDisconnected }: Props & { onDisconn
   const { run, isBusy, failure } = useAction();
   return (
     <>
-      {data && <p className="mt-1 break-words text-zinc-600">{fullName(data)}</p>}
+      {data && <p className="mt-1 text-sm break-words text-zinc-600">{fullName(data)}</p>}
       <LoadStatus apiUrl={apiUrl} subject="the settings" isLoaded={data !== undefined} error={error} />
       {data && (
-        <div className="mt-6 flex flex-col gap-6">
+        <div className="mt-6 flex max-w-3xl flex-col gap-6">
           <ConnectionStatus settings={data} />
           <Panel className="p-5">
             <h2 className="font-medium">Disconnect this repository</h2>
@@ -105,7 +105,7 @@ export function ConnectionStatus({ settings: { missingPermissions } }: { setting
 function Disconnected({ apiUrl, repository, onConnected }: { apiUrl: string; repository: RepositoryName; onConnected: () => void }) {
   const { run, isBusy, failure } = useAction();
   return (
-    <div className="mt-6 flex flex-col gap-6">
+    <div className="mt-6 flex max-w-3xl flex-col gap-6">
       <InlineAlert role="status" tone="neutral" title={`${fullName(repository)} is disconnected`}>
         Connect it again within 30 days to restore its reviews and reports.
       </InlineAlert>

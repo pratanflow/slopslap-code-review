@@ -3,6 +3,7 @@
 import { useCallback, useMemo } from 'react';
 import { LoadStatus } from '@/components/load-status';
 import { ReportView } from '@/components/report-view';
+import { ReportSkeleton } from '@/components/skeletons';
 import { usePolled } from '@/hooks/use-polled';
 import { fetchReview, isActive } from '@/lib/reports';
 
@@ -20,7 +21,13 @@ export function ReviewReport({ apiUrl, repositoryId, reviewId }: Props) {
   const target = useMemo(() => ({ apiUrl, repositoryId, onChanged: refresh }), [apiUrl, repositoryId, refresh]);
   return (
     <>
-      <LoadStatus apiUrl={apiUrl} subject="the report" isLoaded={data !== undefined} error={error} />
+      <LoadStatus
+        apiUrl={apiUrl}
+        subject="the report"
+        isLoaded={data !== undefined}
+        error={error}
+        skeleton={<ReportSkeleton />}
+      />
       {data && <ReportView apiUrl={apiUrl} repositoryId={repositoryId} review={data} target={canWrite ? target : undefined} />}
     </>
   );

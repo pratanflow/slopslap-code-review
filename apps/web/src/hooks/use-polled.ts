@@ -8,8 +8,8 @@ interface Polled<T> {
   error?: unknown;
 }
 
-/** Load data and keep it fresh while the page is visible. Both functions must stay the same between renders. */
-export function usePolled<T>(load: () => Promise<T>, isActive: (data: T) => boolean, idleMs?: number) {
+/** Load data and keep it fresh while the page is visible. The functions must stay the same between renders. */
+export function usePolled<T>(load: () => Promise<T>, isActive: (data: T) => boolean, idleMs?: number | ((data: T) => number)) {
   const [state, setState] = useState<Polled<T>>({});
   const polling = useRef<ReturnType<typeof poll<T>>>(undefined);
 

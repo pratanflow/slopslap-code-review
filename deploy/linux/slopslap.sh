@@ -27,7 +27,7 @@ usage() {
   cat <<EOF
 Usage: slopslap <command>
   status               Show what runs, and the address of the dashboard
-  setup-link           Show the link for the first visit
+  setup-link           Open the link for the first visit, and show it
   logs [api|web|worker|proxy]
   restart              Apply changes in $settings, and look for the AI tools again
   update               Install the newest version
@@ -80,6 +80,17 @@ write_setting() {
 }
 # A browser does not send the part after # to the server by itself, so the code reaches no log.
 setup_link() { echo "$(read_setting WEB_URL)/setup#code=$(read_setting SETUP_CODE)"; }
+# Open the link in the browser of this machine. Over SSH and without a screen, nothing happens.
+open_setup_link() {
+  [ -z "${SSH_CONNECTION:-}" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || return 0
+  # wslview opens the browser of Windows.
+  for opener in wslview xdg-open; do
+    command -v "$opener" >/dev/null || continue
+    # In its own session, so that the browser stays open after this terminal.
+    setsid "$opener" "$(setup_link)" >/dev/null 2>&1 </dev/null &
+    return 0
+  done
+}
 require_installation() { [ -L "$home/current" ] && [ -f "$settings" ] || fail 'Slopslap is not installed.'; }
 # Tell the dashboard how far the update is that it asked for: step <name>. The worker knows the same names.
 step() {
@@ -430,7 +441,7 @@ If the next update fails as well, go back to the backup first: slopslap restore 
 
 Slopslap is running and starts with this machine.
 
-Open this link to set it up. Do not share it before you have finished:
+Set it up in the browser. If it did not open, open this link. Do not share it before you have finished:
   $(setup_link)
 
 From another computer, first open a tunnel there, and keep it open:
@@ -439,6 +450,7 @@ From another computer, first open a tunnel there, and keep it open:
 Keep a copy of $home/config in a safe place. It has the keys for your data and your backups.
 To see what you can do, run: $(command -v slopslap || echo "$HOME/.local/bin/slopslap")
 EOF
+  open_setup_link
 }
 
 update() {
@@ -756,7 +768,10 @@ main() {
           start_apps "$(installed_version)" && start_worker || fail 'Slopslap did not start. See: slopslap logs'
           ;;
         recordings) recordings "$@" ;;
-        setup-link) setup_link ;;
+        setup-link)
+          setup_link
+          open_setup_link
+          ;;
         uninstall) uninstall "$@" ;;
       esac
       ;;

@@ -1,8 +1,7 @@
 import { Panel } from '@/components/kokonutui/ai-test-results';
-import InlineAlert from '@/components/kokonutui/inline-alert';
-import MetricCard from '@/components/kokonutui/metric-card';
+import { Metric, MetricGroup } from '@/components/kokonutui/metric-card';
 import { SEVERITIES } from '@/components/severities';
-import { describeRate, type Overview, type TokenUsage } from '@/lib/overview';
+import { describeRate, type Overview } from '@/lib/overview';
 import { describeMs } from '@/lib/reports';
 
 export const OUTCOMES = [
@@ -22,62 +21,57 @@ const sum = (values: Record<string, number>) => Object.values(values).reduce((to
 
 /** Summarizes the reviews of all repositories that the user can see. */
 export function OverviewView({ overview }: { overview: Overview }) {
-  const { reviews, activeDefects, completionRate, averageDurationMs, acceptanceRate, feedback, tokenUsage } = overview;
-  const used = tokenUsage.filter(({ inputTokens, outputTokens, isIncomplete }) => inputTokens + outputTokens > 0 || isIncomplete);
+  const { reviews, activeDefects, completionRate, averageDurationMs, acceptanceRate, feedback } = overview;
+  if (sum(reviews) === 0) {
+    return (
+      <Panel className="p-4 text-sm text-zinc-600">No review has finished yet. The numbers appear here after the first one.</Panel>
+    );
+  }
   return (
-    <div className="flex flex-col gap-4">
-      {overview.incomplete && (
-        <InlineAlert tone="warning" title="These numbers may be too low">
-          GitHub could not confirm your access to every repository, so some are not counted.
-        </InlineAlert>
+    <MetricGroup className="sm:grid-cols-2 xl:grid-cols-[1.2fr_1.6fr_1fr_1fr_1fr]">
+      <Metric
+        label="Active defects"
+        value={sum({ ...activeDefects })}
+        parts={SEVERITIES.map(({ id, label, className }) => ({ label, className, value: activeDefects[id] }))}
+      />
+      <Metric
+        label="Finished reviews"
+        value={sum(reviews)}
+        parts={OUTCOMES.map(({ id, ...look }) => ({ ...look, value: reviews[id] }))}
+      />
+      <Metric
+        label="Completion rate"
+        value={completionRate === null ? null : describeRate(completionRate)}
+        note="Reviews that covered every file they should."
+      />
+      <Metric
+        label="Average review time"
+        value={averageDurationMs === null ? null : describeMs(averageDurationMs)}
+        note="From request to result, for completed reviews."
+      />
+      <Metric
+        className="sm:max-xl:col-span-2"
+        label="Acceptance rate"
+        value={acceptanceRate === null ? null : describeRate(acceptanceRate)}
+        note={describeAcceptance(overview)}
+      />
+      {feedback.rated > 0 && (
+        <div className="col-span-full flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2.5 text-[13px] text-zinc-600">
+          <span>
+            Rated findings{' '}
+            <span className="font-medium text-zinc-900 tabular-nums">
+              {feedback.rated} of {feedback.published}
+            </span>
+          </span>
+          {VERDICTS.map(({ id, label, className }) => (
+            <span key={id} className="flex items-center gap-1.5">
+              <span aria-hidden className={`size-2 rounded-full ${className}`} />
+              {label} <span className="font-medium text-zinc-900 tabular-nums">{feedback[id]}</span>
+            </span>
+          ))}
+        </div>
       )}
-      {sum(reviews) === 0 ? (
-        <Panel className="p-5 text-sm text-zinc-600">
-          No review has finished yet. The numbers appear here after the first one.
-        </Panel>
-      ) : (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <MetricCard
-              label="Finished reviews"
-              value={sum(reviews)}
-              parts={OUTCOMES.map(({ id, ...look }) => ({ ...look, value: reviews[id] }))}
-            />
-            <MetricCard
-              label="Active defects"
-              value={sum(activeDefects)}
-              parts={SEVERITIES.map(({ id, label, className }) => ({ label, className, value: activeDefects[id] }))}
-            />
-          </div>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <MetricCard
-              label="Completion rate"
-              value={completionRate === null ? null : describeRate(completionRate)}
-              note="Reviews that covered every file they should."
-            />
-            <MetricCard
-              label="Average review time"
-              value={averageDurationMs === null ? null : describeMs(averageDurationMs)}
-              note="From request to result, for completed reviews."
-            />
-            <MetricCard
-              label="Acceptance rate"
-              value={acceptanceRate === null ? null : describeRate(acceptanceRate)}
-              note={describeAcceptance(overview)}
-            />
-          </div>
-          {feedback.rated > 0 && (
-            <MetricCard
-              label="Rated findings"
-              value={`${feedback.rated} of ${feedback.published}`}
-              note="How many ratings of each kind people gave:"
-              parts={VERDICTS.map(({ id, ...look }) => ({ ...look, value: feedback[id] }))}
-            />
-          )}
-        </>
-      )}
-      {used.length > 0 && <TokenTable usage={used} />}
-    </div>
+    </MetricGroup>
   );
 }
 
@@ -87,35 +81,4 @@ function describeAcceptance({ acceptanceRate, feedback: { rated, accepted, rejec
   const notCounted = left.filter(Boolean).join(', ');
   const basis = acceptanceRate === null ? 'No clear answers yet.' : `${accepted} of ${accepted + rejected} rated as correct.`;
   return notCounted ? `${basis} Not counted: ${notCounted}.` : basis;
-}
-
-function TokenTable({ usage }: { usage: TokenUsage[] }) {
-  const format = (tokens: number) => tokens.toLocaleString('en');
-  return (
-    <Panel className="p-5 text-sm">
-      <h2 className="font-medium">Token usage</h2>
-      <p className="text-zinc-600">Only administrators of a repository see its usage.</p>
-      <table className="mt-3 w-full text-left tabular-nums [&_td]:py-1.5 [&_td+td]:text-right [&_th]:pb-1 [&_th+th]:text-right">
-        <thead className="text-zinc-600">
-          <tr>
-            <th className="font-normal">Repository</th>
-            <th className="font-normal">Input</th>
-            <th className="font-normal">Output</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-zinc-100">
-          {usage.map(({ repository, inputTokens, outputTokens, isIncomplete }) => (
-            <tr key={repository.id}>
-              <td className="pr-3 break-all">
-                {repository.owner}/{repository.name}
-                {isIncomplete && <span className="block text-zinc-600">Incomplete: some usage was not reported.</span>}
-              </td>
-              <td className="pl-3">{format(inputTokens)}</td>
-              <td className="pl-3">{format(outputTokens)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Panel>
-  );
 }

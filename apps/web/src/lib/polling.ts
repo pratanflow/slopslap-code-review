@@ -15,7 +15,7 @@ export interface PollOptions<T> {
   onData: (data: T) => void;
   onError: (cause: unknown) => void;
   /** How long to wait when nothing is in progress. */
-  idleMs?: number;
+  idleMs?: number | ((data: T) => number);
 }
 
 /** Load now and keep the data fresh. It stops when access ends, and pauses while the page is hidden. */
@@ -39,7 +39,7 @@ export function poll<T>({ load, isActive, onData, onError, idleMs = IDLE_INTERVA
       const text = JSON.stringify(data);
       if (text !== last) [last, changedAt] = [text, Date.now()];
       const isMoving = isActive(data) && Date.now() - changedAt < STALLED_AFTER_MS;
-      delay = isMoving ? ACTIVE_INTERVAL_MS : idleMs;
+      delay = isMoving ? ACTIVE_INTERVAL_MS : typeof idleMs === 'function' ? idleMs(data) : idleMs;
       onData(data);
     } catch (cause) {
       if (current !== latest) return;

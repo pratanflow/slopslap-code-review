@@ -3,11 +3,10 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Panel, StatusMark } from '@/components/kokonutui/ai-test-results';
 import InlineAlert from '@/components/kokonutui/inline-alert';
-import MetricCard from '@/components/kokonutui/metric-card';
+import MetricCard, { Metric, MetricGroup } from '@/components/kokonutui/metric-card';
 import UptimeCard from '@/components/kokonutui/uptime-card';
 import { OUTCOMES } from '@/components/overview-view';
 import { Time, toneOf } from '@/components/review-status';
-import { Fold } from '@/components/ui/fold';
 import {
   type Availability,
   CATEGORIES,
@@ -27,40 +26,59 @@ const format = (value: number) => value.toLocaleString('en');
 const ORDER = Object.keys(OPERATIONS);
 const SHOWN_FAILURES = 5;
 
+export type OperationsPart = 'performance' | 'failures' | 'usage';
+
+interface Props {
+  operations: Operations;
+  part: OperationsPart;
+}
+
 /** Shows how Slopslap performs. It names no repository, because operators have no access to them (FR-DASH-004). */
-export function OperationsView({ operations }: { operations: Operations }) {
-  const { metrics, pullRequests, failedReviews, availability } = operations;
-  const { reviews, days, untraced, usage } = metrics;
-  const finished = reviews.completed + reviews.partial + reviews.failed + reviews.cancelled;
-  if (days.every((day) => day.reviews === null)) {
+export function OperationsView({ operations, part }: Props) {
+  if (operations.metrics.days.every((day) => day.reviews === null)) {
     return (
-      <Panel className="p-5 text-sm text-zinc-600">
+      <Panel className="p-4 text-sm text-zinc-600">
         Slopslap has not reviewed anything yet. The numbers appear here after the first review.
       </Panel>
     );
   }
-  return (
-    <div className="flex flex-col gap-12">
-      <div className="flex flex-col gap-4">
-        {untraced > 0 && (
-          <InlineAlert tone="warning" title={`${count(untraced, 'review')} left no trace`}>
-            What went wrong in them, and how long their steps took, is missing below.
-          </InlineAlert>
-        )}
-        <UptimeCard
-          title="Finished reviews per day (UTC)"
-          unit="review"
-          series={OUTCOMES.map(({ label, className }) => ({ label, className }))}
-          days={days.map(({ day, reviews: ended }) => ({
-            date: day,
-            counts: ended && OUTCOMES.map(({ id }) => ended[id]),
-          }))}
-        />
-        <Numbers metrics={metrics} finished={finished} />
-        <AvailabilityCard availability={availability} />
-      </div>
+  const Part = { performance: Performance, failures: Failures, usage: Usage }[part];
+  return <Part operations={operations} />;
+}
 
-      <Section title="Failures" text="Every failed step counts, also if a later attempt succeeded.">
+function Performance({ operations: { metrics, availability } }: { operations: Operations }) {
+  const { reviews, days, untraced } = metrics;
+  const finished = reviews.completed + reviews.partial + reviews.failed + reviews.cancelled;
+  return (
+    <div className="flex flex-col gap-4">
+      {untraced > 0 && (
+        <InlineAlert tone="warning" title={`${count(untraced, 'review')} left no trace`}>
+          What went wrong in them, and how long their steps took, is missing here.
+        </InlineAlert>
+      )}
+      <Numbers metrics={metrics} finished={finished} />
+      <UptimeCard
+        title="Finished reviews per day (UTC)"
+        unit="review"
+        series={OUTCOMES.map(({ label, className }) => ({ label, className }))}
+        days={days.map(({ day, reviews: ended }) => ({
+          date: day,
+          counts: ended && OUTCOMES.map(({ id }) => ended[id]),
+        }))}
+      />
+      <AvailabilityCard availability={availability} />
+    </div>
+  );
+}
+
+function Failures({ operations: { metrics, failedReviews } }: { operations: Operations }) {
+  return (
+    <div className="flex flex-col gap-8">
+      <Section title="Reviews with a failure" text="The last ones in which a step failed. Many of them succeeded on a later attempt.">
+        <FailedReviews reviews={failedReviews} />
+      </Section>
+
+      <Section title="Reasons" text="Every failed step counts, also if a later attempt succeeded.">
         {metrics.failures.length === 0 ? (
           <Nothing>No step failed in this period.</Nothing>
         ) : (
@@ -76,11 +94,7 @@ export function OperationsView({ operations }: { operations: Operations }) {
         )}
       </Section>
 
-      <Section title="Reviews with a failure" text="The last ones in which a step failed. Many of them succeeded on a later attempt.">
-        <FailedReviews reviews={failedReviews} />
-      </Section>
-
-      <Section isFolded title="Steps" text="How long each step of a review takes.">
+      <Section title="Steps" text="How long each step of a review takes.">
         {metrics.steps.length === 0 ? (
           <Nothing>No step was recorded in this period.</Nothing>
         ) : (
@@ -99,8 +113,15 @@ export function OperationsView({ operations }: { operations: Operations }) {
           </Table>
         )}
       </Section>
+    </div>
+  );
+}
 
-      <Section isFolded title="Models" text="Tokens and charges as reported, also for reviews that failed. Installed AI tools report no charge.">
+function Usage({ operations: { metrics, pullRequests } }: { operations: Operations }) {
+  const { usage } = metrics;
+  return (
+    <div className="flex flex-col gap-8">
+      <Section title="Models" text="Tokens and charges as reported, also for reviews that failed. Installed AI tools report no charge.">
         {usage.length === 0 ? (
           <Nothing>No model was asked in this period.</Nothing>
         ) : (
@@ -131,7 +152,7 @@ export function OperationsView({ operations }: { operations: Operations }) {
       </Section>
 
       <Section
-        isFolded
+       
         title="Pull requests"
         text="The last 50 with a review in this period. The numbers cover all of their reviews. Only their ID in Slopslap is shown."
       >
@@ -148,13 +169,13 @@ function Numbers({ metrics, finished }: { metrics: Metrics; finished: number }) 
   const cost = usage.reduce((total, row) => total + row.cost, 0);
   const show = (ms: number | null) => (ms === null ? null : describeMs(ms));
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <MetricCard
+    <MetricGroup className="sm:grid-cols-2 xl:grid-cols-4">
+      <Metric
         label="Completion rate"
         value={completionRate === null ? null : describeRate(completionRate)}
         note={`Target: at least 99%. ${count(finished, 'review')} ended, ${retried} of them after a retry.`}
       />
-      <MetricCard
+      <Metric
         label="Review time (P95)"
         value={show(latency.p95Ms)}
         note={
@@ -164,7 +185,7 @@ function Numbers({ metrics, finished }: { metrics: Metrics; finished: number }) 
               (wait.count > 0 ? ` From the push: P95 ${show(wait.p95Ms)}.` : '')
         }
       />
-      <MetricCard
+      <Metric
         label="Recovery time (P95)"
         value={show(recovery.p95Ms)}
         note={
@@ -173,12 +194,12 @@ function Numbers({ metrics, finished }: { metrics: Metrics; finished: number }) 
             : `${count(recovery.count, 'interrupted review')} continued, ${recovery.late} later than the target of 5 min.`
         }
       />
-      <MetricCard
+      <Metric
         label="Cost of the models"
         value={requests === 0 || unpriced === requests ? null : describeCost(cost)}
         note={`${count(requests, 'request')}, as charged by OpenRouter.${unpriced > 0 ? ` ${unpriced} without a price.` : ''}`}
       />
-    </div>
+    </MetricGroup>
   );
 }
 
@@ -312,23 +333,13 @@ interface SectionProps {
   title: string;
   text: string;
   children: ReactNode;
-  /** Only the title shows at first. */
-  isFolded?: boolean;
 }
 
-export function Section({ title, text, children, isFolded = false }: SectionProps) {
-  if (isFolded) {
-    return (
-      <Fold title={<h2 className="text-base font-medium text-zinc-900">{title}</h2>}>
-        <p className="mb-4 text-zinc-600">{text}</p>
-        {children}
-      </Fold>
-    );
-  }
+export function Section({ title, text, children }: SectionProps) {
   return (
     <section>
-      <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-      <p className="mt-1 mb-4 text-sm text-zinc-600">{text}</p>
+      <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>
+      <p className="mt-0.5 mb-3 text-[13px] text-zinc-600">{text}</p>
       {children}
     </section>
   );
@@ -336,7 +347,7 @@ export function Section({ title, text, children, isFolded = false }: SectionProp
 
 function Table({ head, children }: { head: string[]; children: ReactNode }) {
   return (
-    <Panel className="overflow-x-auto p-5 text-sm">
+    <Panel className="overflow-x-auto p-4 text-sm">
       <table className="w-full text-left tabular-nums [&_td]:py-2 [&_td]:align-top [&_td+td]:pl-4 [&_td:last-child]:text-right [&_th]:pb-1 [&_th]:font-normal [&_th+th]:pl-4 [&_th:last-child]:text-right">
         <thead className="text-zinc-600">
           <tr>
@@ -357,7 +368,7 @@ function Detail({ children }: { children: ReactNode }) {
 
 function Nothing({ children }: { children: ReactNode }) {
   return (
-    <Panel className="flex items-center gap-2.5 p-5 text-sm text-zinc-600">
+    <Panel className="flex items-center gap-2.5 p-4 text-sm text-zinc-600">
       <CircleCheck aria-hidden className="size-4 shrink-0 text-zinc-400" />
       {children}
     </Panel>

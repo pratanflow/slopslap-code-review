@@ -1,9 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import HomePage from '../src/app/page.js';
+import { Workspace } from '../src/components/workspace.js';
+import HomePage from '../src/app/(dashboard)/page.js';
 
 async function render(query: { error?: string }): Promise<string> {
-  return renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve(query) }));
+  return renderToStaticMarkup(
+    <Workspace apiUrl="http://api.test">{await HomePage({ searchParams: Promise.resolve(query) })}</Workspace>,
+  );
 }
 
 describe('home page', () => {

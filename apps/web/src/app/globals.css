@@ -57,8 +57,8 @@
     --card-foreground: oklch(0.145 0 0);
     --popover: oklch(1 0 0);
     --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.705 0.213 47.6);
+    --primary-foreground: #09090b;
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
     --muted: oklch(0.97 0 0);
@@ -75,7 +75,7 @@
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
     --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
+    --sidebar: #f5f5f5;
     --sidebar-foreground: oklch(0.145 0 0);
     --sidebar-primary: oklch(0.205 0 0);
     --sidebar-primary-foreground: oklch(0.985 0 0);
@@ -93,8 +93,8 @@
     --card-foreground: oklch(0.985 0 0);
     --popover: oklch(0.205 0 0);
     --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
+    --primary: oklch(0.705 0.213 47.6);
+    --primary-foreground: #09090b;
     --secondary: oklch(0.269 0 0);
     --secondary-foreground: oklch(0.985 0 0);
     --muted: oklch(0.269 0 0);
@@ -110,7 +110,7 @@
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
+    --sidebar: #0d0d0f;
     --sidebar-foreground: oklch(0.985 0 0);
     --sidebar-primary: oklch(0.488 0.243 264.376);
     --sidebar-primary-foreground: oklch(0.985 0 0);
@@ -118,6 +118,24 @@
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.556 0 0);
+}
+
+/* The colors of the components from affectUI. */
+:root {
+    --aui-font: var(--font-sans);
+    --aui-font-mono: var(--font-geist-mono);
+    --aui-ink: var(--color-zinc-900);
+    --aui-muted: var(--color-zinc-600);
+    --aui-placeholder: var(--color-zinc-400);
+    --aui-border: var(--color-zinc-200);
+    --aui-subtle: var(--color-zinc-200);
+    --aui-surface: #ffffff;
+    --aui-focus: var(--color-zinc-400);
+    --aui-radius: 7px;
+}
+
+.dark {
+    --aui-surface: var(--color-zinc-300);
 }
 
 /* The components name the shades of the light theme. The dark theme turns the scales around, so that each shade keeps

@@ -14,14 +14,14 @@ const SHOWN = 3;
 /** What operators must know now, and whether they also hear about it by email (NFR-OBS-004). */
 export function AlertList({ apiUrl, alerts: { alerts, isEmailEnabled } }: { apiUrl: string; alerts: Alerts }) {
   return (
-    <section aria-labelledby="alerts" className="mb-8">
+    <section aria-labelledby="alerts" className="mb-6">
       <Panel>
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div>
-            <h2 id="alerts" className="font-semibold">
+            <h2 id="alerts" className="text-sm font-semibold">
               Alerts
             </h2>
-            <p className="text-sm text-zinc-600">
+            <p className="text-[13px] text-zinc-600">
               {alerts.length === 0 ? 'Nothing needs your attention.' : 'Events that Slopslap cannot solve by itself.'}
             </p>
           </div>
@@ -34,7 +34,7 @@ export function AlertList({ apiUrl, alerts: { alerts, isEmailEnabled } }: { apiU
         {alerts.length > 0 && <Items alerts={alerts.slice(0, SHOWN)} isEmailEnabled={isEmailEnabled} />}
         {alerts.length > SHOWN && (
           <details className="border-t border-black/[0.06] text-sm">
-            <summary className="cursor-pointer px-5 py-3 text-zinc-600 outline-none hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:ring-inset">
+            <summary className="cursor-pointer px-4 py-3 text-zinc-600 outline-none hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:ring-inset">
               Show {alerts.length - SHOWN} more
             </summary>
             <Items alerts={alerts.slice(SHOWN)} isEmailEnabled={isEmailEnabled} />

@@ -1,5 +1,7 @@
 'use client';
 
+import type { ReactNode } from 'react';
+import { Loading } from '@/components/affectui/skeleton';
 import InlineAlert from '@/components/kokonutui/inline-alert';
 import Loader from '@/components/kokonutui/loader';
 import { SignInButton } from '@/components/sign-in-button';
@@ -11,12 +13,16 @@ interface Props {
   subject: string;
   isLoaded: boolean;
   error: unknown;
+  /** The shape of what is loading. Without it, a spinner shows. */
+  skeleton?: ReactNode;
 }
 
 /** Tells the user that a page is loading, cannot load, or shows data that may be out of date. */
-export function LoadStatus({ apiUrl, subject, isLoaded, error }: Props) {
+export function LoadStatus({ apiUrl, subject, isLoaded, error, skeleton }: Props) {
   if (error === undefined) {
-    return isLoaded ? null : <Loader size="sm" title={`Loading ${subject}…`} className="min-h-80" />;
+    if (isLoaded) return null;
+    if (skeleton) return <Loading label={`Loading ${subject}`}>{skeleton}</Loading>;
+    return <Loader size="sm" title={`Loading ${subject}…`} className="min-h-80" />;
   }
   const isSignedOut = error instanceof SignedOutError;
   return (

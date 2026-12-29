@@ -6,16 +6,32 @@ import { fetchUser } from '@/lib/session';
 import { AI_NAMES, type ReviewAi } from '@/lib/setup';
 
 /** What an administrator must be able to read before connecting a repository (NFR-SEC-006). */
-export function DataDisclosure({ apiUrl }: { apiUrl: string }) {
+export function DataDisclosure({ apiUrl, isShort = false }: { apiUrl: string; isShort?: boolean }) {
   const [reviewAi, setReviewAi] = useState<ReviewAi | null>(null);
   useEffect(() => {
     // Without an answer, the text covers every choice.
     fetchUser(apiUrl).then((user) => setReviewAi(user?.reviewAi ?? null), () => {});
   }, [apiUrl]);
-  return <Disclosure reviewAi={reviewAi} />;
+  // Without a known provider, one line would hide the most important part.
+  return isShort && reviewAi ? <ShortDisclosure reviewAi={reviewAi} /> : <Disclosure reviewAi={reviewAi} />;
 }
 
 const PROVIDERS = { claudeCode: 'Anthropic', codex: 'OpenAI' };
+
+/** A reminder for the person who has agreed to the same rules one step earlier. */
+export function ShortDisclosure({ reviewAi }: { reviewAi: ReviewAi }) {
+  return (
+    <Fold
+      title={
+        reviewAi === 'openrouter'
+          ? 'The changed code goes through OpenRouter, only to providers that do not keep it. Read all rules'
+          : `The changed code goes to ${PROVIDERS[reviewAi]}, which may keep it or train on it. Read all rules`
+      }
+    >
+      <DisclosureText reviewAi={reviewAi} />
+    </Fold>
+  );
+}
 
 /** The most important rule in two sentences, and all of them on request. */
 export function Disclosure({ reviewAi }: { reviewAi: ReviewAi | null }) {

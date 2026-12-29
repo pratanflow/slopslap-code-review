@@ -1,6 +1,6 @@
 'use client';
 
-import { GitPullRequest, Plus, Settings } from 'lucide-react';
+import { GitPullRequest, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { Panel, Ticks } from '@/components/kokonutui/ai-test-results';
@@ -10,6 +10,7 @@ import { LoadStatus } from '@/components/load-status';
 import { ReviewRequest } from '@/components/review-request';
 import { toneOf } from '@/components/review-status';
 import { ReviewTable } from '@/components/review-table';
+import { ListSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { usePolled } from '@/hooks/use-polled';
 import {
@@ -50,19 +51,12 @@ export function ReviewHistory({ apiUrl, repositoryId, after }: Props) {
 
   return (
     <>
-      <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-3xl font-semibold tracking-tight break-words">{data ? data.repository.name : 'Reviews'}</h1>
-          {data && <p className="mt-1 text-zinc-600">Reviews of {data.repository.owner}/{data.repository.name}</p>}
+          <h1 className="text-2xl font-semibold tracking-tight break-words">{data ? `${data.repository.owner}/${data.repository.name}` : 'Reviews'}</h1>
+          {data && <p className="mt-1 text-sm text-zinc-600">Every review of its pull requests, the newest first.</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          {data?.repository.permission === 'admin' && (
-            <Button asChild variant="outline">
-              <Link href={`/repositories/${repositoryId}/settings`}>
-                <Settings aria-hidden /> Settings
-              </Link>
-            </Button>
-          )}
           {data && data.reviews.length > 0 && requestButton}
         </div>
       </div>
@@ -78,7 +72,13 @@ export function ReviewHistory({ apiUrl, repositoryId, after }: Props) {
           </Panel>
         </div>
       )}
-      <LoadStatus apiUrl={apiUrl} subject="the reviews" isLoaded={data !== undefined} error={error} />
+      <LoadStatus
+        apiUrl={apiUrl}
+        subject="the reviews"
+        isLoaded={data !== undefined}
+        error={error}
+        skeleton={<ListSkeleton className="mt-6" />}
+      />
       {data?.reviews.length === 0 && !isRequesting && (
         <StackedEmptyState
           className="py-20"
@@ -101,7 +101,7 @@ function Reviews({ repositoryId, history, isFirst }: { repositoryId: string; his
   const shown = reviews.filter((review) => matchesFilter(review, filter));
   const last = reviews.at(-1);
   return (
-    <div className="mt-8 flex flex-col gap-5">
+    <div className="mt-6 flex flex-col gap-4">
       {/* Oldest first, like a timeline. */}
       <Ticks tones={reviews.map(toneOf).reverse()} />
       <SmoothTab
