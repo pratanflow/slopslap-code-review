@@ -109,12 +109,13 @@ expect 'is running again'
 expect_version first
 ok 'a version that does not start is replaced by the previous one'
 
-install next || fail 'the update'
+SLOPSLAP_ARCHIVE=file://$work/next.tar.gz SLOPSLAP_INSTALLER=file://$PWD/deploy/linux/install.sh \
+  "$slopslap" update >"$work/output" 2>&1 || fail 'the update'
 expect_version next
 psql "SELECT 1 FROM information_schema.columns WHERE column_name = 'rehearsal'" | grep -qx 1 || fail 'the database was not migrated'
 [ "$(docker images -q "slopslap-api:$(cat "$work/first.version")")" = '' ] || fail 'the previous images are still there'
 [ "$(psql 'SELECT id FROM "Repository"')" = kept ] || fail 'the update lost data'
-ok 'an update migrates the database, and works after the restore'
+ok 'slopslap update migrates the database, and works after the restore'
 install next || fail 'installing the same version again'
 expect 'installed already'
 
