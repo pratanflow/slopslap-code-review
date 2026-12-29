@@ -104,12 +104,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The others need its generated code, even if it did not change.
       - run: pnpm --filter @slopslap/backend build
-      - run: pnpm --filter "$PACKAGES" typecheck
-      - run: pnpm --filter "$PACKAGES" test
+      # Not the root, whose scripts run those of all packages.
+      - run: pnpm --filter "$PACKAGES" --filter '!slopslap' typecheck
+      - run: pnpm --filter "$PACKAGES" --filter '!slopslap' test
         env:
           # Its pg_dump has the version of the server. The one on the runner is older.
           BACKUP_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
-      - run: pnpm --filter "$PACKAGES" build
+      - run: pnpm --filter "$PACKAGES" --filter '!slopslap' build
 
   installer:
     name: Install, update, and uninstall
