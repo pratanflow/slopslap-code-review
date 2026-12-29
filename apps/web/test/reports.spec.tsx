@@ -133,6 +133,7 @@ describe('FR-DASH-002: one report', () => {
     const html = renderReport({}, { defects: [{ ...finding, recording }] });
     expect(html).toContain('src="http://api.test/repositories/r1/findings/f1/recording/video.webm"');
     expect(html).toContain('poster="http://api.test/repositories/r1/findings/f1/recording/image.png"');
+    expect(html).toContain('aria-label="Recording. Pays once: expected 1, observed 2"');
     for (const part of ['Reproduced in a test.', 'Pays once: expected 1, observed 2', 'The AI wrote the script', 'stripe']) {
       expect(textOf(html)).toContain(part);
     }

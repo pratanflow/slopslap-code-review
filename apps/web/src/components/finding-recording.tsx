@@ -1,3 +1,5 @@
+import VideoPlayer from '@/components/kokonutui/video-player';
+import { Fold } from '@/components/ui/fold';
 import type { Recording } from '@/lib/reports';
 
 interface Props {
@@ -13,17 +15,7 @@ export function FindingRecording({ recording, links }: Props) {
   const summary = shown && `${shown.label}: expected ${shown.expected}, observed ${shown.actual}`;
   return (
     <figure className="mt-4">
-      {/* It has no sound, and the text below says what it shows. */}
-      <video
-        className="aspect-video w-full rounded-lg border bg-zinc-100"
-        src={links.video}
-        poster={links.image}
-        aria-label={`Recording. ${summary}`}
-        controls
-        muted
-        playsInline
-        preload="none"
-      />
+      <VideoPlayer src={links.video} poster={links.image} label={`Recording. ${summary}`} />
       <figcaption className="mt-2 text-sm break-words">
         <p>
           <strong className="font-semibold">{isReproduced ? 'Reproduced in a test.' : 'Did not happen in a test.'}</strong> {summary}
@@ -31,8 +23,7 @@ export function FindingRecording({ recording, links }: Props) {
         <p className="mt-0.5 text-[13px] text-zinc-600">
           The code of this revision ran in a sandbox. The AI wrote the script, which replaces servers and other parts.
         </p>
-        <details className="mt-1 text-[13px]">
-          <summary className="cursor-pointer text-zinc-600 hover:text-zinc-900">Show the script</summary>
+        <Fold title="Show the script" className="mt-2 text-[13px]">
           <Code>{script}</Code>
           {stubs.map(({ specifier, code }) => (
             <div key={specifier}>
@@ -42,7 +33,7 @@ export function FindingRecording({ recording, links }: Props) {
               <Code>{code}</Code>
             </div>
           ))}
-        </details>
+        </Fold>
       </figcaption>
     </figure>
   );
