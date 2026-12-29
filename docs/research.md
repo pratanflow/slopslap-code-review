@@ -8,7 +8,7 @@
 
 ## 1. Abstract
 
-**Research status** — Planned. Results are pending validation.
+**Research status** — Planned. Only [provisional pilot runs](experiments.md#63-first-pilot-runs) exist.
 
 Slopslap will investigate whether two changes to AI-assisted pull request review can reduce inference cost and latency while preserving precision, recall, and critical defect recall. A risk classifier would guide how much review effort each change receives. A finding verifier would assess whether the available evidence supports each candidate finding before publication.
 
@@ -411,7 +411,7 @@ For RQ5, report median active person-minutes per pull request under the [product
 
 ## 14. Expected Contributions
 
-**Status** — Planned. The study has produced no benchmark results yet.
+**Status** — Planned. The [pilot runs](experiments.md#63-first-pilot-runs) are provisional and support no conclusion yet.
 
 | Area | Expected contribution |
 | --- | --- |

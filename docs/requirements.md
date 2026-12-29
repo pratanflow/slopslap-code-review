@@ -776,7 +776,7 @@ Use the [product success metrics](product.md#10-success-metrics) to distinguish 
 
 ### 3.10 Installation and Setup
 
-**Status** — Planned for [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine). The installed AI tools (FR-SETUP-003) and the setup in the browser (FR-SETUP-002) are built, but not yet used with the real GitHub or a real account. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md) explain the decisions.
+**Status** — Part of [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine). All four are built, but not yet used with the real GitHub or a real account. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md) explain the decisions.
 
 #### FR-SETUP-001 — Install with one command
 
@@ -1112,7 +1112,7 @@ The following criteria apply to changes in observable behavior. Implementation a
 
 ### 4.6 Observability
 
-**Retention policy** — Approved for the early beta. Implementation and validation are pending.
+**Retention policy** — Approved for the early beta. The API [deletes expired records](architecture.md#14-observability). The [evidence of M10](setup.md#17-m10-evidence) lists the checks.
 
 #### NFR-OBS-001 — Trace review execution
 
@@ -1285,5 +1285,5 @@ The following boundaries clarify how the approved decisions apply to the MVP.
 | OQ-07 | What evidence would justify revisiting explicit training consent after adoption? | Future product review | [Model training data policy](#model-training-data-policy) |
 | OQ-08 | Do the terms of Anthropic and OpenAI allow automatic reviews with the subscription of the user? | Before a public release. See [ADR 0021](adr/0021-use-installed-ai-tools.md). | FR-SETUP-003 |
 | OQ-09 | Can Claude Code and Codex be limited so that code under review has no effect on the machine? | Resolved on 2026-12-28 for the [checked versions](setup.md#check-the-installed-ai-tools). Repeat for new versions. | NFR-SEC-009 |
-| OQ-10 | Does GitHub accept a GitHub App whose addresses are on the user's own machine, without a webhook? | Second part of M13. See [ADR 0022](adr/0022-ask-github-for-changes.md). | FR-SETUP-002 |
+| OQ-10 | Does GitHub accept a GitHub App whose addresses are on the user's own machine, without a webhook? | First installation with the real GitHub. See [ADR 0022](adr/0022-ask-github-for-changes.md). | FR-SETUP-002 |
 | OQ-11 | Under which license may others install Slopslap? | Decision of the owner before a public release | FR-SETUP-001 |

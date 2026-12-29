@@ -251,13 +251,15 @@ Each milestone names its direct dependencies. Acceptance criteria describe obser
 | 1. AI tools (built, not yet used with a real account) | The worker reviews with Claude Code or Codex, limited so that code under review has no effect on the machine. OpenRouter keeps working. | FR-SETUP-003, NFR-SEC-009 |
 | 2. Setup in the browser (built, not yet used with the real GitHub) | Setup code, GitHub App, operator, and choice of the AI tool. | FR-SETUP-002, FR-SETUP-003 |
 | 3. Changes without webhooks (built, not yet used with the real GitHub) | Slopslap notices new revisions by asking GitHub. | FR-PR-001, NFR-PERF-006 |
-| 4. Installer | Install, start with the machine, update, and uninstall. | FR-SETUP-001, FR-SETUP-004 |
+| 4. Installer (built, tested on Ubuntu 24.04) | Install, start with the machine, update, and uninstall. | FR-SETUP-001, FR-SETUP-004 |
 
 **Dependencies.** M01–M10, [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md).
 
 **Acceptance criteria.** On a clean Linux machine without a public address, a user goes from the install command to a published review without editing a file. Hostile instructions in a pull request neither read a file nor run a command. An update during a review produces one summary.
 
 **Definition of done.** Record the tested systems and versions of the AI tools, and the skipped checks. Before others are invited to install it, resolve the terms of the providers and the license (OQ-08 and OQ-11).
+
+**Still open.** One installation with the real GitHub and a real AI account, and the decisions in OQ-08, OQ-10, and OQ-11. The [evidence](setup.md#19-m13-evidence) so far uses a simulated GitHub and AI.
 
 **Traceability.** FR-SETUP-001 through FR-SETUP-004, NFR-PERF-006, NFR-SEC-009.
 
@@ -388,10 +390,10 @@ Offer a user-triggered action to start a coding agent. Recheck permissions and t
 ### Documentation progress
 
 - [x] Section 1 — Product First delivery strategy approved.
-- [x] Section 2 — Twelve milestones approved. M13 added on 2026-12-28 for self-hosting, and M12 stopped.
+- [x] Section 2 — Twelve milestones approved. M13 added on 2026-12-28 for self-hosting, and M12 stopped. All four parts of M13 are built.
 - [x] Section 3 — Mapped milestone dependencies and evidence handoffs.
 - [x] Section 4 — Controlled Beta strategy approved. Release readiness remains unverified.
 - [x] Section 5 — Ten risks mapped to warning signs, mitigations, and milestones.
 - [x] Section 6 — Four post-MVP directions approved for planning. Implementation remains pending.
-- [x] All six sections approved on 2026-12-20. Implementation and release readiness remain pending.
-- [x] [README](../README.md) approved and the documentation phase closed on 2026-12-20. M01 remains the first planned implementation milestone.
+- [x] All six sections approved on 2026-12-20. Release readiness remains unverified.
+- [x] [README](../README.md) approved and the documentation phase closed on 2026-12-20.

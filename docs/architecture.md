@@ -16,15 +16,15 @@ The [software requirements](requirements.md) define acceptance criteria. [Sectio
 
 ### Change to self-hosting
 
-**Direction of 2026-12-28.** Three parts are built: the worker can review with an installed AI tool, the operator can set Slopslap up in the browser, and Slopslap notices changes without webhooks. The installer is missing. Slopslap becomes software that users install on their own Linux machine. This document describes the current system. Three decisions change it in [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine):
+**Direction of 2026-12-28.** Slopslap is software that users [install on their own Linux machine](install.md). Its four parts are built, but not yet used with the real GitHub or a real AI account. Three decisions changed the system in [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine):
 
-| Today | Planned | Record |
+| Before | Now | Record |
 | --- | --- | --- |
-| Containers, or Kubernetes for a hosted beta | Docker Compose on one machine, with the worker as a systemd service | [0020](adr/0020-self-hosted-on-one-linux-machine.md) |
-| Every request goes through OpenRouter | Claude Code, Codex, or OpenRouter. Built. | [0021](adr/0021-use-installed-ai-tools.md) |
-| GitHub sends webhooks | Slopslap asks GitHub about once a minute. Webhooks are optional. Built. | [0022](adr/0022-ask-github-for-changes.md) |
+| Containers, or Kubernetes for a hosted beta | Docker Compose on one machine, with the worker as a systemd service. | [0020](adr/0020-self-hosted-on-one-linux-machine.md) |
+| Every request goes through OpenRouter | Claude Code, Codex, or OpenRouter. | [0021](adr/0021-use-installed-ai-tools.md) |
+| GitHub sends webhooks | Slopslap asks GitHub about once a minute. Webhooks are optional. | [0022](adr/0022-ask-github-for-changes.md) |
 
-[Section 15](#15-deployment-architecture) shows the planned installation.
+[Section 15](#15-deployment-architecture) shows the installation.
 
 **Changes without webhooks.** The API checks each connected repository about once a minute. `RepositoryCheck` holds the time of the next check, so several API processes share the work. The check compares the list of open pull requests with `PullRequest`. If something differs, it asks GitHub about that pull request and changes the schedule in the same way as a webhook. The first check after connecting only notes what is open, in `baselineSha`.
 
@@ -116,37 +116,37 @@ flowchart TB
     github["GitHub"]
     router["OpenRouter"]
     provider["Eligible inference provider"]
+    tool["Claude Code or Codex<br/>on the same machine"]
+    account["Provider of the AI tool"]
 
     admin -->|Connects repositories and manages settings| system
     reviewer -->|Inspects reports and submits feedback| system
     operator -->|Monitors operations and runs benchmarks| system
-    github -->|Supplies identity, permissions, events and code| system
-    system -->|Publishes summaries and inline comments| github
-    system -->|Sends scoped review inputs| router
-    router -->|Routes requests to approved ZDR endpoints| provider
-    provider -->|Returns model outputs| router
-    router -->|Returns findings and verification results| system
+    system <-->|Reads code and permissions,<br/>publishes results| github
+    system <-->|Review inputs and findings| tool
+    tool <-->|Account of the user| account
+    system <-.->|As an alternative| router
+    router <-->|Only approved ZDR endpoints| provider
 
     classDef core fill:#164e63,color:#fff,stroke:#0891b2
     classDef external fill:#334155,color:#fff,stroke:#64748b
     class system core
-    class github,router,provider external
+    class github,router,provider,tool,account external
 ```
 
 - **People.** One person may carry multiple roles. Access follows the [repository permission matrix](requirements.md#repository-permission-matrix). Operational privileges alone grant no access to private reports.
 - **GitHub.** User sign-in and installation access have independent lifecycles. Sign-out leaves authorized automated reviews running. Loss of installation access stops affected processing.
-- **Inference.** OpenRouter forwards selected context to a downstream provider. Both are outside Slopslap's boundary. Every route must meet NFR-SEC-006, including retries and fallbacks. If none qualifies, report incomplete coverage.
+- **Inference.** The operator chooses one AI. An installed tool sends the context to its own provider under the account of the user, so Slopslap cannot enforce its retention ([ADR 0021](adr/0021-use-installed-ai-tools.md)). OpenRouter forwards selected context to a downstream provider. All of them are outside Slopslap's boundary. Every OpenRouter route must meet NFR-SEC-006, including retries and fallbacks. If none qualifies, report incomplete coverage.
 
 ## 5. Container Diagram
 
 The diagram follows a live review from acceptance to publication. PostgreSQL holds the durable record of accepted work. Redis holds the BullMQ queue. The dispatcher is shown separately to explain the handoff. Its process placement remains open.
 
 ```mermaid
-flowchart LR
+flowchart TB
     user["Developer or administrator"]
     github["GitHub"]
-    router["OpenRouter"]
-    provider["Eligible inference provider"]
+    ai["Claude Code, Codex,<br/>or OpenRouter"]
     subgraph slop["Slopslap"]
         web["Dashboard<br/>Next.js · TypeScript"]
         api["API<br/>NestJS · TypeScript"]
@@ -155,18 +155,17 @@ flowchart LR
         queue[("BullMQ review queue<br/>Redis")]
         worker["Review worker<br/>NestJS standalone · TypeScript"]
         web -->|Requests reports and submits actions| api
-        api -->|Commits review state and outbox entry together| db
-        dispatcher -->|Reads due entries and records dispatch| db
+        api -->|Review state and outbox entry| db
+        dispatcher -->|Due entries| db
         dispatcher -->|Enqueues job IDs| queue
         worker -->|Claims eligible jobs| queue
-        worker -->|Reads job state and saves results| db
+        worker -->|Job state and results| db
     end
     user -->|Uses dashboard| web
-    github -->|Delivers webhooks| api
-    api -->|Checks identity and access| github
-    worker -->|Checks revision and access, reads code and publishes results| github
-    worker -->|Requests review and verification| router
-    router -->|Routes eligible requests| provider
+    api -->|New revisions and access| github
+    github -.->|Optional webhooks| api
+    worker -->|Code and results| github
+    worker -->|Requests review and verification| ai
 ```
 
 ### 5.1 Follow a review through the system
@@ -501,9 +500,9 @@ Reads and reprocessing never extend retention. Aggregates must remain useful aft
 
 ## 15. Deployment Architecture
 
-### Planned installation
+### Installation
 
-[ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md) puts all parts on one Linux machine. This is not built yet.
+[ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md) puts all parts on one Linux machine. `deploy/linux/install.sh` downloads the source code, and `deploy/linux/slopslap.sh` does the rest. It builds the images on the machine, because none are published. The worker runs with the files and the Node.js of its own image, so the user installs neither.
 
 ```mermaid
 flowchart TB
@@ -524,7 +523,7 @@ flowchart TB
     worker -.-> router["OpenRouter<br/>as an alternative"]
 ```
 
-The ports are only open on the machine itself. An update saves a backup, migrates the database, and then replaces the API, dashboard, and worker.
+The ports are only open on the machine itself. An update builds the new version, saves a backup, migrates the database, and then replaces the API, dashboard, and worker. If the new version does not start, the previous one runs again with the migrated database.
 
 ### Kubernetes
 
@@ -564,7 +563,7 @@ Keep the evaluation CLI and training experiments separate from the live applicat
 
 ## 16. Testing Strategy
 
-**Validation status** — Planned. No test results or capacity claims are recorded here.
+**Validation status** — The [development setup](setup.md#10-m03-evidence) records the results and limits of each milestone. This section describes the plan.
 
 Use synthetic pull requests with fixed revisions, seeded repository state, controlled clocks, and scripted GitHub and inference responses. Reset each case to a known state. Routine tests must run without production credentials, private code, paid inference, or a Kubernetes cluster.
 
@@ -599,7 +598,7 @@ The decision records explain the alternatives considered and when to revisit eac
 | Storage | Use PostgreSQL, Prisma ORM, Prisma Migrate, and JSONB. | [0007](adr/0007-postgresql-and-prisma.md) |
 | Background jobs | Dispatch through a transactional outbox to Redis and BullMQ. Monitor with Bull Board. | [0008](adr/0008-redis-and-bullmq.md) |
 | Removal | Apply the 720-hour disconnect window to confirmed removal. | [0009](adr/0009-repository-removal-recovery.md) |
-| Installation | Planned. Docker Compose and a systemd service on one Linux machine. Replaces Kubernetes for a hosted beta. | [0020](adr/0020-self-hosted-on-one-linux-machine.md), before [0010](adr/0010-kubernetes-for-early-beta.md) |
+| Installation | Docker Compose and a systemd service on one Linux machine. Replaces Kubernetes for a hosted beta. | [0020](adr/0020-self-hosted-on-one-linux-machine.md), before [0010](adr/0010-kubernetes-for-early-beta.md) |
 | GitHub events | Ask GitHub regularly, with webhooks as an option. One GitHub App for each installation. | [0022](adr/0022-ask-github-for-changes.md) |
 | Sign-in and sessions | Use Better Auth with GitHub sign-in and PostgreSQL sessions. | [0014](adr/0014-use-better-auth-for-sign-in.md) |
 | Live review retrieval | Read the diff and selected files by commit through the GitHub API. Keep them in memory. | [0015](adr/0015-selective-retrieval-for-live-reviews.md) |
@@ -643,5 +642,5 @@ The [requirements register](requirements.md#9-open-questions) tracks cross-docum
 - [x] Sections 1–5 cover scope, drivers, principles, and runtime boundaries.
 - [x] Sections 6–19 document the approved component design, workflows, operational plan, and remaining decisions.
 - [x] ADRs 0001–0010 record accepted decisions.
-- [x] Change to self-hosting documented on 2026-12-28 in ADRs 0020–0022. Implementation remains pending.
-- [x] All 19 sections approved on 2026-12-19. Implementation and validation remain pending.
+- [x] Change to self-hosting documented on 2026-12-28 in ADRs 0020–0022. All four parts are built.
+- [x] All 19 sections approved on 2026-12-19.

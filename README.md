@@ -12,7 +12,7 @@
 ![Redis](https://img.shields.io/badge/Redis-8-FF4438?logo=redis&logoColor=white)
 ![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?logo=kubernetes&logoColor=white)
 
-[Features](#features) · [Architecture](#architecture) · [Tech stack](#tech-stack) · [Engineering highlights](#engineering-highlights) · [Evaluation](#evaluation) · [Run it locally](#run-it-locally)
+[Features](#features) · [Install](#install) · [Architecture](#architecture) · [Tech stack](#tech-stack) · [Engineering highlights](#engineering-highlights) · [Evaluation](#evaluation) · [Development](#development)
 
 <img src="docs/images/hero.png" alt="Slopslap sign-in page with the headline: Slap the slop before you merge" width="850">
 
@@ -22,13 +22,15 @@
 
 AI makes it cheap to write a large pull request, but not to check one. Many AI reviewers add to the problem: they post plausible warnings that someone then has to disprove.
 
-Slopslap is a GitHub App with a dashboard that separates **finding** a problem from **proving** it. One model call proposes defects. A second one checks each claim against the code and can ask for more files. The report shows what was confirmed, what remains an open question, and which files were not reviewed. A person always decides whether to merge.
+Slopslap runs on your own Linux machine and reviews with the AI tool that you already use, such as Claude Code or Codex. It separates **finding** a problem from **proving** it. One model call proposes defects. A second one checks each claim against the code and can ask for more files. The report shows what was confirmed, what remains an open question, and which files were not reviewed. A person always decides whether to merge.
 
-> **Status:** The planned MVP features are built and run locally, in Docker, and in a local Kubernetes cluster. The next step is a [self-hosted version](#whats-next) that you install on your own Linux machine. The review quality is [still being measured](#evaluation).
+> **Status:** The MVP and the installer are built. The complete way from the install command to a published review was tested with a simulated GitHub and AI tool. A first installation with the real ones comes next. The review quality is [still being measured](#evaluation).
 
 ## Features
 
-- **Automatic reviews.** A push to a pull request starts a review. Rapid pushes are combined into one review of the latest revision.
+- **Self-hosted.** One command installs it, and the browser guides you through the setup. Slopslap stores everything on your machine and needs no public address. Only GitHub and the AI that you choose receive code.
+- **Your own AI.** Review with an installed Claude Code or Codex, or with a model on OpenRouter.
+- **Automatic reviews.** Slopslap notices new pull requests and pushes in about a minute, or at once with webhooks. Rapid pushes are combined into one review of the latest revision.
 - **Evidence for every finding.** Each defect names its location, trigger, impact, and the lines that support it.
 - **Results on GitHub.** One summary per pull request is updated in place, with inline comments for severe defects.
 - **Honest coverage.** Unreviewed files and unresolved claims are listed, not hidden.
@@ -52,9 +54,23 @@ Slopslap is a GitHub App with a dashboard that separates **finding** a problem f
 
 <sub>The screenshots show the real dashboard with synthetic data.</sub>
 
+## Install
+
+You need Ubuntu 24.04 with Docker, and Claude Code, Codex, or a key for OpenRouter. The [license](#license) does not allow others to install Slopslap yet, so for now this is for the maintainer.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/pratanflow/slopslap-code-review/main/deploy/linux/install.sh | sh
+```
+
+The command prints an address and a setup code. The rest happens in the browser:
+
+<img src="docs/images/setup.png" alt="Setup page with five steps. The fourth lets you choose Claude Code, Codex, or OpenRouter, and test a model" width="700">
+
+Afterwards, `slopslap update`, `backup`, `restore`, and `uninstall` take care of the installation. The [installation guide](docs/install.md) explains the requirements, access from another computer, and backups.
+
 ## Architecture
 
-The API and the worker are separate processes of one modular codebase. PostgreSQL is the source of truth. Redis only carries job IDs, so losing the queue does not lose a review.
+The API and the worker are separate processes of one modular codebase. PostgreSQL is the source of truth. Redis only carries job IDs, so losing the queue does not lose a review. The dashboard, API, PostgreSQL, and Redis run in Docker Compose. The worker runs as a systemd service of the user, because it starts their AI tool.
 
 ```mermaid
 flowchart TB
@@ -112,7 +128,7 @@ The [architecture document](docs/architecture.md) covers the data model, workflo
 | **Background jobs** | Redis 8, BullMQ, Bull Board | Retries, concurrency, and queue inspection |
 | **AI** | OpenRouter, measured with Claude Haiku 5.5. Also installed Claude Code or Codex | Models can be changed. OpenRouter enforces zero-retention routing |
 | **Integrations** | GitHub App, Better Auth, Resend | Least-privilege repository access, sign-in, and alert emails |
-| **Infrastructure** | Docker, Kubernetes, Kustomize, kind | Repeatable releases that can be rehearsed locally |
+| **Infrastructure** | Docker Compose, systemd, Kubernetes, Kustomize, kind | One-command installation, and releases that can be rehearsed locally |
 | **Quality** | Vitest, GitHub Actions, pnpm workspaces | Tests against real PostgreSQL and Redis, and image and cluster checks in CI |
 
 ## Engineering highlights
@@ -120,13 +136,13 @@ The [architecture document](docs/architecture.md) covers the data model, workflo
 **Reliability**
 - A [transactional outbox](docs/adr/0008-redis-and-bullmq.md) saves the review and its job together, so an accepted review survives a Redis outage.
 - Workers hold leases and save checkpoints. In a [rehearsal](docs/setup.md#18-m12-evidence) that killed both workers, all 10 interrupted reviews continued after about 60 seconds, without a duplicate comment.
-- Releases migrate the database first. Release, rollback, and restoring a backup were rehearsed in a local cluster while reviews were running.
+- Updates save a backup and migrate the database first. If something fails, the previous version keeps running. [CI installs, breaks, restores, and removes](docs/setup.md#installer) Slopslap on a new machine.
 
 **Security and privacy**
 - Access follows the [current GitHub permissions](docs/adr/0001-use-github-repository-permissions.md) of the user, checked by the API.
 - Webhook signatures are verified against the original body. Detected secrets are removed before code goes to a model.
 - Through OpenRouter, only model endpoints with zero data retention are used. Installed AI tools start without access to files or commands, and the terms of the user's own account apply. Repository text is treated as untrusted input.
-- Backups are [encrypted with a public key](docs/adr/0018-encrypted-backups.md), so the machine that creates them cannot read them.
+- The dashboard and API only accept connections from the machine itself. Secrets from the setup are encrypted in the database, and [backups are encrypted](docs/adr/0018-encrypted-backups.md).
 
 **Process**
 - More than 1,000 automated tests cover the API, worker, and dashboard.
@@ -135,19 +151,22 @@ The [architecture document](docs/architecture.md) covers the data model, workflo
 
 ## Evaluation
 
-A command-line tool runs the same pipeline on a labeled set of real open-source pull requests and saves every run, so scores can be recomputed without calling a model. The first pilot had nine pull requests and 42 labeled defects.
+A command-line tool runs the same pipeline on a labeled set of real open-source pull requests and saves every run, so scores can be recomputed without calling a model. The pilot has nine pull requests and 42 labeled defects.
 
-| Measure | All proposed defects | After verification |
+| Measure, after verification | First design | Current design |
 | --- | --- | --- |
-| Precision | 61% (22 of 36) | **77%** (17 of 22) |
-| Recall | **48%** (20 of 42) | 38% (16 of 42) |
-| Cost per pull request | $0.012 | $0.043 |
+| Precision | **77%** (17 of 22) | 55% (33 of 60) |
+| Recall, without labels that came from the first run | 35% (13 of 37) | **49%** (18 of 37) |
+| High-severity defects found | 58% (7 of 12) | **67%** (8 of 12) |
+| Cost per pull request | **$0.04** | $0.13 |
 
-Verification removed most wrong reports, but also held back some real defects. **These results are provisional:** a model drafted the labels and judged the matches, no person has checked them yet, and the sample is small. The [experiment log](docs/experiments.md#63-first-pilot-runs) also records what did not work.
+The current design reviews smaller groups of files and searches twice. It finds more real defects, but also reports more that are wrong or not worth reading. Raising the precision again is the next step for the quality.
 
-## Run it locally
+**These results are provisional.** The table shows one run of each design with Claude Haiku 5.5 through OpenRouter. A model drafted the labels and judged the matches, no person has checked them yet, and the sample is small. The [experiment log](docs/experiments.md#63-first-pilot-runs) also records what did not work.
 
-You need Node.js 26, pnpm 12.30.1, and Docker.
+## Development
+
+To work on the code, you need Node.js 26, pnpm 12.30.1, and Docker.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -187,7 +206,7 @@ apps/
   web/        Next.js dashboard
 packages/
   backend/    Prisma schema, migrations, shared rules, and backups
-deploy/       Kubernetes manifests with Kustomize
+deploy/       Installer for Linux, and Kubernetes manifests
 docs/         Product, architecture, decisions, and experiments
 ```
 
@@ -201,14 +220,15 @@ docs/         Product, architecture, decisions, and experiments
 | [Decision records](docs/adr/) | Alternatives and reasons for engineering choices |
 | [Experiments](docs/experiments.md) | Evaluation method, results, and limits |
 | [Dataset](docs/dataset.md) and [research](docs/research.md) | Sources, labeling, and model candidates |
-| [Setup](docs/setup.md) | Configuration, tests, and troubleshooting |
+| [Install](docs/install.md) | Install, update, back up, and remove Slopslap |
+| [Development setup](docs/setup.md) | Configuration, tests, evidence, and troubleshooting |
 | [Roadmap](docs/roadmap.md) | Milestones, release criteria, and risks |
 
 ## What's next
 
-- Have people check the labels, then measure the review quality again
-- Improve the detection of defects in large pull requests
-- **Make it self-hosted.** One command installs Slopslap on a Linux machine, and you set it up in the browser. It will review with the AI tools that are already installed there, such as Claude Code or Codex, and work without a public address. The [plan](docs/roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine) has four parts. Three are built: the worker can [review with an installed AI tool](docs/setup.md#review-with-an-installed-ai-tool), you can [set Slopslap up in the browser](docs/setup.md#set-up-in-the-browser), and it [notices changes without webhooks](docs/setup.md#how-slopslap-notices-changes).
+- Use the [self-hosted version](docs/install.md) with a real GitHub App and a real AI account
+- Have people check the labels, then raise the precision and measure again
+- Settle the license and the [terms of the AI providers](docs/adr/0021-use-installed-ai-tools.md#terms-of-the-providers), so that others can install it
 - Later: [browser testing, visual evidence, and suggested fixes](docs/roadmap.md#6-future-roadmap)
 
 ## License
