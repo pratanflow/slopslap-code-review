@@ -30,6 +30,7 @@ else
       deploy/kubernetes/* | scripts/kubernetes-test.sh | scripts/release.sh | scripts/restore.sh) kubernetes=true ;;
       apps/api/bench/* | apps/api/vitest.rehearsal.config.ts) checks=true kubernetes=true ;;
       scripts/docker-smoke.sh) images=true ;;
+      scripts/recorder-smoke.sh) images=true installer=true ;;
       apps/* | packages/*) checks=true images=true ;;
       # Such as the lockfile, which can change every package.
       *) all_packages=yes checks=true images=true ;;

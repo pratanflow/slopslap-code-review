@@ -4,6 +4,7 @@ import {
   type Finding,
   type FindingDismissal,
   type FindingRating,
+  type FindingRecording,
   heldBy,
   type CoverageGap,
   type InferenceFailure,
@@ -26,6 +27,8 @@ import {
 } from '../pipeline/candidate-prompt.js';
 import type { Candidates } from '../pipeline/find-candidates.js';
 import { MATCH_PROMPT_VERSION } from '../pipeline/match-claim.js';
+import type { Recorded } from '../recordings/recorder.js';
+import { RECORDING_PROMPT_VERSION, type RecordingScript } from '../recordings/recording-prompt.js';
 import { VERDICT_PROMPT_VERSION, type VerdictAnswer, verdictAnswer } from '../pipeline/verdict-prompt.js';
 import type { Verification } from '../pipeline/verify-candidate.js';
 import { type Coverage, measureCoverage } from './coverage.js';
@@ -34,6 +37,7 @@ const PROMPT_VERSIONS: Record<InferenceStage, string> = {
   candidates: CANDIDATE_PROMPT_VERSION,
   verification: VERDICT_PROMPT_VERSION,
   comparison: MATCH_PROMPT_VERSION,
+  recording: RECORDING_PROMPT_VERSION,
 };
 
 /** A claim of one review, and the code that it depends on. */
@@ -106,7 +110,7 @@ export class ReviewCheckpoints {
           key: { in: keys, notIn: known.map(({ key }) => key) },
           failure: null,
         },
-        include: { findings: { include: { ratings: true, dismissal: true } } },
+        include: { findings: { include: { ratings: true, dismissal: true, recording: true } } },
       });
       for (const { findings, id: _, createdAt, ...bundle } of finished) {
         // Part of the bundle has no review yet, so review it again as a whole.
@@ -248,6 +252,37 @@ export class ReviewCheckpoints {
     });
   }
 
+  /** Find the confirmed defects that nobody dismissed and that have no recording yet. */
+  async findUnrecorded(): Promise<{ id: string; candidate: DefectCandidate }[]> {
+    const findings = await this.prisma.finding.findMany({
+      where: {
+        kind: 'defect',
+        outcome: 'valid',
+        dismissal: { is: null },
+        recording: { is: null },
+        bundle: { reviewId: this.attempt.id },
+      },
+      orderBy: [{ bundle: { createdAt: 'asc' } }, { position: 'asc' }],
+    });
+    return findings.map(({ id, candidate }) => ({ id, candidate: defectCandidate.parse(candidate) }));
+  }
+
+  async saveRecording(findingId: string, { script, stubs }: RecordingScript, { checks, image, video }: Recorded): Promise<void> {
+    await this.save((tx) =>
+      tx.findingRecording.create({
+        data: {
+          findingId,
+          isReproduced: checks.some(({ isMet }) => !isMet),
+          checks: storable(checks),
+          script: clean(script),
+          stubs: storable(stubs),
+          image,
+          video,
+        },
+      }),
+    );
+  }
+
   private async findInContext(input: ReviewInput, where: Prisma.FindingWhereInput) {
     const changed = new Set(input.bundles.flatMap((bundle) => pathsOf(bundle)));
     /** The files that each hash covers. */
@@ -332,16 +367,30 @@ export function keyOf({ files }: Bundle, baseSha: string): string {
 const pathsOf = ({ files }: Bundle) => files.map(({ path }) => path);
 
 /** Copy a claim without its failure, so that it is checked again. */
-type FindingWithFeedback = Finding & { ratings: FindingRating[]; dismissal: FindingDismissal | null };
+type FindingWithFeedback = Finding & {
+  ratings: FindingRating[];
+  dismissal: FindingDismissal | null;
+  recording: FindingRecording | null;
+};
 
-/** Keep the ratings and the dismissal, because they are about the same claim. */
-function copyFinding({ id, bundleId, failure, ratings, dismissal, ...finding }: FindingWithFeedback) {
+/** Keep the ratings, the dismissal, and the recording, because they are about the same claim. */
+function copyFinding({ id, bundleId, failure, ratings, dismissal, recording, ...finding }: FindingWithFeedback) {
   return {
     ...finding,
     candidate: finding.candidate as Prisma.InputJsonValue,
     firstVerdict: finding.firstVerdict ?? undefined,
     evidence: finding.evidence ?? undefined,
     ratings: { create: ratings.map(({ findingId, ...rating }) => rating) },
+    ...(recording && {
+      recording: {
+        create: {
+          ...recording,
+          findingId: undefined,
+          checks: recording.checks as Prisma.InputJsonValue,
+          stubs: recording.stubs as Prisma.InputJsonValue,
+        },
+      },
+    }),
     ...(dismissal && { dismissal: { create: { ...dismissal, findingId: undefined } } }),
   };
 }

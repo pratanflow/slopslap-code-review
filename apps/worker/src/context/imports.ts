@@ -45,6 +45,12 @@ export function findImports(path: string, source: string): Import[] {
   return [];
 }
 
+/** Name the packages that a JavaScript or TypeScript file imports. */
+export function findPackages(source: string): string[] {
+  const specifiers = [...source.matchAll(JAVASCRIPT_IMPORTS)].flatMap((match) => match[2] ?? match[4] ?? []);
+  return [...new Set(specifiers)].filter((specifier) => !/^(?:\.|[@~]?\/|node:)/.test(specifier));
+}
+
 function findJavaScriptImports(path: string, source: string): Import[] {
   const imports: Import[] = [];
   for (const match of source.matchAll(JAVASCRIPT_IMPORTS)) {

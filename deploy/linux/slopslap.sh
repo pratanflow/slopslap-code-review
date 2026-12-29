@@ -31,6 +31,7 @@ Usage: slopslap <command>
   logs [api|web|worker]
   restart              Apply changes in $settings, and look for the AI tools again
   update               Install the newest version
+  recordings on|off    Record confirmed defects on video. This runs code under review in a sandbox.
   backup               Save an encrypted backup
   restore <file>       Go back to a backup
   uninstall            Remove Slopslap, but keep its data. Add --delete-data to delete everything.
@@ -157,8 +158,11 @@ quietly() {
   return 1
 }
 
+# The recorder is large, and only needed if the user wants recordings.
+has_recordings() { [ -f "$settings" ] && [ "$(read_setting RECORDINGS)" = on ]; }
+
 build_images() {
-  for target in api worker web operations; do
+  for target in api worker web operations $(! has_recordings || echo recorder); do
     # An earlier attempt may have built it.
     run_docker docker image inspect "slopslap-$target:$version" >/dev/null 2>&1 && continue
     quietly run_docker docker build --target "$target" -t "slopslap-$target:$version" "$source" || return 1
@@ -185,7 +189,7 @@ unpack_worker() {
 
 remove_version() {
   rm -rf "$home/versions/$1"
-  for target in api worker web operations; do
+  for target in api worker web operations recorder; do
     run_docker docker image rm "slopslap-$target:$1" >/dev/null 2>&1 || true
   done
 }
@@ -432,11 +436,43 @@ run_worker() {
   REDIS_URL=redis://localhost:$(read_setting REDIS_PORT)
   SLOPSLAP_VERSION=$(installed_version)
   export DATABASE_URL REDIS_URL SLOPSLAP_VERSION NODE_ENV=production
+  if has_recordings; then export RECORDER_IMAGE="slopslap-recorder:$SLOPSLAP_VERSION"; fi
   # Only for this Node.js. The AI tools do not get the variable.
   export LD_LIBRARY_PATH="$home/current/lib"
   umask 022
   cd "$(readlink -f "$home/current")/app"
   exec ../node dist/main.js
+}
+
+# Record confirmed defects, or stop doing so: recordings on|off
+recordings() {
+  version=$(installed_version)
+  case ${1:-} in
+    on)
+      # The worker has no terminal in which it could ask for the password.
+      docker info >/dev/null 2>&1 || fail "Recordings need a user who may use Docker without sudo. See https://docs.docker.com/engine/install/linux-postinstall/"
+      if ! docker image inspect "slopslap-recorder:$version" >/dev/null 2>&1; then
+        source=$(mktemp -d)
+        trap 'rm -rf "$source"' EXIT
+        say 'Building the recorder. This takes a few minutes.'
+        curl -fsSL "${SLOPSLAP_ARCHIVE:-https://codeload.github.com/pratanflow/slopslap-code-review/tar.gz/$version}" -o "$source/archive.tar.gz" ||
+          fail 'The download failed. Nothing was changed.'
+        # The images keep the permissions of these files, and their processes run as other users.
+        (umask 022 && mkdir "$source/code" && tar -xzf "$source/archive.tar.gz" -C "$source/code" --strip-components 1) ||
+          fail 'The download is not complete. Nothing was changed.'
+        quietly docker build --target recorder -t "slopslap-recorder:$version" "$source/code" ||
+          fail "The build failed, so nothing was changed. $log has the details."
+      fi
+      ;;
+    off) ;;
+    *) fail 'Choose on or off: slopslap recordings on' ;;
+  esac
+  sed '/^RECORDINGS=/d' "$settings" >"$settings.new"
+  echo "RECORDINGS=$1" >>"$settings.new"
+  mv "$settings.new" "$settings"
+  start_worker || fail 'The worker did not start. See: slopslap logs worker'
+  if [ "$1" = off ]; then run_docker docker image rm "slopslap-recorder:$version" >/dev/null 2>&1 || true; fi
+  say "Recordings are $1."
 }
 
 # Print the path of the new backup.
@@ -520,10 +556,10 @@ main() {
     run-worker) run_worker ;;
     requested-update) requested_update ;;
     update) update ;;
-    status | logs | backup | restore | restart | setup-link | uninstall)
+    status | logs | backup | restore | restart | recordings | setup-link | uninstall)
       require_installation
       [ "$(id -u)" != 0 ] || fail 'Run this as the user who installed Slopslap, without sudo.'
-      case $command in backup | restore | restart | uninstall) lock ;; esac
+      case $command in backup | restore | restart | recordings | uninstall) lock ;; esac
       case $command in
         status) status ;;
         logs) logs "$@" ;;
@@ -533,6 +569,7 @@ main() {
           save_path
           start_apps "$(installed_version)" && start_worker || fail 'Slopslap did not start. See: slopslap logs'
           ;;
+        recordings) recordings "$@" ;;
         setup-link) setup_link ;;
         uninstall) uninstall "$@" ;;
       esac

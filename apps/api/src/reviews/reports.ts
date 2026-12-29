@@ -28,7 +28,16 @@ interface SavedClaim {
   openQuestion: string | null;
 }
 
-type RatedFinding = Finding & { ratings: FindingRating[]; dismissal: DismissalWithAuthor | null };
+/** Without the picture and the video, which have an address of their own. */
+const RECORDING_TEXT = {
+  select: { isReproduced: true, checks: true, script: true, stubs: true },
+} satisfies Prisma.FindingRecordingDefaultArgs;
+
+type RatedFinding = Finding & {
+  ratings: FindingRating[];
+  dismissal: DismissalWithAuthor | null;
+  recording: Prisma.FindingRecordingGetPayload<typeof RECORDING_TEXT> | null;
+};
 type ListedReview = Review & { pullRequest: PullRequest };
 
 /** Reads reviews for the dashboard. The caller has checked access to the repository. */
@@ -79,7 +88,7 @@ export class Reports {
         pullRequest: true,
         bundles: {
           orderBy: { createdAt: 'asc' },
-          include: { findings: { orderBy: { position: 'asc' }, include: { ratings: true, dismissal: WITH_AUTHOR } } },
+          include: { findings: { orderBy: { position: 'asc' }, include: { ratings: true, dismissal: WITH_AUTHOR, recording: RECORDING_TEXT } } },
         },
       },
     });
@@ -102,6 +111,15 @@ export class Reports {
       ...present(review, await this.findCurrent([review])),
       report: hasReport(review) ? report : null,
     };
+  }
+
+  async readRecording(repositoryId: string, findingId: string, part: 'image' | 'video'): Promise<Buffer> {
+    const recording = await this.prisma.findingRecording.findFirst({
+      where: { findingId, finding: { bundle: { review: { pullRequest: { repositoryId } } } } },
+      select: { image: part === 'image', video: part === 'video' },
+    });
+    if (!recording) throw new NotFoundException();
+    return Buffer.from(recording[part]);
   }
 
   /** Find the confirmed defects that nobody dismissed in the current reports of these repositories. */
@@ -165,7 +183,7 @@ function present(review: ListedReview, current: Set<string>) {
 }
 
 function presentFinding(finding: RatedFinding, userId: string) {
-  const { id, kind, candidate, outcome, evidence, question, ratings, dismissal } = finding;
+  const { id, kind, candidate, outcome, evidence, question, ratings, dismissal, recording } = finding;
   const { location, category, severity, claim, trigger, consequence, openQuestion } = candidate as unknown as SavedClaim;
   return {
     id,
@@ -181,5 +199,6 @@ function presentFinding(finding: RatedFinding, userId: string) {
     question: outcome === 'unresolved' ? (question ?? openQuestion) : null,
     feedback: presentFeedback(ratings, userId),
     dismissal: presentDismissal(dismissal),
+    recording,
   };
 }

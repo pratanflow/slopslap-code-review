@@ -214,7 +214,7 @@ describe('FR-DASH-002: one report', () => {
       isCurrent: false,
     });
     const feedback = { correct: 0, incorrect: 0, unsure: 0, own: null };
-    const shared = { feedback, dismissal: null, id: expect.any(String), location: { path: 'src/pay.ts', startLine: 5, endLine: 5 }, category: 'edge-case', consequence: 'Fails.', evidence };
+    const shared = { feedback, dismissal: null, recording: null, id: expect.any(String), location: { path: 'src/pay.ts', startLine: 5, endLine: 5 }, category: 'edge-case', consequence: 'Fails.', evidence };
     expect(body.report).toEqual({
       filesTotal: 2,
       filesReviewed: 1,
@@ -294,5 +294,63 @@ describe('FR-AUTH-002: protect reports', () => {
     const id = await saveReview('b', 'completed');
     await prisma.repository.updateMany({ data: { disconnectedAt: new Date() } });
     expect((await get(`/${id}`)).status).toBe(404);
+  });
+});
+
+describe('FR-VERIFY-003: recording of a defect', () => {
+  const image = Buffer.from('picture');
+  const video = Buffer.from('0123456789');
+  const recording = {
+    isReproduced: true,
+    checks: [{ label: 'Pays once', expected: '1', actual: '2', isMet: false }],
+    script: 'await check()',
+    stubs: [],
+  };
+  const getFile = (id: string, file: string, repository = repositoryId, headers = {}) =>
+    request(app.getHttpServer())
+      .get(`/repositories/${repository}/findings/${id}/recording/${file}`)
+      .set({ Cookie: cookies, ...headers });
+
+  async function saveRecording(repository = repositoryId) {
+    const data = { ...recording, image, video };
+    const finding = { kind: 'defect', candidate: claim('Recorded.', 'high'), outcome: 'valid', evidence, recording: { create: data } };
+    const reviewId = await saveReview('b', 'completed', {}, [finding], repository);
+    return { reviewId, id: (await prisma.finding.findFirstOrThrow({ where: { bundle: { reviewId } } })).id };
+  }
+
+  it('describes it in the report, and sends its files', async () => {
+    stubRepositoryAccess({ direct: true });
+    const { reviewId, id } = await saveRecording();
+    expect((await get(`/${reviewId}`)).body.report.defects[0].recording).toEqual(recording);
+
+    const response = await getFile(id, 'image.png');
+    expect(response.body).toEqual(image);
+    expect(response.headers).toMatchObject({
+      'content-type': 'image/png',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'; sandbox",
+    });
+    expect((await getFile(id, 'video.webm')).body).toEqual(video);
+    expect((await getFile(id, 'other')).status).toBe(404);
+  });
+
+  it('sends a part of the video, so that people can jump in it', async () => {
+    stubRepositoryAccess({ direct: true });
+    const { id } = await saveRecording();
+    const part = await getFile(id, 'video.webm', repositoryId, { Range: 'bytes=2-4' });
+    expect([part.status, part.headers['content-range'], part.body.toString()]).toEqual([206, 'bytes 2-4/10', '234']);
+    expect((await getFile(id, 'video.webm', repositoryId, { Range: 'bytes=50-' })).status).toBe(416);
+  });
+
+  it('NFR-SEC-002: hides it from other repositories and people without access', async () => {
+    stubRepositoryAccess({ direct: true });
+    const { id } = await saveRecording(await connect('2'));
+    expect((await getFile(id, 'video.webm')).status).toBe(404);
+
+    const own = await saveRecording();
+    expect((await getFile(own.id, 'video.webm', repositoryId, { Cookie: '' })).status).toBe(401);
+    stubRepositoryAccess({});
+    expect((await getFile(own.id, 'video.webm')).status).toBe(404);
   });
 });

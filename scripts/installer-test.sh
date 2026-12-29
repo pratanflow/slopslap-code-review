@@ -127,6 +127,15 @@ ok 'slopslap update migrates the database, and works after the restore'
 install next || fail 'installing the same version again'
 expect 'installed already'
 
+recorder=slopslap-recorder:$(cat "$work/next.version")
+SLOPSLAP_ARCHIVE=file://$work/next.tar.gz "$slopslap" recordings on >"$work/output" 2>&1 || fail 'switching the recordings on'
+expect_version next
+tr '\0' '\n' <"/proc/$(systemctl show -P MainPID slopslap-worker)/environ" | grep -qx "RECORDER_IMAGE=$recorder" || fail 'the worker does not know the recorder'
+sh scripts/recorder-smoke.sh "$recorder" >"$work/output" 2>&1 || fail 'the recorder does not record'
+"$slopslap" recordings off >"$work/output" 2>&1 || fail 'switching the recordings off'
+[ "$(docker images -q "$recorder")" = '' ] || fail 'the recorder is still there'
+ok 'recordings can be switched on and off'
+
 # Update as the worker does when the operator asks for it in the dashboard: request_update <name> <expected state>
 request_update() {
   sudo mkdir -p /etc/systemd/system/slopslap-update.service.d

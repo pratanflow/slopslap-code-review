@@ -3,6 +3,7 @@ import type { AdvisoryCandidate, DefectCandidate } from '../pipeline/candidate-p
 import type { Evidence } from '../pipeline/line-range.js';
 import type { Coverage } from '../reviews/coverage.js';
 import { linksTo } from './code-links.js';
+import { describeRecording, type RecordingResult } from './describe-recording.js';
 import { code, plain } from './markdown.js';
 
 /** The first line of every summary. It is invisible on GitHub and lets Slopslap find its comment again. */
@@ -16,7 +17,7 @@ const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
 
 /** Findings that a report may show. Refuted and unchecked claims are not among them (FR-VERIFY-001). */
 export interface ReportFindings {
-  defects: { candidate: DefectCandidate; evidence: Evidence[] }[];
+  defects: { candidate: DefectCandidate; evidence: Evidence[]; recording?: RecordingResult | null }[];
   advisories: { candidate: AdvisoryCandidate; evidence: Evidence[] }[];
   /** Claims that the checks could neither confirm nor refute. */
   unresolved: { candidate: DefectCandidate | AdvisoryCandidate; evidence: Evidence[]; question: string | null }[];
@@ -84,13 +85,16 @@ export function renderSummary(report: Report): string {
     head,
     section(
       'Confirmed defects',
-      defects.map(
-        ({ candidate, evidence }) =>
+      defects.map(({ candidate, evidence, recording }) => {
+        const reproduction = describeRecording(recording);
+        return (
           `- **${capitalize(candidate.severity)}** ${link(candidate.location)}: ${plain(candidate.claim)}\n` +
           `  - When it happens: ${plain(candidate.trigger)}\n` +
           `  - Possible impact: ${plain(candidate.consequence)}\n` +
-          `  - Evidence in the code:${cite(evidence)}`,
-      ),
+          (reproduction ? `  - ${reproduction}\n` : '') +
+          `  - Evidence in the code:${cite(evidence)}`
+        );
+      }),
     ),
     section(
       'Needs Human Verification',

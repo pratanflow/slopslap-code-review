@@ -32,6 +32,7 @@ Slopslap runs on your own Linux machine and reviews with the AI tool that you al
 - **Your own AI.** Review with an installed Claude Code or Codex, or with a model on OpenRouter.
 - **Automatic reviews.** Slopslap notices new pull requests and pushes in about a minute, or at once with webhooks. Rapid pushes are combined into one review of the latest revision.
 - **Evidence for every finding.** Each defect names its location, trigger, impact, and the lines that support it.
+- **Defects on video.** If you switch it on, Slopslap runs the code of a confirmed defect in a sandbox and records what happens, such as a double click that pays twice.
 - **Results on GitHub.** One summary per pull request is updated in place, with inline comments for severe defects.
 - **Honest coverage.** Unreviewed files and unresolved claims are listed, not hidden.
 - **Feedback that lasts.** Reviewers rate findings and dismiss intended behavior. Later reviews of the same pull request remember it until the relevant code changes.
@@ -141,12 +142,12 @@ The [architecture document](docs/architecture.md) covers the data model, workflo
 **Security and privacy**
 - Access follows the [current GitHub permissions](docs/adr/0001-use-github-repository-permissions.md) of the user, checked by the API.
 - Webhook signatures are verified against the original body. Detected secrets are removed before code goes to a model.
-- Through OpenRouter, only model endpoints with zero data retention are used. Installed AI tools start without access to files or commands, and the terms of the user's own account apply. Repository text is treated as untrusted input.
+- Through OpenRouter, only model endpoints with zero data retention are used. Installed AI tools start without access to files or commands, and the terms of the user's own account apply. Repository text is treated as untrusted input, and its code never runs unless you switch on recordings.
 - The dashboard and API only accept connections from the machine itself. Secrets from the setup are encrypted in the database, and [backups are encrypted](docs/adr/0018-encrypted-backups.md).
 
 **Process**
 - More than 1,000 automated tests cover the API, worker, and dashboard.
-- [22 architecture decision records](docs/adr/) explain the options considered and their costs.
+- [24 architecture decision records](docs/adr/) explain the options considered and their costs.
 - [Requirements](docs/requirements.md) have IDs that link them to milestones and tests.
 
 ## Evaluation
