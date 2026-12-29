@@ -14,6 +14,8 @@ import type { WorkerConfig } from '../config/config.js';
 import type { ReviewInput } from '../context/review-input.js';
 import { connectAi } from '../inference/connect-ai.js';
 import type { TransientInferenceError } from '../inference/inference-client.js';
+import { recordDefects } from '../recordings/record-defects.js';
+import { Recorder } from '../recordings/recorder.js';
 import { carryDismissals } from './carry-dismissals.js';
 import type { Coverage } from './coverage.js';
 import { reviewChange } from './review-change.js';
@@ -46,6 +48,9 @@ export class ReviewRunner {
     retryIfUseful(review, await reviewChange(...work));
     // Last, so that it also sees what people dismissed while the review ran.
     retryIfUseful(review, await carryDismissals(...work));
+    const { recorderImage } = this.config;
+    // After the dismissals, because nobody needs to see those. It never fails the review.
+    if (recorderImage) await recordDefects(input, ai.reviewModel, connectAi(ai), checkpoints, new Recorder(recorderImage), signal);
     return checkpoints.measure(input);
   }
 

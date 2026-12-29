@@ -27,7 +27,7 @@
 Use option 3.
 
 - An installer script checks the machine, starts the dashboard, API, PostgreSQL, and Redis with Docker Compose, and installs the worker as a systemd service. The worker runs as the user who installs Slopslap, not as root.
-- By default, the dashboard and API only listen on the machine itself. PostgreSQL and Redis never listen on another address. To open the dashboard from another computer, use an SSH tunnel, a private network with HTTPS, or a [domain with HTTPS](0024-settings-of-the-machine.md).
+- By default, the dashboard and API only listen on the machine itself. PostgreSQL and Redis never listen on another address. To open the dashboard from another computer, use an SSH tunnel, a private network with HTTPS, or a [domain with HTTPS](0025-settings-of-the-machine.md).
 - The installer prints a link with a setup code that works once. The code is in the part of the address after `#`, which browsers do not send to servers, so it reaches no log. The page sends it to the API and removes it from the address. Setup needs this code, so a stranger who finds the address first cannot take over the installation.
 - There is no separate password. Setup connects GitHub, and the first GitHub account that signs in with the setup code becomes the operator. [Repository permissions](0001-use-github-repository-permissions.md) still decide who sees which review.
 - An update migrates the database first, as in [ADR 0019](0019-kustomize-and-migration-first-releases.md), and saves a backup before that.

@@ -59,7 +59,7 @@ export interface MachineView {
   } | null;
 }
 
-/** Shows the machine, and asks the worker for changes to it (ADR 0024). */
+/** Shows the machine, and asks the worker for changes to it (ADR 0025). */
 @Controller(`${OPERATIONS_PATH}/machine`)
 export class MachineController {
   constructor(

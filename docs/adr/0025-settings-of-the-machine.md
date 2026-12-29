@@ -1,4 +1,4 @@
-# ADR 0024 — Change the domain and the machine from the dashboard
+# ADR 0025 — Change the domain and the machine from the dashboard
 
 **Status** — Accepted  
 **Date** — 2026-12-29

@@ -100,6 +100,7 @@ The API reads `apps/api/.env` and the worker reads `apps/worker/.env`, both crea
 | `REVIEW_AI` | Worker | `openrouter` | What asks the model: `openrouter`, or an [installed AI tool](#review-with-an-installed-ai-tool), `claude-code` or `codex` |
 | `OPENROUTER_API_KEY` | Worker | None, required for `openrouter` | Pays for the requests to the model. Set a spending limit for the key. |
 | `REVIEW_MODEL` | Worker | None, required | Model that finds and verifies claims, as named by OpenRouter or the installed tool. At OpenRouter, if none of its endpoints meets the [privacy rules](requirements.md#nfr-sec-006--protect-repository-content-during-external-inference), reviews fail and no code is sent. |
+| `RECORDER_IMAGE` | Worker | Empty, so code under review never runs | Docker image that [records defects](#record-defects) |
 | `OPERATOR_GITHUB_IDS` | API | Empty, so nobody | Numeric GitHub user IDs, separated by commas, of the people who may open the queue monitor at `/operations/queues` and [follow reviews](#follow-a-review). This gives no access to repositories. |
 | `RESEND_API_KEY` | API | Empty, so no emails | Sends [alerts](#get-alerts-by-email) with Resend. Set it together with the next two. |
 | `ALERT_EMAIL_FROM` | API | Empty | Sender of the alerts, such as `Slopslap <alerts@example.com>`. |
@@ -349,6 +350,25 @@ pnpm --filter @slopslap/worker check:live
 ```
 
 The check fails if a privacy rule, the assessment limit, or the recorded cost is wrong, if the model confirms a planted false claim, or if it takes a different problem for one that was dismissed. Other judgments of the model can vary. They are printed with `asExpected` and do not fail the check. Behind a proxy, also set `NODE_USE_ENV_PROXY=1`.
+
+### Record defects
+
+The worker can run the code of a confirmed defect in a container and record what happens ([ADR 0024](adr/0024-record-confirmed-defects.md)). Build the image, and set `RECORDER_IMAGE=slopslap-recorder:dev` for the worker. The user of the worker must be able to use Docker without `sudo`.
+
+```sh
+docker build --target recorder -t slopslap-recorder:dev .
+```
+
+```sh
+sh scripts/recorder-smoke.sh slopslap-recorder:dev
+```
+
+To record something by hand, create a folder with `scenario.json` and the code in `repo`, as `scripts/recorder-smoke.sh` does. A script can use the functions in `apps/recorder/toolkit/recorder.ts`. If you change them, also change their description in `apps/worker/src/recordings/recording-prompt.ts`, and check both:
+
+- `pnpm --filter @slopslap/recorder check:recorder` starts Chromium on this machine and uses no model. Build the recorder first, and install the browser with `pnpm --filter @slopslap/recorder exec playwright install --only-shell chromium`.
+- `pnpm --filter @slopslap/worker check:live live/recording.live.ts` lets the model in `REVIEW_MODEL` write scripts for three known defects.
+
+Set `RECORDINGS` to a folder to keep the videos of either check. On 2026-12-29, `anthropic/claude-haiku-5.5` showed all three defects in three runs, 9 of 9. Each took one question, 1,800–3,700 tokens and at most $0.0012. We improved the prompt with these same three defects, so expect less for other code. The model has not been measured with real pull requests.
 
 ### Check the installed AI tools
 

@@ -5,7 +5,7 @@
 #   ~/.slopslap/backups    One encrypted file for each backup
 #   ~/.slopslap/versions   The worker, compose.yaml, Caddyfile, and this script, for each installed version
 #   ~/.slopslap/current    Links to the version in use
-#   ~/.slopslap/update     The requests of the dashboard for updates and other tasks, and how far they are (ADR 0023, ADR 0024)
+#   ~/.slopslap/update     The requests of the dashboard for updates and other tasks, and how far they are (ADR 0023, ADR 0025)
 #
 # PostgreSQL, Redis, the API, and the dashboard run in Docker. The worker is a systemd service of the user.
 set -eu
@@ -32,6 +32,7 @@ Usage: slopslap <command>
   restart              Apply changes in $settings, and look for the AI tools again
   update               Install the newest version
   domain [<name>|off]  Show the domain, open the dashboard at another one, or stop using it
+  recordings on|off    Record confirmed defects on video. This runs code under review in a sandbox.
   backup               Save an encrypted backup
   restore <file>       Go back to a backup
   uninstall            Remove Slopslap, but keep its data. Add --delete-data to delete everything.
@@ -171,12 +172,49 @@ quietly() {
   return 1
 }
 
+# The recorder is large, and only needed if the user wants recordings.
+has_recordings() { [ -f "$settings" ] && [ "$(read_setting RECORDINGS)" = on ]; }
+
+# Build with a builder of our own, because its files are larger than Slopslap itself. Deleting it frees them, and leaves
+# the files of other projects alone.
+builder=slopslap-build
+buildkit=moby/buildkit:buildx-stable-1
+start_builder() {
+  # An interrupted build may have left it.
+  run_docker docker buildx rm "$builder" >/dev/null 2>&1 || true
+  has_buildkit=yes
+  run_docker docker image inspect "$buildkit" >/dev/null 2>&1 || has_buildkit=
+  trap 'stop_builder; exit 130' INT TERM
+  run_docker docker buildx create --name "$builder" --driver docker-container --driver-opt "image=$buildkit" --bootstrap >>"$log" 2>&1
+}
+stop_builder() {
+  run_docker docker buildx rm "$builder" >/dev/null 2>&1 || true
+  [ -n "$has_buildkit" ] || run_docker docker image rm "$buildkit" >/dev/null 2>&1 || true
+  trap - INT TERM
+}
+
+# Build what is missing: build_images <directory of the code> <version> <targets>
 build_images() {
-  for target in api worker web operations; do
+  code=$1
+  tag=$2
+  shift 2
+  missing=
+  for target in "$@"; do
     # An earlier attempt may have built it.
-    run_docker docker image inspect "slopslap-$target:$version" >/dev/null 2>&1 && continue
-    quietly run_docker docker build --target "$target" -t "slopslap-$target:$version" "$source" || return 1
+    run_docker docker image inspect "slopslap-$target:$tag" >/dev/null 2>&1 || missing="$missing $target"
   done
+  [ -n "$missing" ] || return 0
+  # If it does not start, the usual builder of this machine also works, but keeps its files.
+  if start_builder; then with=$builder; else with=; fi
+  built=yes
+  for target in $missing; do
+    quietly run_docker docker buildx build ${with:+--builder "$with"} --load --target "$target" -t "slopslap-$target:$tag" "$code" || {
+      built=no
+      break
+    }
+  done
+  stop_builder
+  [ "$built" = yes ]
 }
 
 # The worker runs outside of Docker, but with the files and the Node.js of its image. So nobody has to install Node.js.
@@ -199,7 +237,7 @@ unpack_worker() {
 
 remove_version() {
   rm -rf "$home/versions/$1"
-  for target in api worker web operations; do
+  for target in api worker web operations recorder; do
     run_docker docker image rm "slopslap-$target:$1" >/dev/null 2>&1 || true
   done
 }
@@ -345,7 +383,8 @@ install() {
   save_path
   step build
   say "Building version $version. This takes a few minutes."
-  build_images || fail "The build failed. $log has the details.${previous:+ Version $previous is still running.}"
+  build_images "$source" "$version" api worker web operations $(! has_recordings || echo recorder) ||
+    fail "The build failed. $log has the details.${previous:+ Version $previous is still running.}"
   unpack_worker || fail "The worker could not be unpacked. $log has the details."
   if [ ! -f "$home/config/backup-public.pem" ]; then
     quietly run_docker docker run --rm --user "$(id -u):$(id -g)" --env-file "$settings" -v "$home/config:/config" \
@@ -578,11 +617,41 @@ run_worker() {
   REDIS_URL=redis://localhost:$(read_setting REDIS_PORT)
   SLOPSLAP_VERSION=$(installed_version)
   export DATABASE_URL REDIS_URL SLOPSLAP_VERSION NODE_ENV=production
+  if has_recordings; then export RECORDER_IMAGE="slopslap-recorder:$SLOPSLAP_VERSION"; fi
   # Only for this Node.js. The AI tools do not get the variable.
   export LD_LIBRARY_PATH="$home/current/lib"
   umask 022
   cd "$(readlink -f "$home/current")/app"
   exec ../node dist/main.js
+}
+
+# Record confirmed defects, or stop doing so: recordings on|off
+recordings() {
+  version=$(installed_version)
+  case ${1:-} in
+    on)
+      # The worker has no terminal in which it could ask for the password.
+      docker info >/dev/null 2>&1 || fail "Recordings need a user who may use Docker without sudo. See https://docs.docker.com/engine/install/linux-postinstall/"
+      if ! docker image inspect "slopslap-recorder:$version" >/dev/null 2>&1; then
+        source=$(mktemp -d)
+        trap 'rm -rf "$source"' EXIT
+        say 'Building the recorder. This takes a few minutes.'
+        curl -fsSL "${SLOPSLAP_ARCHIVE:-https://codeload.github.com/pratanflow/slopslap-code-review/tar.gz/$version}" -o "$source/archive.tar.gz" ||
+          fail 'The download failed. Nothing was changed.'
+        # The images keep the permissions of these files, and their processes run as other users.
+        (umask 022 && mkdir "$source/code" && tar -xzf "$source/archive.tar.gz" -C "$source/code" --strip-components 1) ||
+          fail 'The download is not complete. Nothing was changed.'
+        build_images "$source/code" "$version" recorder ||
+          fail "The build failed, so nothing was changed. $log has the details."
+      fi
+      ;;
+    off) ;;
+    *) fail 'Choose on or off: slopslap recordings on' ;;
+  esac
+  write_setting RECORDINGS "$1" || fail 'The settings could not be saved. Nothing was changed.'
+  start_worker || fail 'The worker did not start. See: slopslap logs worker'
+  if [ "$1" = off ]; then run_docker docker image rm "slopslap-recorder:$version" >/dev/null 2>&1 || true; fi
+  say "Recordings are $1."
 }
 
 # Print the path of the new backup.
@@ -666,10 +735,10 @@ main() {
     run-worker) run_worker ;;
     requested-update) requested ;;
     update) update ;;
-    status | logs | domain | backup | restore | restart | setup-link | uninstall)
+    status | logs | domain | backup | restore | restart | recordings | setup-link | uninstall)
       require_installation
       [ "$(id -u)" != 0 ] || fail 'Run this as the user who installed Slopslap, without sudo.'
-      case $command in domain | backup | restore | restart | uninstall) lock ;; esac
+      case $command in domain | backup | restore | restart | recordings | uninstall) lock ;; esac
       case $command in
         status) status ;;
         logs) logs "$@" ;;
@@ -686,6 +755,7 @@ main() {
           save_path
           start_apps "$(installed_version)" && start_worker || fail 'Slopslap did not start. See: slopslap logs'
           ;;
+        recordings) recordings "$@" ;;
         setup-link) setup_link ;;
         uninstall) uninstall "$@" ;;
       esac

@@ -21,7 +21,7 @@ export interface BaseConfig {
   redisUrl: string;
   apiUrl: string;
   webUrl: string;
-  /** Where the dashboard and the API are reachable as well, if the operator chose a domain (ADR 0024). */
+  /** Where the dashboard and the API are reachable as well, if the operator chose a domain (ADR 0025). */
   domain: DomainAddress | null;
   authSecret: string;
   /** Set if the operator connects GitHub and chooses the AI in the browser. Null if the environment has everything. */

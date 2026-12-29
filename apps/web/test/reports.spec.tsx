@@ -47,12 +47,15 @@ const finding: Finding = {
   question: null,
   feedback: { correct: 0, incorrect: 0, unsure: 0, own: null },
   dismissal: null,
+  recording: null,
 };
 const report: Report = { filesTotal: 2, filesReviewed: 2, gaps: [], defects: [], advisories: [], unresolved: [], dismissed: [] };
 
 const renderReport = (review: Partial<ReviewDetails> = {}, changes: Partial<Report> | null = {}) =>
   renderToStaticMarkup(
     <ReportView
+      apiUrl={api}
+      repositoryId="r1"
       review={{ ...base, repository: { owner: 'acme', name: 'shop', permission: 'read' }, report: changes && { ...report, ...changes }, ...review }}
     />,
   );
@@ -115,6 +118,30 @@ describe('FR-DASH-002: one report', () => {
     for (const part of ['High', 'Divides by zero.', 'The cart is empty.', 'The request fails.', 'Returns 0.']) {
       expect(textOf(html)).toContain(part);
     }
+  });
+
+  it('FR-VERIFY-003: shows the recording of a defect, and how it was made', () => {
+    const recording = {
+      isReproduced: true,
+      checks: [
+        { label: 'Opens', expected: 'yes', actual: 'yes', isMet: true },
+        { label: 'Pays once', expected: '1', actual: '2', isMet: false },
+      ],
+      script: "await click('Pay', 2);",
+      stubs: [{ specifier: 'stripe', code: 'export {}' }],
+    };
+    const html = renderReport({}, { defects: [{ ...finding, recording }] });
+    expect(html).toContain('src="http://api.test/repositories/r1/findings/f1/recording/video.webm"');
+    expect(html).toContain('poster="http://api.test/repositories/r1/findings/f1/recording/image.png"');
+    expect(html).toContain('aria-label="Recording. Pays once: expected 1, observed 2"');
+    for (const part of ['Reproduced in a test.', 'Pays once: expected 1, observed 2', 'The AI wrote the script', 'stripe']) {
+      expect(textOf(html)).toContain(part);
+    }
+
+    const checks = [{ label: 'Pays once', expected: '1', actual: '1', isMet: true }];
+    const missed = renderReport({}, { defects: [{ ...finding, recording: { ...recording, isReproduced: false, checks } }] });
+    expect(textOf(missed)).toContain('Did not happen in a test.');
+    expect(renderReport({}, { defects: [finding] })).not.toContain('<video');
   });
 
   it('puts the most severe defects first', () => {
@@ -250,6 +277,8 @@ describe('FR-FEEDBACK-002: dismissed findings', () => {
     const show = (changes: Partial<Report>, canWrite: boolean) =>
       renderToStaticMarkup(
         <ReportView
+      apiUrl={api}
+      repositoryId="r1"
           review={{ ...base, repository: { owner: 'acme', name: 'shop', permission: 'write' }, report: { ...report, ...changes } }}
           target={canWrite ? target : undefined}
         />,

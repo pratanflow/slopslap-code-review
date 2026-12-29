@@ -1,10 +1,11 @@
 # syntax=docker/dockerfile:1
 #
-# One Dockerfile builds all four images. Pick one with --target:
+# One Dockerfile builds all images. Pick one with --target:
 #   docker build --target api    -t slopslap-api .
 #   docker build --target worker -t slopslap-worker .
 #   docker build --target web    -t slopslap-web .
 #   docker build --target operations -t slopslap-operations .
+#   docker build --target recorder -t slopslap-recorder .     (optional)
 
 ARG NODE_IMAGE=node:26.15.1-bookworm-slim@sha256:4efb752c7d33702f7c9411ee09342c53b41dacc97fa06620593b20c33521bc7c
 
@@ -19,6 +20,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 COPY apps/worker/package.json apps/worker/
 COPY apps/web/package.json apps/web/
+COPY apps/recorder/package.json apps/recorder/
 COPY packages/backend/package.json packages/backend/
 RUN pnpm install --frozen-lockfile
 
@@ -28,7 +30,8 @@ RUN pnpm build
 # Copy each backend app with its production dependencies only. The current deploy command would
 # need copies of workspace packages in node_modules, which go stale during development.
 RUN pnpm --filter @slopslap/api deploy --legacy --prod /out/api \
- && pnpm --filter @slopslap/worker deploy --legacy --prod /out/worker
+ && pnpm --filter @slopslap/worker deploy --legacy --prod /out/worker \
+ && pnpm --filter @slopslap/recorder deploy --legacy --prod /out/recorder
 # The command for migrations is a development dependency.
 RUN pnpm --filter @slopslap/backend deploy --legacy /out/operations \
  && cp -r packages/backend/prisma packages/backend/prisma.config.ts /out/operations/
@@ -58,6 +61,19 @@ COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next
 USER node
 EXPOSE 3000
 CMD ["node", "apps/web/server.js"]
+
+# ---- Recorder: runs code under review and records what happens. The worker starts it without a network. ----
+FROM ${NODE_IMAGE} AS recorder
+ENV NODE_ENV=production PLAYWRIGHT_BROWSERS_PATH=/browsers
+WORKDIR /app
+COPY --from=build /out/recorder ./
+# The fonts show most languages, such as Thai.
+RUN node node_modules/playwright/cli.js install --with-deps --only-shell chromium \
+ && apt-get install -y --no-install-recommends fonts-noto-core && rm -rf /var/lib/apt/lists/*
+USER node
+# chromium writes its profile there.
+ENV HOME=/tmp
+CMD ["node", "dist/main.js", "/job"]
 
 # ---- Operations: migrate, back up, and restore the database. Its tools must be as new as the server. ----
 # Keep this image in sync with compose.yaml.

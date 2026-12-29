@@ -12,9 +12,10 @@ services:
       - postgres-data:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U slopslap -d slopslap']
-      interval: 2s
+      interval: 30s
       timeout: 3s
-      retries: 15
+      start_period: 30s
+      start_interval: 2s
 
   redis:
     image: redis:8-bookworm@sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8
@@ -26,9 +27,10 @@ services:
       - redis-data:/data
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
-      interval: 2s
+      interval: 30s
       timeout: 3s
-      retries: 15
+      start_period: 30s
+      start_interval: 2s
 
 volumes:
   postgres-data:

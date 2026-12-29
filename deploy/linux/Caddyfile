@@ -1,4 +1,4 @@
-# The way in from the internet, if the operator chose a domain (ADR 0024). Caddy gets the certificate by itself.
+# The way in from the internet, if the operator chose a domain (ADR 0025). Caddy gets the certificate by itself.
 {
 	# Nobody changes the settings while it runs.
 	admin off

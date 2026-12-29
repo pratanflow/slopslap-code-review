@@ -1,6 +1,6 @@
 # Everything except the worker, which runs outside of Docker to reach the AI tools of the user (ADR 0020).
 # slopslap.sh starts it with the values from settings.env. Every port only accepts connections from this
-# machine, except those of the proxy, which only runs if the operator chose a domain (ADR 0024).
+# machine, except those of the proxy, which only runs if the operator chose a domain (ADR 0025).
 name: slopslap
 
 services:
@@ -19,9 +19,11 @@ services:
     healthcheck:
       # Over the network, because the server only answers there once its first start is complete.
       test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U slopslap -d postgres']
-      interval: 2s
+      # Often only during the start, because each check starts a process.
+      interval: 30s
       timeout: 3s
-      retries: 30
+      start_period: 60s
+      start_interval: 2s
 
   redis:
     image: redis:8-bookworm@sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8
@@ -34,9 +36,11 @@ services:
       - redis-data:/data
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
-      interval: 2s
+      # Often only during the start, because each check starts a process.
+      interval: 30s
       timeout: 3s
-      retries: 30
+      start_period: 60s
+      start_interval: 2s
 
   api:
     image: slopslap-api:${SLOPSLAP_VERSION:?}

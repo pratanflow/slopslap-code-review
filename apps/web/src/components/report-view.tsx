@@ -7,6 +7,7 @@ import Loader from '@/components/kokonutui/loader';
 import MetricCard from '@/components/kokonutui/metric-card';
 import { FindingDismissal } from '@/components/finding-dismissal';
 import { FindingFeedback } from '@/components/finding-feedback';
+import { FindingRecording } from '@/components/finding-recording';
 import { CurrentBadge, Time, toneOf } from '@/components/review-status';
 import { SEVERITIES } from '@/components/severities';
 import {
@@ -19,6 +20,7 @@ import {
   type Gap,
   isActive,
   linkToCode,
+  linkToRecording,
   type Report,
   type ReviewDetails,
 } from '@/lib/reports';
@@ -27,13 +29,15 @@ import {
 const MAX_TICKS = 40;
 
 interface Props {
+  apiUrl: string;
+  repositoryId: string;
   review: ReviewDetails;
   /** Set if the user may rate and dismiss findings. */
   target?: FindingTarget;
 }
 
 /** Shows one review and its report. Every text from the model is plain text, so it cannot add links or markup. */
-export function ReportView({ review, target }: Props) {
+export function ReportView({ apiUrl, repositoryId, review, target }: Props) {
   const { repository, pullRequest, headSha, isCurrent, createdAt, report } = review;
   const url = `https://github.com/${repository.owner}/${repository.name}`;
   const duration = describeDuration(review);
@@ -59,7 +63,7 @@ export function ReportView({ review, target }: Props) {
           </span>
         </div>
       </header>
-      {report ? <ReportBody review={review} report={report} target={target} /> : <MissingReport review={review} />}
+      {report ? <ReportBody {...{ apiUrl, repositoryId, review, report, target }} /> : <MissingReport review={review} />}
     </article>
   );
 }
@@ -77,7 +81,7 @@ function MissingReport({ review }: { review: ReviewDetails }) {
   );
 }
 
-function ReportBody({ review, report, target }: Props & { report: Report }) {
+function ReportBody({ apiUrl, repositoryId, review, report, target }: Props & { report: Report }) {
   const { advisories, unresolved, dismissed, gaps } = report;
   const [movedId, setMovedId] = useState<string>();
   const defects = SEVERITIES.flatMap(({ id }) => report.defects.filter(({ severity }) => severity === id));
@@ -86,6 +90,8 @@ function ReportBody({ review, report, target }: Props & { report: Report }) {
     <FindingItem
       key={finding.id}
       finding={finding}
+      apiUrl={apiUrl}
+      repositoryId={repositoryId}
       review={review}
       target={target}
       hasMoved={finding.id === movedId}
@@ -185,8 +191,8 @@ interface ItemProps extends Props {
   onMove: () => void;
 }
 
-function FindingItem({ finding, review, target, hasMoved, onMove }: ItemProps) {
-  const { severity, category, location, claim, trigger, consequence, evidence, question } = finding;
+function FindingItem({ apiUrl, repositoryId, finding, review, target, hasMoved, onMove }: ItemProps) {
+  const { severity, category, location, claim, trigger, consequence, evidence, question, recording } = finding;
   return (
     <AIStackTrace
       {...describeKind(finding)}
@@ -223,6 +229,7 @@ function FindingItem({ finding, review, target, hasMoved, onMove }: ItemProps) {
         <Detail label="Possible impact">{consequence}</Detail>
         {question && severity && <Detail label="Severity if true">{severity}</Detail>}
       </dl>
+      {recording && <FindingRecording recording={recording} links={linkToRecording(apiUrl, repositoryId, finding.id)} />}
     </AIStackTrace>
   );
 }

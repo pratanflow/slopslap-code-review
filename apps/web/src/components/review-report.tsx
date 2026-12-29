@@ -21,7 +21,7 @@ export function ReviewReport({ apiUrl, repositoryId, reviewId }: Props) {
   return (
     <>
       <LoadStatus apiUrl={apiUrl} subject="the report" isLoaded={data !== undefined} error={error} />
-      {data && <ReportView review={data} target={canWrite ? target : undefined} />}
+      {data && <ReportView apiUrl={apiUrl} repositoryId={repositoryId} review={data} target={canWrite ? target : undefined} />}
     </>
   );
 }

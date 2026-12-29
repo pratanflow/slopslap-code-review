@@ -7,6 +7,8 @@ allowBuilds:
   '@openrouter/sdk': false
   '@prisma/engines': false
   '@swc/core': false
+  # Only checks that its program for this machine is installed.
+  esbuild: false
   # Optional native speedup for BullMQ, which falls back to JavaScript.
   msgpackr-extract: false
   prisma: false

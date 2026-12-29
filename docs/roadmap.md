@@ -254,7 +254,7 @@ Each milestone names its direct dependencies. Acceptance criteria describe obser
 | 4. Installer (built, tested on Ubuntu 24.04) | Install, start with the machine, update in a terminal or from the dashboard, and uninstall. | FR-SETUP-001, FR-SETUP-004, FR-SETUP-005 |
 | 5. Settings (built, not yet used with a real domain) | Domain, backups, operators, and state of the machine in the dashboard. | FR-SETUP-006 |
 
-**Dependencies.** M01–M10, [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), [ADR 0022](adr/0022-ask-github-for-changes.md), and [ADR 0024](adr/0024-settings-of-the-machine.md).
+**Dependencies.** M01–M10, [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), [ADR 0022](adr/0022-ask-github-for-changes.md), and [ADR 0025](adr/0025-settings-of-the-machine.md).
 
 **Acceptance criteria.** On a clean Linux machine without a public address, a user goes from the install command to a published review without editing a file. Hostile instructions in a pull request neither read a file nor run a command. An update during a review produces one summary.
 
@@ -373,6 +373,8 @@ Select a flow with an explicit expected outcome. Provision an isolated sandbox f
 **Decision evidence.** Repeat the same scenario from a clean state and compare outcomes. Verify that one scenario cannot affect another. Report setup failures separately from application defects. Record developer setup time and the cost of each run.
 
 ### V1.3 — Visual Evidence
+
+**A first part was built on 2026-12-29.** [ADR 0024](adr/0024-record-confirmed-defects.md) records single confirmed defects, without V1.2 and without the complete application. The rest of this section remains planned.
 
 **Goal.** Help a reviewer understand what happened, where the flow diverged from the requirement, and who could be affected.
 

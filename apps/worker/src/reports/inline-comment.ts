@@ -5,6 +5,7 @@ import type { ChangedFile } from '../context/change.js';
 import type { DefectCandidate } from '../pipeline/candidate-prompt.js';
 import type { Evidence } from '../pipeline/line-range.js';
 import { linksTo } from './code-links.js';
+import { describeRecording, type RecordingResult } from './describe-recording.js';
 import { plain } from './markdown.js';
 
 /** The first line of every inline comment. It is invisible on GitHub and describes the defect to later reviews. */
@@ -77,18 +78,20 @@ export function matchComments<T extends PlacedDefect>(defects: T[], comments: In
 
 /** Write the comment on the lines of a defect (FR-REPORT-002). */
 export function renderInlineComment(
-  { candidate, evidence, codeHash }: PlacedDefect,
+  { candidate, evidence, codeHash, recording }: PlacedDefect & { recording?: RecordingResult | null },
   repositoryUrl: string,
   headSha: string,
 ): string {
   const link = linksTo(repositoryUrl, headSha);
   const hidden = evidence.length - MAX_EVIDENCE;
+  const reproduction = describeRecording(recording);
   return [
     `<!-- slopslap:inline ${candidate.category} ${codeHash} -->`,
     `**${candidate.severity === 'critical' ? 'Critical' : 'High'} defect:** ${plain(candidate.claim)}`,
     '',
     `- When it happens: ${plain(candidate.trigger)}`,
     `- Possible impact: ${plain(candidate.consequence)}`,
+    ...(reproduction ? [`- ${reproduction}`] : []),
     '- Evidence in the code:',
     ...evidence.slice(0, MAX_EVIDENCE).map((item) => `  - ${link(item)}: ${plain(item.observation)}`),
     ...(hidden > 0 ? [`  - ${hidden} more not shown here.`] : []),

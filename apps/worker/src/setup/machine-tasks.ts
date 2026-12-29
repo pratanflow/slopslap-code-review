@@ -27,7 +27,7 @@ type Progress = Pick<MachineTask, 'status' | 'step' | 'detail'>;
 
 /**
  * Tells the dashboard about the machine, passes its tasks on to the service of the machine, and starts the daily backup
- * (ADR 0024). The file "task-state" has the progress.
+ * (ADR 0025). The file "task-state" has the progress.
  */
 @Injectable()
 export class MachineTasks implements OnApplicationShutdown {

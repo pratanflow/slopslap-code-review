@@ -3,7 +3,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /**
- * The service of the machine that does what the worker cannot do itself (ADR 0023 and ADR 0024). Both share a
+ * The service of the machine that does what the worker cannot do itself (ADR 0023 and ADR 0025). Both share a
  * directory. The file "request" asks for something: nothing in it asks for an update, and a word for another task.
  * systemd notices it at once. deploy/linux/slopslap.sh has the other side.
  */

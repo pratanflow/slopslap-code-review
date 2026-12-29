@@ -3,6 +3,7 @@ import { type Attempt, GitHubApp, heldBy, PrismaService } from '@slopslap/backen
 import type { ReviewInput } from '../context/review-input.js';
 import { defectCandidate } from '../pipeline/candidate-prompt.js';
 import type { Evidence } from '../pipeline/line-range.js';
+import { RECORDING_RESULT } from './describe-recording.js';
 import { matchComments, place, readDiffLines, renderInlineComment } from './inline-comment.js';
 
 /** Comments on the lines of confirmed Critical and High defects (FR-REPORT-002). */
@@ -28,7 +29,7 @@ export class InlinePublisher {
             findings: {
               where: { kind: 'defect', outcome: 'valid' },
               orderBy: { position: 'asc' },
-              include: { dismissal: true },
+              include: { dismissal: true, recording: RECORDING_RESULT },
             },
           },
         },
@@ -38,11 +39,11 @@ export class InlinePublisher {
 
     const diff = readDiffLines(bundles.flatMap(({ files }) => files));
     const findings = review.bundles.flatMap((bundle) => bundle.findings);
-    const defects = findings.flatMap(({ id, candidate: saved, evidence, inlineCommentId, dismissal }) => {
+    const defects = findings.flatMap(({ id, candidate: saved, evidence, inlineCommentId, dismissal, recording }) => {
       const candidate = defectCandidate.parse(saved);
       if (inlineCommentId || dismissal || !['critical', 'high'].includes(candidate.severity)) return [];
       const placed = place(candidate, (evidence ?? []) as unknown as Evidence[], diff);
-      return placed ? [{ ...placed, id }] : [];
+      return placed ? [{ ...placed, id, recording }] : [];
     });
     if (defects.length === 0) return;
 

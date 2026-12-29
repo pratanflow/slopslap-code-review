@@ -23,6 +23,7 @@ describe('loadConfig', () => {
       githubAppId: '1',
       githubAppPrivateKey: expect.objectContaining({ type: 'private' }),
       installationKey: null,
+      recorderImage: null,
       updates: null,
       ai: { reviewAi: 'openrouter', openRouterApiKey: 'key', reviewModel: 'lab/model' },
     });

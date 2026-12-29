@@ -24,7 +24,7 @@ The [software requirements](requirements.md) define acceptance criteria. [Sectio
 | Every request goes through OpenRouter | Claude Code, Codex, or OpenRouter. | [0021](adr/0021-use-installed-ai-tools.md) |
 | GitHub sends webhooks | Slopslap asks GitHub about once a minute. Webhooks are optional. | [0022](adr/0022-ask-github-for-changes.md) |
 | Only a terminal can install a new version | The dashboard shows a new release, and the operator installs it there. | [0023](adr/0023-update-from-the-dashboard.md) |
-| A domain, backups, and logs need a terminal | The operator changes them in the dashboard. Caddy gets the certificate. | [0024](adr/0024-settings-of-the-machine.md) |
+| A domain, backups, and logs need a terminal | The operator changes them in the dashboard. Caddy gets the certificate. | [0025](adr/0025-settings-of-the-machine.md) |
 
 [Section 15](#15-deployment-architecture) shows the installation.
 
@@ -548,7 +548,7 @@ sequenceDiagram
     W->>D: Report the result of the update
 ```
 
-**Settings of the machine.** A domain, a backup, a restart, and the logs take the same way ([ADR 0024](adr/0024-settings-of-the-machine.md)). `MachineTask` holds the last task, and the file holds its name instead of nothing. The worker also saves the free space and the list of backups in `Machine`, so the API never reads the disk. `Operator` lists the operators whom others have added.
+**Settings of the machine.** A domain, a backup, a restart, and the logs take the same way ([ADR 0025](adr/0025-settings-of-the-machine.md)). `MachineTask` holds the last task, and the file holds its name instead of nothing. The worker also saves the free space and the list of backups in `Machine`, so the API never reads the disk. `Operator` lists the operators whom others have added.
 
 ### Kubernetes
 
@@ -625,7 +625,8 @@ The decision records explain the alternatives considered and when to revisit eac
 | Removal | Apply the 720-hour disconnect window to confirmed removal. | [0009](adr/0009-repository-removal-recovery.md) |
 | Installation | Docker Compose and a systemd service on one Linux machine. Replaces Kubernetes for a hosted beta. | [0020](adr/0020-self-hosted-on-one-linux-machine.md), before [0010](adr/0010-kubernetes-for-early-beta.md) |
 | Updates | A systemd service installs the newest GitHub release when the operator asks for it in the dashboard. | [0023](adr/0023-update-from-the-dashboard.md) |
-| Settings of the machine | The same service changes the domain and saves backups. Caddy serves the domain with HTTPS. | [0024](adr/0024-settings-of-the-machine.md) |
+| Settings of the machine | The same service changes the domain and saves backups. Caddy serves the domain with HTTPS. | [0025](adr/0025-settings-of-the-machine.md) |
+| Recordings | The model writes a short script. A fixed program runs it with the real code in a container without a network. Off by default. | [0024](adr/0024-record-confirmed-defects.md) |
 | GitHub events | Ask GitHub regularly, with webhooks as an option. One GitHub App for each installation. | [0022](adr/0022-ask-github-for-changes.md) |
 | Sign-in and sessions | Use Better Auth with GitHub sign-in and PostgreSQL sessions. | [0014](adr/0014-use-better-auth-for-sign-in.md) |
 | Live review retrieval | Read the diff and selected files by commit through the GitHub API. Keep them in memory. | [0015](adr/0015-selective-retrieval-for-live-reviews.md) |
@@ -647,7 +648,7 @@ The decision records explain the alternatives considered and when to revisit eac
 
 GitHub publication and PostgreSQL updates can fail independently. A timeout can leave the visible summary briefly behind the dashboard. Reconcile by revision and publication reference before retrying. A last-minute change on GitHub can still race the final eligibility check. Exercise that case in integration testing.
 
-Browser execution, video evidence, autonomous fixes, and stacked pull requests remain outside the MVP. The system can describe likely user impact from code evidence. A human still decides whether to merge.
+Complete user journeys in a browser, autonomous fixes, and stacked pull requests remain outside the MVP. The system can describe likely user impact from code evidence, and [record a single defect](adr/0024-record-confirmed-defects.md) if the operator wants that. A human still decides whether to merge.
 
 ## 19. Open Questions
 

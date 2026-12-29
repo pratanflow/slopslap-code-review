@@ -81,7 +81,7 @@ An update first builds the new version while the current one keeps running. Then
 - If the migration fails, the current version keeps running.
 - If the new version does not start, the previous one starts again.
 
-Docker keeps files that make the next build faster. To free this space, run `docker builder prune`. It also deletes such files of your other projects.
+A build needs about 5 GB for a few minutes, and frees them at the end. If you installed Slopslap before 2026-12-30, Docker may still keep such files of earlier builds. To free them once, run `docker builder prune`. It also deletes such files of your other projects.
 
 ### Settings and backups
 
@@ -101,6 +101,18 @@ Slopslap saves a backup before each update. For daily ones, choose an hour under
 `slopslap restore` first saves the current data as a new backup. If the restore fails, nothing changes.
 
 To move to another machine, copy `config` to `~/.slopslap/config` there, install Slopslap, and restore a backup. This was not tested.
+
+### Recordings of defects
+
+Slopslap can show a confirmed defect in a short video, for example how a double click pays twice. This runs code of your pull requests, in a container without a network and without access to your files. It is off until you switch it on:
+
+```sh
+slopslap recordings on
+```
+
+This builds another Docker image, which needs about 1.3 GB. Your user must be able to use Docker without `sudo`. Only defects in JavaScript and TypeScript can be recorded, and at most three for each review. Each needs one or two more questions to the AI, and the review takes longer. The report shows the video next to the finding, and the script that it ran. Do not use this if you review pull requests of people whom you do not trust, because a container is no perfect boundary.
+
+`slopslap recordings off` stops it and deletes the image. Existing videos stay.
 
 ### Other settings
 
