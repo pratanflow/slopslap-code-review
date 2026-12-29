@@ -655,7 +655,7 @@ The [requirements register](requirements.md#9-open-questions) tracks cross-docum
 | Scheduling and recovery | Choose the dispatcher process, claim expiry, and reconciliation interval. Prove recovery within 300 seconds under interruption. |
 | Dashboard updates | Compare refresh traffic and end-to-end freshness against the five-second target. |
 | Storage | Validate indexes, pool sizes, backup restoration, and deletion enforcement against representative data. |
-| Self-hosting (OQ-08 to OQ-11) | Check the terms of the providers, the limits of the AI tools, the setup of the GitHub App, and choose a license. |
+| Self-hosting (OQ-08 to OQ-10) | Check the terms of the providers, the limits of the AI tools, and the setup of the GitHub App. |
 | Inference and quality (OQ-03, OQ-04) | Select eligible models, budgets, independent datasets, and evaluation thresholds before final testing. |
 | Performance and human effort (OQ-05, OQ-06) | Define larger workloads and a comparable baseline for observed review sessions. |
 | Training policy (OQ-07) | Keep user data excluded. Any future consent proposal requires separate review. |

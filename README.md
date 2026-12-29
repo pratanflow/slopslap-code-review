@@ -56,7 +56,7 @@ Slopslap runs on your own Linux machine and reviews with the AI tool that you al
 
 ## Install
 
-You need Ubuntu 24.04 with Docker, and an account for Claude Code or Codex, or a key for OpenRouter. The [license](#license) does not allow others to install Slopslap yet, so for now this is for the maintainer.
+You need Ubuntu 24.04 with Docker, and an account for Claude Code or Codex, or a key for OpenRouter. With a subscription, first read about the [terms of the providers](docs/adr/0021-use-installed-ai-tools.md#terms-of-the-providers), which are not clear about automatic reviews.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/pratanflow/slopslap-code-review/main/deploy/linux/install.sh | sh
@@ -233,7 +233,9 @@ docs/         Product, architecture, decisions, and experiments
 
 ## License
 
-**All rights reserved.** The code is public so that you can read it as a portfolio project. It comes without a license to use, change, or redistribute it. Third-party software, datasets, and models keep their own licenses.
+Slopslap has the [Apache License 2.0](LICENSE). You may use, change, and redistribute it, also commercially, if you keep the license and the [notice](NOTICE). It comes without a warranty. Version 0.1.0 was published before the license was added.
+
+[Parts from other projects](THIRD_PARTY_NOTICES.md), datasets, and models keep their own licenses.
 
 ## Acknowledgements
 
