@@ -27,6 +27,8 @@ If something is missing, the installer names it and changes nothing. Otherwise i
 1. Open the address, usually <http://localhost:4400>, and enter the setup code.
 2. Follow the [steps in the browser](setup.md#set-up-in-the-browser). They connect GitHub, choose the AI, and connect your repositories.
 
+<img src="images/setup.png" alt="Setup page with five steps. The fourth lets you choose the AI and test a model" width="700">
+
 ### Open it from another computer
 
 Slopslap only accepts connections from its own machine. On your other computer, open a tunnel and keep it open. Then use the same address in the browser there.

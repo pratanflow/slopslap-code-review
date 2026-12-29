@@ -219,10 +219,9 @@ The MVP focuses on reviewing GitHub pull requests and checking candidate finding
 - **Reports and feedback** — Users receive review comments on GitHub and can inspect review history and details in a dashboard. Findings include severity, code location, a plain-language explanation, and supporting code evidence. Users can flag findings as correct or incorrect.
 - **Evaluation** — A repeatable evaluation pipeline measures precision and recall on a labeled evaluation dataset. It also tracks inference cost and review latency.
 - **Operational monitoring** — Slopslap records review status, errors, and token usage.
+- **Installation** — Users [install Slopslap](install.md) on their own Linux machine with one command, open it in the browser, connect GitHub, and choose an AI tool that is already installed there, such as Claude Code or Codex. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md) record the decisions of 2026-12-28.
 
 Research on fine-tuning the Risk Classifier and Finding Verifier can proceed alongside MVP development. Releasing the MVP does not depend on training or deploying either model.
-
-- **Installation** — Planned, not built yet. Users install Slopslap on their own Linux machine with one command, open it in the browser, connect GitHub, and choose an AI tool that is already installed there, such as Claude Code or Codex. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md) record the decisions of 2026-12-28.
 
 ### Out of Scope
 
@@ -265,7 +264,7 @@ Report the underlying counts. If a sample contains no known critical defects, cr
 | Efficiency | Inference cost and tokens across all runs per pull request, cost per confirmed valid finding, and median and 95th percentile review latency. |
 | Reliability | Completion and failure rates for review jobs, and the share of jobs triggered redundantly for the same revision. |
 
-**Baselines and numerical targets** — TBD. Establish baselines before setting thresholds in the requirements and evaluation protocol. No performance results are available yet.
+**Baselines and numerical targets** — TBD. Establish baselines before setting thresholds in the requirements and evaluation protocol. The [pilot runs](experiments.md#63-first-pilot-runs) are too small and provisional to serve as a baseline.
 
 ## 11. Assumptions and Risks
 

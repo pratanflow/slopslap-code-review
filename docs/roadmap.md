@@ -259,6 +259,8 @@ Each milestone names its direct dependencies. Acceptance criteria describe obser
 
 **Definition of done.** Record the tested systems and versions of the AI tools, and the skipped checks. Before others are invited to install it, resolve the terms of the providers and the license (OQ-08 and OQ-11).
 
+**Still open.** One installation with the real GitHub and a real AI account, and the decisions in OQ-08, OQ-10, and OQ-11. The [evidence](setup.md#19-m13-evidence) so far uses a simulated GitHub and AI.
+
 **Traceability.** FR-SETUP-001 through FR-SETUP-004, NFR-PERF-006, NFR-SEC-009.
 
 ## 3. Dependency Map
@@ -388,10 +390,10 @@ Offer a user-triggered action to start a coding agent. Recheck permissions and t
 ### Documentation progress
 
 - [x] Section 1 — Product First delivery strategy approved.
-- [x] Section 2 — Twelve milestones approved. M13 added on 2026-12-28 for self-hosting, and M12 stopped.
+- [x] Section 2 — Twelve milestones approved. M13 added on 2026-12-28 for self-hosting, and M12 stopped. All four parts of M13 are built.
 - [x] Section 3 — Mapped milestone dependencies and evidence handoffs.
 - [x] Section 4 — Controlled Beta strategy approved. Release readiness remains unverified.
 - [x] Section 5 — Ten risks mapped to warning signs, mitigations, and milestones.
 - [x] Section 6 — Four post-MVP directions approved for planning. Implementation remains pending.
-- [x] All six sections approved on 2026-12-20. Implementation and release readiness remain pending.
-- [x] [README](../README.md) approved and the documentation phase closed on 2026-12-20. M01 remains the first planned implementation milestone.
+- [x] All six sections approved on 2026-12-20. Release readiness remains unverified.
+- [x] [README](../README.md) approved and the documentation phase closed on 2026-12-20.

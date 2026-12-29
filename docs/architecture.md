@@ -116,13 +116,17 @@ flowchart TB
     github["GitHub"]
     router["OpenRouter"]
     provider["Eligible inference provider"]
+    tool["Claude Code or Codex<br/>on the same machine"]
+    account["Provider of the AI tool"]
 
     admin -->|Connects repositories and manages settings| system
     reviewer -->|Inspects reports and submits feedback| system
     operator -->|Monitors operations and runs benchmarks| system
     github -->|Supplies identity, permissions, events and code| system
     system -->|Publishes summaries and inline comments| github
-    system -->|Sends scoped review inputs| router
+    system -->|Sends scoped review inputs| tool
+    tool -->|Uses the account of the user| account
+    system -.->|Or sends them to| router
     router -->|Routes requests to approved ZDR endpoints| provider
     provider -->|Returns model outputs| router
     router -->|Returns findings and verification results| system
@@ -130,12 +134,12 @@ flowchart TB
     classDef core fill:#164e63,color:#fff,stroke:#0891b2
     classDef external fill:#334155,color:#fff,stroke:#64748b
     class system core
-    class github,router,provider external
+    class github,router,provider,tool,account external
 ```
 
 - **People.** One person may carry multiple roles. Access follows the [repository permission matrix](requirements.md#repository-permission-matrix). Operational privileges alone grant no access to private reports.
 - **GitHub.** User sign-in and installation access have independent lifecycles. Sign-out leaves authorized automated reviews running. Loss of installation access stops affected processing.
-- **Inference.** OpenRouter forwards selected context to a downstream provider. Both are outside Slopslap's boundary. Every route must meet NFR-SEC-006, including retries and fallbacks. If none qualifies, report incomplete coverage.
+- **Inference.** The operator chooses one AI. An installed tool sends the context to its own provider under the account of the user, so Slopslap cannot enforce its retention ([ADR 0021](adr/0021-use-installed-ai-tools.md)). OpenRouter forwards selected context to a downstream provider. All of them are outside Slopslap's boundary. Every OpenRouter route must meet NFR-SEC-006, including retries and fallbacks. If none qualifies, report incomplete coverage.
 
 ## 5. Container Diagram
 
@@ -145,8 +149,7 @@ The diagram follows a live review from acceptance to publication. PostgreSQL hol
 flowchart LR
     user["Developer or administrator"]
     github["GitHub"]
-    router["OpenRouter"]
-    provider["Eligible inference provider"]
+    ai["Claude Code, Codex,<br/>or OpenRouter"]
     subgraph slop["Slopslap"]
         web["Dashboard<br/>Next.js · TypeScript"]
         api["API<br/>NestJS · TypeScript"]
@@ -162,11 +165,10 @@ flowchart LR
         worker -->|Reads job state and saves results| db
     end
     user -->|Uses dashboard| web
-    github -->|Delivers webhooks| api
-    api -->|Checks identity and access| github
+    api -->|Asks for new revisions, checks identity and access| github
+    github -.->|Optional webhooks| api
     worker -->|Checks revision and access, reads code and publishes results| github
-    worker -->|Requests review and verification| router
-    router -->|Routes eligible requests| provider
+    worker -->|Requests review and verification| ai
 ```
 
 ### 5.1 Follow a review through the system
@@ -564,7 +566,7 @@ Keep the evaluation CLI and training experiments separate from the live applicat
 
 ## 16. Testing Strategy
 
-**Validation status** — Planned. No test results or capacity claims are recorded here.
+**Validation status** — The [development setup](setup.md#10-m03-evidence) records the results and limits of each milestone. This section describes the plan.
 
 Use synthetic pull requests with fixed revisions, seeded repository state, controlled clocks, and scripted GitHub and inference responses. Reset each case to a known state. Routine tests must run without production credentials, private code, paid inference, or a Kubernetes cluster.
 
@@ -643,5 +645,5 @@ The [requirements register](requirements.md#9-open-questions) tracks cross-docum
 - [x] Sections 1–5 cover scope, drivers, principles, and runtime boundaries.
 - [x] Sections 6–19 document the approved component design, workflows, operational plan, and remaining decisions.
 - [x] ADRs 0001–0010 record accepted decisions.
-- [x] Change to self-hosting documented on 2026-12-28 in ADRs 0020–0022. Implementation remains pending.
-- [x] All 19 sections approved on 2026-12-19. Implementation and validation remain pending.
+- [x] Change to self-hosting documented on 2026-12-28 in ADRs 0020–0022. All four parts are built.
+- [x] All 19 sections approved on 2026-12-19.

@@ -96,7 +96,7 @@ Save the full Hub revision for hosted artifacts and the source and processing re
 
 ## 3. Experiment Registry
 
-**Status** — All ten [research groups](research.md#131-experiment-groups) are planned. No runs have started. The plans below describe the comparisons and the evidence needed to interpret them.
+**Status** — All ten [research groups](research.md#131-experiment-groups) are planned. Only EXP-001 and EXP-002 have [pilot runs](#63-first-pilot-runs), and those are provisional. The plans below describe the comparisons and the evidence needed to interpret them.
 
 ### 3.1 Run record
 
@@ -215,7 +215,7 @@ Under [FR-EVAL-005](requirements.md#fr-eval-005--preserve-reproducible-evaluatio
 
 ### 3.4 Completed runs
 
-No completed runs are recorded. Add each completed run under its unique ID with the fields in [Section 3.1](#31-run-record). Keep failed or incomplete executions retrievable with their status and partial evidence. Never replace a planned hypothesis with an observed result.
+[Section 6.3](#63-first-pilot-runs) lists the pilot runs. No final run exists. Add each completed run under its unique ID with the fields in [Section 3.1](#31-run-record). Keep failed or incomplete executions retrievable with their status and partial evidence. Never replace a planned hypothesis with an observed result.
 
 ## 4. Model Comparison
 
@@ -471,8 +471,8 @@ None of them was clearly better than the current model, which found 12 and 12 fo
 
 - [x] Section 1 — Hybrid evaluation protocol approved. Judge validation and thresholds remain pending.
 - [x] Section 2 — Smoke, development, and final benchmarks approved. Dataset admission and sample sizes remain pending.
-- [x] Section 3 — Registered ten planned experiment groups and the required run fields. Execution remains pending.
+- [x] Section 3 — Registered ten planned experiment groups and the required run fields. Only pilot runs of EXP-001 and EXP-002 exist.
 - [x] Section 4 — Comparison controls, measurements, and selection rules approved.
 - [x] Section 5 — Context ablation procedure approved. Measurements remain pending.
 - [x] Section 6 — Evidence requirements documented. The first pilot runs are provisional and inconclusive.
-- [x] All six sections approved on 2026-12-20. Experiment execution, measured results, and model selection remain pending.
+- [x] All six sections approved on 2026-12-20. Final runs and model selection remain pending.

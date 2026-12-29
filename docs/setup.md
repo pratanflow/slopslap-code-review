@@ -98,9 +98,7 @@ A variable set in the shell overrides the file. Git and Docker builds ignore `.e
 
 ### Set up in the browser
 
-Instead of creating the GitHub App by hand, you can let the dashboard guide you.
-
-The [installer](install.md) has done the first two steps already.
+Instead of creating the GitHub App by hand, you can let the dashboard guide you. If you used the [installer](install.md), start with step 3.
 
 1. Set `INSTALLATION_KEY` in both `.env` files to the same value, and `SETUP_CODE` in `apps/api/.env`. Generate each like `BETTER_AUTH_SECRET`.
 2. Start all three processes and open <http://localhost:3001>. The dashboard shows the first step.
