@@ -7,7 +7,7 @@ import { numberSource, quote } from '../pipeline/describe-bundle.js';
 import { readMore } from '../pipeline/more-files.js';
 import type { ReviewCheckpoints } from '../reviews/review-checkpoints.js';
 import { type Recorded, type Recorder, RecorderError } from './recorder.js';
-import { RECORDING_INSTRUCTIONS, type RecordingScript, recordingAnswer } from './recording-prompt.js';
+import { isProvided, RECORDING_INSTRUCTIONS, type RecordingScript, recordingAnswer } from './recording-prompt.js';
 
 /** The most severe ones. Each costs a question to the model and up to a minute. */
 const MAX_RECORDINGS = 3;
@@ -20,10 +20,7 @@ const MAX_CHARACTERS = 40_000;
 const MAX_EXTRA_FILES = 50;
 const SEVERITIES: DefectCandidate['severity'][] = ['critical', 'high', 'medium', 'low'];
 /** What the recorder can run. */
-const RUNNABLE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
-
-/** The recorder has it. */
-const REACT = /^react(?:-dom)?(?:\/|$)/;
+export const RUNNABLE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 
 const NOTHING_HAPPENED =
   'Every check found what it expected. Does the script cause the situation of the defect, and does check get what the code really returned? If both are right, send the same script again.';
@@ -116,7 +113,7 @@ function describeDefect(
   const sections = [
     `=== Defect ===\n${quote({ location, claim, trigger, consequence })}`,
     `=== Files ===\n${files.map(quote).join('\n')}`,
-    `=== Packages in the used code ===\n${[...packages].filter((name) => !REACT.test(name)).map(quote).join('\n')}`,
+    `=== Packages in the used code ===\n${[...packages].filter((name) => !isProvided(name)).map(quote).join('\n')}`,
   ];
   let left = MAX_CHARACTERS;
   // The most important ones come first, in case not everything fits.
@@ -131,6 +128,6 @@ function describeDefect(
   return sections.join('\n\n');
 }
 
-function describeProblem(script: RecordingScript, error: string): string {
+export function describeProblem(script: RecordingScript, error: string): string {
   return `=== Your last answer did not work. Correct it, or say why it is impossible ===\n${quote({ ...script, error })}`;
 }

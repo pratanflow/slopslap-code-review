@@ -374,7 +374,7 @@ Select a flow with an explicit expected outcome. Provision an isolated sandbox f
 
 ### V1.3 — Visual Evidence
 
-**A first part was built on 2026-12-29.** [ADR 0024](adr/0024-record-confirmed-defects.md) records single confirmed defects, without V1.2 and without the complete application. The rest of this section remains planned.
+**A first part was built on 2026-12-29.** [ADR 0024](adr/0024-record-confirmed-defects.md) records single confirmed defects, without V1.2 and without the complete application. [ADR 0026](adr/0026-record-a-change-on-request.md) records what a pull request does when somebody presses a button, with the same limits. The rest of this section remains planned.
 
 **Goal.** Help a reviewer understand what happened, where the flow diverged from the requirement, and who could be affected.
 

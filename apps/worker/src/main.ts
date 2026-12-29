@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { JsonLogger, logCrashes, PrismaService, readInstallation } from '@slopslap/backend';
 import { loadBaseConfig } from './config/config.js';
 import { AvailabilityChecks } from './operations/availability-checks.js';
+import { ChangeRecordings } from './recordings/change-recordings.js';
 import { SummaryUpdates } from './reports/summary-updates.js';
 import { AiSetup } from './setup/ai-setup.js';
 import { FirstSetupModule } from './setup/first-setup.module.js';
@@ -22,6 +23,7 @@ const app = await NestFactory.createApplicationContext(WorkerModule, { logger })
 app.enableShutdownHooks();
 app.get(SummaryUpdates).start();
 app.get(AvailabilityChecks).start();
+app.get(ChangeRecordings).start();
 app.get(AiSetup).start();
 app.get(MachineTasks).start();
 app.get(SoftwareUpdates).start();

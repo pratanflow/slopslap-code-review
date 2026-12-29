@@ -12,6 +12,8 @@ export interface Check {
   expected: string;
   actual: string;
   isMet: boolean;
+  /** When the part of the video that leads to this check starts. */
+  startMs: number;
 }
 export interface StageState {
   title: string;

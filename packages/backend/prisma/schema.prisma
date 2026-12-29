@@ -107,7 +107,8 @@ model Review {
   bundles     ReviewedBundle[]
   usage       InferenceUsage[]
   trace       TraceEvent[]
-  alerts Alert[]
+  alerts      Alert[]
+  recording   ChangeRecording?
 
   @@index([pullRequestId])
   @@index([requestId])
@@ -212,6 +213,56 @@ model FindingRecording {
   createdAt    DateTime @default(now())
 }
 
+// A video of what the change does, because a person asked for it (FR-VERIFY-004). The row is also the task for the
+// worker. It never changes the result of the review.
+model ChangeRecording {
+  review      Review                  @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reviewId    String                  @id
+  requestedAt DateTime                @default(now())
+  // Set while a worker has it.
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  // Why there is no video. Null if there is one, or none yet.
+  failure     ChangeRecordingFailure?
+  // In the words of the model. Only if it is impossible.
+  reason      String?
+  // What the video shows, in one sentence.
+  title       String?
+  // What the script compared, and when each part starts in the video.
+  checks      Json?
+  // What the pull request promises, but the video does not show.
+  notShown    Json?
+  // Written by the model, so that people can judge what the recording proves.
+  script      String?
+  stubs       Json?
+  browser     Boolean?
+  // Identifies what the script was written for. A later revision with the same value can use it again.
+  basis       String?
+  // The script comes from an earlier revision, so no model was asked.
+  isReused    Boolean                 @default(false)
+  // PNG
+  image       Bytes?
+  // WebM
+  video       Bytes?
+
+  @@index([finishedAt, requestedAt])
+}
+
+enum ChangeRecordingFailure {
+  // The operator has not switched recordings on.
+  off
+  // The change has no code that the recorder can run.
+  nothing
+  // The model says that it cannot be shown this way.
+  impossible
+  // The script did not work, not even after a correction.
+  script
+  // The model gave no usable answer.
+  ai
+  // GitHub or the sandbox did not work, or the worker stopped.
+  unavailable
+}
+
 // A person said that the finding describes intended behavior (FR-FEEDBACK-002). It no longer counts as active, but its
 // outcome stays the same. Later reviews of the pull request copy it to the same finding if nothing relevant changed.
 // Reversing the dismissal deletes it and all its copies.
@@ -313,6 +364,8 @@ enum InferenceStage {
   comparison
   // Writes the script that shows a defect.
   recording
+  // Writes the script that shows what the change does.
+  demonstration
 }
 
 // A step of a review that has ended (NFR-OBS-001). Only operators see it, so it must not hold repository content.
@@ -429,6 +482,7 @@ enum TraceOperation {
   verification
   comparison
   recording
+  demonstration
   // Writing the summary and the inline comments on GitHub.
   summary
   inlineComments

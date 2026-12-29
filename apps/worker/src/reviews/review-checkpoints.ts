@@ -27,6 +27,7 @@ import {
 } from '../pipeline/candidate-prompt.js';
 import type { Candidates } from '../pipeline/find-candidates.js';
 import { MATCH_PROMPT_VERSION } from '../pipeline/match-claim.js';
+import { CHANGE_PROMPT_VERSION } from '../recordings/change-prompt.js';
 import type { Recorded } from '../recordings/recorder.js';
 import { RECORDING_PROMPT_VERSION, type RecordingScript } from '../recordings/recording-prompt.js';
 import { VERDICT_PROMPT_VERSION, type VerdictAnswer, verdictAnswer } from '../pipeline/verdict-prompt.js';
@@ -38,6 +39,7 @@ const PROMPT_VERSIONS: Record<InferenceStage, string> = {
   verification: VERDICT_PROMPT_VERSION,
   comparison: MATCH_PROMPT_VERSION,
   recording: RECORDING_PROMPT_VERSION,
+  demonstration: CHANGE_PROMPT_VERSION,
 };
 
 /** A claim of one review, and the code that it depends on. */

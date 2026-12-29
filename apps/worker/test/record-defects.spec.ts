@@ -24,7 +24,7 @@ const input: ReviewInput = {
 };
 const script = { impossible: null, browser: true, script: "import '/repo/src/pay.ts'", stubs: [{ specifier: 'x', code: 'export {}' }] };
 const recorded: Recorded = {
-  checks: [{ label: 'Pays once', expected: '1', actual: '2', isMet: false }],
+  checks: [{ label: 'Pays once', expected: '1', actual: '2', isMet: false, startMs: 0 }],
   used: [path],
   image: new Uint8Array([1]),
   video: new Uint8Array([2, 3]),
@@ -110,7 +110,7 @@ describe('FR-VERIFY-003: record confirmed defects', () => {
 
   it('says if the defect did not happen, without changing the verdict', async () => {
     await save([{ candidate: defect('high') }]);
-    const nothing = { ...recorded, checks: [{ label: 'Pays once', expected: '1', actual: '1', isMet: true }] };
+    const nothing = { ...recorded, checks: [{ label: 'Pays once', expected: '1', actual: '1', isMet: true, startMs: 0 }] };
     results = [nothing, nothing];
     await start();
     expect(asked[1]).toContain('Every check found what it expected.');
@@ -120,7 +120,7 @@ describe('FR-VERIFY-003: record confirmed defects', () => {
 
   it('keeps looking if only the script was wrong', async () => {
     await save([{ candidate: defect('high') }]);
-    results = [{ ...recorded, checks: [{ label: 'Pays once', expected: '1', actual: '1', isMet: true }] }];
+    results = [{ ...recorded, checks: [{ label: 'Pays once', expected: '1', actual: '1', isMet: true, startMs: 0 }] }];
     await start();
     expect(await prisma.findingRecording.findFirst()).toMatchObject({ isReproduced: true });
   });

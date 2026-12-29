@@ -158,6 +158,16 @@ describe('NFR-SEC-006: send code only to providers that do not keep it', () => {
     expect(listRequests).toBe(1);
   });
 
+  it('limits the thinking only if every allowed endpoint knows this parameter', async () => {
+    // Otherwise "require_parameters" would leave no endpoint.
+    const askShortly = () => new InferenceClient('test-key').ask({ ...question, effort: 'low' }, new AbortController().signal);
+    await askShortly();
+    endpoints = [{ ...endpoint('private-cloud', false), supported_parameters: ['reasoning_effort'] }, endpoint('keeps', true)];
+    await askShortly();
+    await ask();
+    expect(sent.map(({ reasoning }) => reasoning)).toEqual([undefined, { effort: 'low' }, undefined]);
+  });
+
   it('allows only endpoints without safety retention', async () => {
     endpoints = [
       endpoint('strict', false),

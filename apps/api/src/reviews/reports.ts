@@ -11,6 +11,7 @@ import {
   type Review,
   type ReviewStatus,
 } from '@slopslap/backend';
+import { CHANGE_RECORDING_TEXT, presentChangeRecording } from './change-recordings.js';
 import { type DismissalWithAuthor, presentDismissal, WITH_AUTHOR } from './dismissals.js';
 import { WITH_REPORT } from './published.js';
 import { presentFeedback } from './ratings.js';
@@ -109,6 +110,7 @@ export class Reports {
       where: { id: reviewId, pullRequest: { repositoryId } },
       include: {
         pullRequest: true,
+        recording: CHANGE_RECORDING_TEXT,
         bundles: {
           orderBy: { createdAt: 'asc' },
           include: { findings: { orderBy: { position: 'asc' }, include: { ratings: true, dismissal: WITH_AUTHOR, recording: RECORDING_TEXT } } },
@@ -129,6 +131,8 @@ export class Reports {
       unresolved: unresolved.map(presentOne),
       /** Findings of any kind that no longer count. */
       dismissed: dismissed.map(presentOne),
+      /** What the change does, if somebody asked for a video of it. */
+      recording: presentChangeRecording(review.recording),
     };
     return {
       ...present(review, await this.findCurrent([review])),

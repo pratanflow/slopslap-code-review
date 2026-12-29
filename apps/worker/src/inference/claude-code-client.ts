@@ -56,7 +56,7 @@ type Event = z.infer<typeof event>;
 /** Asks a model through the Claude Code that is installed on this machine, with the account of its user (ADR 0021). */
 export class ClaudeCodeClient implements Pick<InferenceClient, 'ask'> {
   async ask<T>(question: Question<T>, signal: AbortSignal): Promise<{ answer: T; usage: Usage }> {
-    const { model, instructions, content, answer, maxTokens } = question;
+    const { model, instructions, content, answer, maxTokens, effort } = question;
     // Claude Code does not know the version of JSON Schema that Zod names, but accepts the schema without it.
     const { $schema: _, ...schema } = z.toJSONSchema(answer);
     const start = performance.now();
@@ -77,6 +77,7 @@ export class ClaudeCodeClient implements Pick<InferenceClient, 'ask'> {
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
           // The review decides about retries.
           CLAUDE_CODE_MAX_RETRIES: '0',
+          ...(effort && { CLAUDE_CODE_EFFORT_LEVEL: effort }),
         },
       },
       signal,

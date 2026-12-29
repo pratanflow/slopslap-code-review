@@ -33,6 +33,7 @@ Slopslap runs on your own Linux machine and reviews with the AI tool that you al
 - **Automatic reviews.** Slopslap notices new pull requests and pushes in about a minute, or at once with webhooks. Rapid pushes are combined into one review of the latest revision.
 - **Evidence for every finding.** Each defect names its location, trigger, impact, and the lines that support it.
 - **Defects on video.** If you switch it on, Slopslap runs the code of a confirmed defect in a sandbox and records what happens, such as a double click that pays twice.
+- **A video of the change, when you ask.** Press a button in the report, and Slopslap records whether a new feature does what its author promises. It names what the video does not show.
 - **Results on GitHub.** One summary per pull request is updated in place, with inline comments for severe defects.
 - **Honest coverage.** Unreviewed files and unresolved claims are listed, not hidden.
 - **Feedback that lasts.** Reviewers rate findings and dismiss intended behavior. Later reviews of the same pull request remember it until the relevant code changes.
@@ -147,7 +148,7 @@ The [architecture document](docs/architecture.md) covers the data model, workflo
 
 **Process**
 - More than 1,000 automated tests cover the API, worker, and dashboard.
-- [24 architecture decision records](docs/adr/) explain the options considered and their costs.
+- [26 architecture decision records](docs/adr/) explain the options considered and their costs.
 - [Requirements](docs/requirements.md) have IDs that link them to milestones and tests.
 
 ## Evaluation

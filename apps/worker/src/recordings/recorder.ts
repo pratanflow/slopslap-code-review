@@ -28,6 +28,7 @@ const check = z.object({
   expected: z.string().max(300),
   actual: z.string().max(300),
   isMet: z.boolean(),
+  startMs: z.number().int().min(0),
 });
 /** Code under review ran in the container, so nothing in its output can be trusted. */
 const output = z.union([

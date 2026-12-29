@@ -32,6 +32,12 @@ export class PrivateEndpoints {
       .filter((tag) => !others.some((other) => `${other.tag}/`.startsWith(`${tag}/`)));
   }
 
+  /** Whether all these endpoints of a model accept a parameter. */
+  async supports(model: string, parameter: string, tags: string[], signal: AbortSignal): Promise<boolean> {
+    const endpoints = (await this.load(signal)).filter(({ model_id, tag }) => model_id === model && tags.includes(tag));
+    return endpoints.length > 0 && endpoints.every(({ supported_parameters }) => supported_parameters?.includes(parameter));
+  }
+
   /** List the models that a review can use: at least one endpoint is private and can answer in a fixed form. */
   async list(signal: AbortSignal): Promise<{ id: string; name: string }[]> {
     const endpoints = await this.load(signal);
