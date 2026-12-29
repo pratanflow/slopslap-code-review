@@ -1303,4 +1303,4 @@ The following boundaries clarify how the approved decisions apply to the MVP.
 | OQ-08 | Do the terms of Anthropic and OpenAI allow automatic reviews with the subscription of the user? | Before a public release. See [ADR 0021](adr/0021-use-installed-ai-tools.md). | FR-SETUP-003 |
 | OQ-09 | Can Claude Code and Codex be limited so that code under review has no effect on the machine? | Resolved on 2026-12-28 for the [checked versions](setup.md#check-the-installed-ai-tools). Repeat for new versions. | NFR-SEC-009 |
 | OQ-10 | Does GitHub accept a GitHub App whose addresses are on the user's own machine, without a webhook? | First installation with the real GitHub. See [ADR 0022](adr/0022-ask-github-for-changes.md). | FR-SETUP-002 |
-| OQ-11 | Under which license may others install Slopslap? | Decision of the owner before a public release | FR-SETUP-001 |
+| OQ-11 | Under which license may others install Slopslap? | Resolved on 2026-12-29: the [Apache License 2.0](../LICENSE). | FR-SETUP-001 |

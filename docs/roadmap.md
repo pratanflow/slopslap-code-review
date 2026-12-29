@@ -257,9 +257,9 @@ Each milestone names its direct dependencies. Acceptance criteria describe obser
 
 **Acceptance criteria.** On a clean Linux machine without a public address, a user goes from the install command to a published review without editing a file. Hostile instructions in a pull request neither read a file nor run a command. An update during a review produces one summary.
 
-**Definition of done.** Record the tested systems and versions of the AI tools, and the skipped checks. Before others are invited to install it, resolve the terms of the providers and the license (OQ-08 and OQ-11).
+**Definition of done.** Record the tested systems and versions of the AI tools, and the skipped checks. Before others are invited to install it, resolve the terms of the providers (OQ-08). The license (OQ-11) is chosen.
 
-**Still open.** One installation with the real GitHub and a real AI account, and the decisions in OQ-08, OQ-10, and OQ-11. The [evidence](setup.md#19-m13-evidence) so far uses a simulated GitHub and AI.
+**Still open.** One installation with the real GitHub and a real AI account, and the decisions in OQ-08 and OQ-10. The [evidence](setup.md#19-m13-evidence) so far uses a simulated GitHub and AI.
 
 **Traceability.** FR-SETUP-001 through FR-SETUP-005, NFR-PERF-006, NFR-SEC-009.
 

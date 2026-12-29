@@ -31,7 +31,7 @@ Use option 3.
 - The installer prints a link with a setup code that works once. The code is in the part of the address after `#`, which browsers do not send to servers, so it reaches no log. The page sends it to the API and removes it from the address. Setup needs this code, so a stranger who finds the address first cannot take over the installation.
 - There is no separate password. Setup connects GitHub, and the first GitHub account that signs in with the setup code becomes the operator. [Repository permissions](0001-use-github-repository-permissions.md) still decide who sees which review.
 - An update migrates the database first, as in [ADR 0019](0019-kustomize-and-migration-first-releases.md), and saves a backup before that.
-- The installer builds the images on the user's machine. Published images would be faster, but need a license and a release process first.
+- The installer builds the images on the user's machine. Published images would be faster, but need a release process first.
 - The worker is unpacked from its image together with Node.js, so both parts always have the same version, and the user does not install Node.js.
 - The private key of the backups stays in the settings on the machine, unlike in [ADR 0018](0018-encrypted-backups.md). Otherwise the user would have to keep a passphrase before the first start. The encryption still protects copies of the backups elsewhere.
 
@@ -45,7 +45,7 @@ The worker is the only part that calls a model, so only the worker has to run ou
 - Each installation holds its own data. The maintainer operates nothing for users and sees none of their reviews.
 - The worker has the rights of the user. [ADR 0021](0021-use-installed-ai-tools.md) limits what the AI tools may do.
 - The user is responsible for the machine, its disk encryption, and copies of the backups.
-- The [license](../../README.md#license) does not allow others to install Slopslap yet. The owner must choose one before a public release.
+- Others need a license to install Slopslap. Since 2026-12-29, it has the [Apache License 2.0](../../README.md#license).
 
 ## Revisit Conditions
 

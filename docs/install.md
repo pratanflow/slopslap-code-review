@@ -2,7 +2,7 @@
 
 Slopslap runs on your own Linux machine and reviews with the AI tool that is installed there. One command installs it, and you set it up in the browser. To work on Slopslap itself, read the [development setup](setup.md) instead.
 
-**Read this first.** Slopslap has [no license](../README.md#license) for others yet, and the [terms of the AI providers](adr/0021-use-installed-ai-tools.md#terms-of-the-providers) for automatic reviews are not clear. Until both are resolved, only the maintainer uses this installation.
+**Read this first.** The [terms of the AI providers](adr/0021-use-installed-ai-tools.md#terms-of-the-providers) are not clear about automatic reviews with a subscription. Check them for your account first. An API key in Claude Code, or OpenRouter, avoids the question. Slopslap has the [Apache License 2.0](../README.md#license) and comes without a warranty.
 
 ## What you need
 
