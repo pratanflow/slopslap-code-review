@@ -124,7 +124,15 @@ describe('FR-SETUP-002: before a GitHub App is connected', () => {
       public: false,
       redirect_url: 'http://localhost:3000/setup/github-app/created',
       callback_urls: ['http://localhost:3000/api/auth/callback/github'],
-      default_permissions: { contents: 'read', pull_requests: 'write' },
+    });
+    // GitHub rejects the whole description if it does not know one of the names.
+    expect(manifest.default_permissions).toEqual({
+      administration: 'read',
+      contents: 'read',
+      metadata: 'read',
+      pull_requests: 'write',
+      members: 'read',
+      emails: 'read',
     });
     expect(manifest).not.toHaveProperty('hook_attributes');
     expect(manifest.name.length).toBeLessThanOrEqual(34);

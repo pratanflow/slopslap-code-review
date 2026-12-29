@@ -16,7 +16,8 @@ const PERMISSIONS = {
   metadata: 'read',
   pull_requests: 'write',
   members: 'read',
-  email_addresses: 'read',
+  // GitHub's API calls it email_addresses, but rejects that name in the description of a new App.
+  emails: 'read',
 };
 
 /** GitHub did not accept the values, or could not be asked. The reason is safe to show. */
@@ -92,7 +93,7 @@ export async function checkEnteredApp(entered: Omit<GitHubAppSettings, 'slug' | 
   const hasAll = Object.entries(PERMISSIONS).every(
     // The API leaves out the permissions for accounts of users.
     ([name, level]) =>
-      name === 'email_addresses' || app.permissions[name] === level || (level === 'read' && app.permissions[name]),
+      name === 'emails' || app.permissions[name] === level || (level === 'read' && app.permissions[name]),
   );
   if (!hasAll) throw new RegistrationError('permissions');
   return { ...entered, slug: app.slug, clientId: app.client_id };
