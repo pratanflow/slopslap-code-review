@@ -23,6 +23,7 @@ describe('loadConfig', () => {
       redisUrl: env.REDIS_URL,
       apiUrl: env.API_URL,
       webUrl: env.WEB_URL,
+      domain: null,
       authSecret: env.BETTER_AUTH_SECRET,
       githubClientId: env.GITHUB_CLIENT_ID,
       githubClientSecret: env.GITHUB_CLIENT_SECRET,
@@ -51,6 +52,12 @@ describe('loadConfig', () => {
 
   it.each(['nobody', 'a@example.com,', 'a@b@c', '<a@example.com'])('rejects the address %j', (ALERT_EMAIL_TO) => {
     expect(() => loadConfig({ ...env, ...email, ALERT_EMAIL_TO })).toThrow(/^ALERT_EMAIL_TO must contain/);
+  });
+
+  it('reads the domain, and refuses anything else', () => {
+    const domain = { name: 'a.example.com', webUrl: 'https://a.example.com', apiUrl: 'https://a.example.com/backend' };
+    expect(loadConfig({ ...env, DOMAIN: 'a.example.com' }).domain).toEqual(domain);
+    expect(() => loadConfig({ ...env, DOMAIN: 'https://a.example.com' })).toThrow(/^DOMAIN must be a domain/);
   });
 
   it.each(['abc', '', '0', '65536', '3000.5', '-1'])('rejects PORT=%j', (PORT) => {

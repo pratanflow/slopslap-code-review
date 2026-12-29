@@ -542,6 +542,16 @@ model Installation {
   // When the dashboard asked which AI tools the machine has, and when a worker answered.
   scanRequestedAt     DateTime?
   scannedAt           DateTime?
+  // At which hour (UTC) the worker saves a backup every day. Null if it does not.
+  backupHour          Int?
+}
+
+// Somebody who may operate Slopslap, besides the person who set it up.
+model Operator {
+  // The numeric ID, because a name can change and then belong to somebody else.
+  githubId  String   @id
+  login     String
+  createdAt DateTime @default(now())
 }
 
 enum ReviewAi {
@@ -580,6 +590,59 @@ enum UpdateStep {
   backup
   migrate
   start
+  // Only a person at the terminal can do it, because it needs a password.
+  terminal
+  // It ended without a result, such as when the machine restarted.
+  interrupted
+}
+
+// What the worker says about its machine (ADR 0024). There is no row if the installer did not install Slopslap.
+model Machine {
+  id            Int       @id @default(1)
+  // When the worker last wrote this.
+  seenAt        DateTime
+  diskFreeBytes BigInt
+  // The newest first: a name, a size, and a time for each file.
+  backups       Json
+  // When a daily backup was last started, so that a failing one waits for the next day.
+  backupTriedAt DateTime?
+  // The last lines of each part, and when they were read. Null until an operator asks for them.
+  logs          Json?
+}
+
+// The last task that the machine got from the dashboard (ADR 0024). Updates have their own table.
+model MachineTask {
+  id          Int              @id @default(1)
+  kind        MachineTaskKind
+  // The new domain. Null to use none. Only for the kind "domain".
+  domain      String?
+  // Null once the worker has passed it on.
+  requestedAt DateTime?
+  status      UpdateStatus
+  // The current step, or the one that failed.
+  step        MachineTaskStep?
+  // Why no certificate was issued, in the words of the certificate authority.
+  detail      String?
+}
+
+enum MachineTaskKind {
+  domain
+  backup
+  restart
+  logs
+}
+
+enum MachineTaskStep {
+  // The machine has not started yet.
+  prepare
+  // Another program uses port 80 or 443.
+  ports
+  certificate
+  start
+  backup
+  logs
+  // Another command of Slopslap is running.
+  busy
   // Only a person at the terminal can do it, because it needs a password.
   terminal
   // It ended without a result, such as when the machine restarted.

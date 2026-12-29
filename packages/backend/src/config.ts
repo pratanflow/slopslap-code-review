@@ -67,6 +67,15 @@ export function parseOrigin(name: string, value: string | undefined): string {
   return url;
 }
 
+/** Where the proxy of the machine passes requests on to the API (deploy/linux/Caddyfile). */
+export const API_PREFIX = '/backend';
+
+/** Whether it is a host name with at least one dot, and nothing that a shell, a URL, or a settings file would misread. */
+export function isDomain(value: string): boolean {
+  const label = '[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?';
+  return value.length <= 253 && new RegExp(`^(${label}\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])$`).test(value);
+}
+
 // The key stays in its own file, so it can be mounted as a secret and never appears in the environment.
 export function readPrivateKey(value: string | undefined): KeyObject {
   const path = requireValue('GITHUB_APP_PRIVATE_KEY_PATH', value);

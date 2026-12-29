@@ -16,7 +16,7 @@ interface Props {
 export default async function TracePage({ params }: Props) {
   await connection();
   const { id } = await params;
-  const apiUrl = readApiUrl();
+  const apiUrl = await readApiUrl();
   return (
     <>
       <SessionHeader apiUrl={apiUrl} />

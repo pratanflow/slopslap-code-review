@@ -1,5 +1,6 @@
 # Everything except the worker, which runs outside of Docker to reach the AI tools of the user (ADR 0020).
-# slopslap.sh starts it with the values from settings.env. Every port only accepts connections from this machine.
+# slopslap.sh starts it with the values from settings.env. Every port only accepts connections from this
+# machine, except those of the proxy, which only runs if the operator chose a domain (ADR 0024).
 name: slopslap
 
 services:
@@ -47,6 +48,7 @@ services:
       REDIS_URL: redis://redis:6379
       API_URL: ${API_URL:?}
       WEB_URL: ${WEB_URL:?}
+      DOMAIN: ${DOMAIN:-}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
       INSTALLATION_KEY: ${INSTALLATION_KEY:?}
       SETUP_CODE: ${SETUP_CODE:?}
@@ -72,12 +74,28 @@ services:
     restart: unless-stopped
     environment:
       API_URL: ${API_URL:?}
+      DOMAIN: ${DOMAIN:-}
     ports:
       - '127.0.0.1:${WEB_PORT:?}:3000'
     logging: *logging
     healthcheck:
       <<: *healthcheck
       test: ['CMD', 'node', '-e', "fetch('http://localhost:3000/').then(({ ok }) => process.exit(ok ? 0 : 1), () => process.exit(1))"]
+
+  proxy:
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificates. Without them, each start would ask for new ones, and their number is limited.
+      - proxy-data:/data
+    logging: *logging
 
   # Only for single commands: migrate, back up, and restore.
   operations:
@@ -94,3 +112,4 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  proxy-data:

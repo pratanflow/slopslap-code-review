@@ -1,6 +1,6 @@
 'use client';
 
-import { Activity, FolderGit2, Sparkles } from 'lucide-react';
+import { Activity, FolderGit2, Settings, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -24,11 +24,13 @@ const LINKS = [
   { label: 'Repositories', href: '/', icon: FolderGit2, isForOperators: false },
   { label: 'AI', href: '/operations/ai', icon: Sparkles, isForOperators: true },
   { label: 'Operations', href: '/operations', icon: Activity, isForOperators: true },
+  { label: 'Settings', href: '/settings', icon: Settings, isForOperators: true },
 ];
 
 /** Find the link of a page. The pages of the operator share the start of their address. */
 export function findLink(path: string): string | undefined {
   if (path === '/' || path.startsWith('/repositories')) return '/';
+  if (path.startsWith('/settings')) return '/settings';
   if (path.startsWith('/operations/ai')) return '/operations/ai';
   return path.startsWith('/operations') ? '/operations' : undefined;
 }
@@ -69,7 +71,7 @@ export function SiteHeader({ apiUrl, user, hasLinks = true }: Props) {
                 href={href}
                 aria-current={href === current ? 'page' : undefined}
                 className={cn(
-                  'flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full px-3.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-zinc-400 sm:flex-none [&_svg]:size-4',
+                  'flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-zinc-400 sm:flex-none sm:px-3.5 [&_svg]:hidden sm:[&_svg]:block sm:[&_svg]:size-4',
                   href === current ? 'bg-zinc-200 font-medium text-zinc-900' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900',
                 )}
               >

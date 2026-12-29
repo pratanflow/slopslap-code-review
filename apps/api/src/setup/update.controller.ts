@@ -42,6 +42,8 @@ export class UpdateController {
   async update(@Req() request: Request): Promise<void> {
     const session = await this.auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
     await this.prisma.$transaction(async (tx) => {
+      // The machine does one thing at a time.
+      if (await tx.machineTask.count({ where: { status: 'running' } })) throw new ConflictException();
       const { count } = await tx.softwareUpdate.updateMany({
         where: { id: 1, releaseTag: { not: null }, OR: [{ status: null }, { status: { not: 'running' } }] },
         data: { requestedAt: new Date(), status: 'running', step: 'download' },

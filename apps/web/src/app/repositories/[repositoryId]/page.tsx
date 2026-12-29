@@ -14,7 +14,7 @@ interface Props {
 
 export default async function RepositoryPage({ params, searchParams }: Props) {
   const [{ repositoryId }, { after }] = await Promise.all([params, searchParams]);
-  const apiUrl = readApiUrl();
+  const apiUrl = await readApiUrl();
   return (
     <>
       <SessionHeader apiUrl={apiUrl} />

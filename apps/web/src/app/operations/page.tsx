@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Operations · Slopslap' };
 export default async function OperationsPage() {
   // Read API_URL when the server runs, not when it is built.
   await connection();
-  const apiUrl = readApiUrl();
+  const apiUrl = await readApiUrl();
   return (
     <>
       <SessionHeader apiUrl={apiUrl} />

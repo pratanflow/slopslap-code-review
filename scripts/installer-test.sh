@@ -150,12 +150,66 @@ expect 'is running again'
 expect_version next
 ok 'a failed update from the dashboard leaves the previous version running'
 
+# Ask for something else, as the settings in the dashboard do: request_task <content> <expected state>
+request_task() {
+  rm -f "$home/update/task-state" "$home/update/detail"
+  printf %s "$1" >"$work/request"
+  mv "$work/request" "$home/update/request"
+  waited=0
+  until [ ! -e "$home/update/request" ] && grep -qE '^(finished|failed)' "$home/update/task-state" 2>/dev/null; do
+    [ "$waited" -lt 180 ] || fail "\"$1\" did not end"
+    sleep 1
+    waited=$((waited + 1))
+  done
+  # The service must end before it notices another request.
+  while [ "$(systemctl show -P ActiveState slopslap-update)" = activating ]; do sleep 1; done
+  cp "$home/update/output" "$work/output"
+  [ "$(cat "$home/update/task-state")" = "$2" ] || fail "\"$1\" ended with $(cat "$home/update/task-state")"
+}
+set_test_environment() {
+  printf '[Service]\nEnvironment="SLOPSLAP_CERTIFICATE_SECONDS=20" "CURL_CA_BUNDLE=%s"\n' "$1" |
+    sudo tee /etc/systemd/system/slopslap-update.service.d/test.conf >/dev/null
+  sudo systemctl daemon-reload
+}
+domain=slopslap.localhost
+at_domain() { curl -fsS --noproxy '*' --cacert "$work/root.crt" --resolve "$domain:443:127.0.0.1" "https://$domain$1"; }
+
+set_test_environment ''
+request_task "domain $domain" 'failed certificate'
+[ "$(docker ps -q --filter name=slopslap-proxy)" = '' ] || fail 'the proxy still runs'
+if grep -q "$domain" "$home/config/settings.env"; then fail 'the domain was saved'; fi
+expect_version next
+ok 'a domain without a certificate that others trust changes nothing'
+
+docker run --rm -v slopslap_proxy-data:/data "$(sed -n 's/.*image: \(caddy:.*\)/\1/p' deploy/linux/compose.yaml)" \
+  cat /data/caddy/pki/authorities/local/root.crt >"$work/root.crt"
+set_test_environment "$work/root.crt"
+request_task "domain $domain" finished
+expect_version next
+at_domain /setup | grep -q '<title>' || fail 'the dashboard does not answer at the domain'
+at_domain /backend/health >/dev/null || fail 'the API does not answer at the domain'
+ok 'a domain serves the dashboard and the API, and localhost keeps working'
+
+backups=$(find "$home/backups" -name '*.backup' | wc -l)
+request_task backup finished
+[ "$(find "$home/backups" -name '*.backup' | wc -l)" = $((backups + 1)) ] || fail 'there is no new backup'
+request_task 'domain a.example.com;reboot' 'failed prepare'
+request_task uninstall 'failed prepare'
+expect_version next
+ok 'the dashboard can save a backup, and cannot run other commands'
+
 request_update last finished
 expect_version last
 [ "$(cat "$home/config/path")" = "$path" ] || fail 'the update forgot where the AI tools are'
 [ "$(psql 'SELECT id FROM "Repository"')" = kept ] || fail 'the requested update lost data'
 [ "$(systemctl show -P NoNewPrivileges slopslap-update)" = yes ] || fail 'the update could use sudo'
+at_domain /backend/health >/dev/null || fail 'the update forgot the domain'
 ok 'an update from the dashboard needs no password'
+
+"$slopslap" domain off >"$work/output" 2>&1 || fail 'the removal of the domain'
+[ "$(docker ps -q --filter name=slopslap-proxy)" = '' ] || fail 'the proxy still runs without a domain'
+expect_version last
+ok 'without the domain, Slopslap only listens on this machine again'
 
 "$slopslap" uninstall >"$work/output" 2>&1 || fail 'the removal'
 [ "$(docker ps -q --filter name=slopslap-)" = '' ] || fail 'containers still run'

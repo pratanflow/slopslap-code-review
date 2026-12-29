@@ -24,6 +24,7 @@ The [software requirements](requirements.md) define acceptance criteria. [Sectio
 | Every request goes through OpenRouter | Claude Code, Codex, or OpenRouter. | [0021](adr/0021-use-installed-ai-tools.md) |
 | GitHub sends webhooks | Slopslap asks GitHub about once a minute. Webhooks are optional. | [0022](adr/0022-ask-github-for-changes.md) |
 | Only a terminal can install a new version | The dashboard shows a new release, and the operator installs it there. | [0023](adr/0023-update-from-the-dashboard.md) |
+| A domain, backups, and logs need a terminal | The operator changes them in the dashboard. Caddy gets the certificate. | [0024](adr/0024-settings-of-the-machine.md) |
 
 [Section 15](#15-deployment-architecture) shows the installation.
 
@@ -524,7 +525,7 @@ flowchart TB
     worker -.-> router["OpenRouter<br/>as an alternative"]
 ```
 
-The ports are only open on the machine itself. An update builds the new version, saves a backup, migrates the database, and then replaces the API, dashboard, and worker. If the new version does not start, the previous one runs again with the migrated database.
+The ports are only open on the machine itself. If the operator chooses a domain, Caddy also listens on ports 80 and 443 for everybody. It passes `/backend` to the API and everything else to the dashboard. An update builds the new version, saves a backup, migrates the database, and then replaces the API, dashboard, and worker. If the new version does not start, the previous one runs again with the migrated database.
 
 **Update from the dashboard.** A systemd service of the machine does the work, because the update replaces all other parts ([ADR 0023](adr/0023-update-from-the-dashboard.md)). `SoftwareUpdate` holds the newest release, the request, and the progress.
 
@@ -546,6 +547,8 @@ sequenceDiagram
     Note over A,W: Both are replaced
     W->>D: Report the result of the update
 ```
+
+**Settings of the machine.** A domain, a backup, a restart, and the logs take the same way ([ADR 0024](adr/0024-settings-of-the-machine.md)). `MachineTask` holds the last task, and the file holds its name instead of nothing. The worker also saves the free space and the list of backups in `Machine`, so the API never reads the disk. `Operator` lists the operators whom others have added.
 
 ### Kubernetes
 
@@ -622,6 +625,7 @@ The decision records explain the alternatives considered and when to revisit eac
 | Removal | Apply the 720-hour disconnect window to confirmed removal. | [0009](adr/0009-repository-removal-recovery.md) |
 | Installation | Docker Compose and a systemd service on one Linux machine. Replaces Kubernetes for a hosted beta. | [0020](adr/0020-self-hosted-on-one-linux-machine.md), before [0010](adr/0010-kubernetes-for-early-beta.md) |
 | Updates | A systemd service installs the newest GitHub release when the operator asks for it in the dashboard. | [0023](adr/0023-update-from-the-dashboard.md) |
+| Settings of the machine | The same service changes the domain and saves backups. Caddy serves the domain with HTTPS. | [0024](adr/0024-settings-of-the-machine.md) |
 | GitHub events | Ask GitHub regularly, with webhooks as an option. One GitHub App for each installation. | [0022](adr/0022-ask-github-for-changes.md) |
 | Sign-in and sessions | Use Better Auth with GitHub sign-in and PostgreSQL sessions. | [0014](adr/0014-use-better-auth-for-sign-in.md) |
 | Live review retrieval | Read the diff and selected files by commit through the GitHub API. Keep them in memory. | [0015](adr/0015-selective-retrieval-for-live-reviews.md) |

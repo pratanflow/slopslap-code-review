@@ -37,7 +37,7 @@ export class AvailabilityChecks implements OnApplicationShutdown {
 
   async run(now: Date): Promise<void> {
     const minute = new Date(Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS);
-    const [page, ready] = await Promise.all([this.ask(this.config.webUrl), this.ask(`${this.config.apiUrl}/health/ready`)]);
+    const [page, ready] = await Promise.all([this.ask(this.config.webCheckUrl), this.ask(`${this.config.apiUrl}/health/ready`)]);
     const { dashboard, reviews } = parseReady(ready?.body);
     const check = { minute, dashboard: page?.ok === true && dashboard, reviews };
     if (!check.dashboard || !check.reviews) {

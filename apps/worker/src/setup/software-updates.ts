@@ -1,11 +1,11 @@
-import { execFile } from 'node:child_process';
-import { readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { CONFIG, describeError, PrismaService, UpdateStatus, UpdateStep } from '@slopslap/backend';
 import type { WorkerBaseConfig } from '../config/config.js';
 import { findRelease } from './find-release.js';
+import { isServiceBusy, readRequest, readText, requestWork } from './machine-service.js';
 
 const INTERVAL_MS = 3 * 1000;
 const RELEASE_INTERVAL_MS = 60 * 60 * 1000;
@@ -19,9 +19,8 @@ interface Progress {
 
 /**
  * Tells the dashboard about new releases, and passes its request for an update on to a service of the machine
- * (ADR 0023). The worker cannot update Slopslap itself, because the update replaces the worker. The two share a
- * directory: the file "request" asks for the update, and the file "state" has its progress. deploy/linux/slopslap.sh
- * has the other side.
+ * (ADR 0023). The worker cannot update Slopslap itself, because the update replaces the worker. The file "state" has the
+ * progress.
  */
 @Injectable()
 export class SoftwareUpdates implements OnApplicationShutdown {
@@ -53,9 +52,8 @@ export class SoftwareUpdates implements OnApplicationShutdown {
       const data = { version, releaseTag: null, releaseName: null, releaseNotes: null };
       saved = await this.prisma.softwareUpdate.upsert({ where: { id: 1 }, create: data, update: data });
     }
-    if (saved.requestedAt) {
-      // It is empty, so the dashboard cannot choose what is installed.
-      await writeFile(this.path('request'), '');
+    // The request has no content, so the dashboard cannot choose what is installed.
+    if (saved.requestedAt && (await requestWork(this.config.updates!.directory))) {
       await this.prisma.softwareUpdate.update({ where: { id: 1 }, data: { requestedAt: null } });
     }
     const progress = await this.readProgress();
@@ -94,21 +92,22 @@ export class SoftwareUpdates implements OnApplicationShutdown {
   }
 
   private async readProgress(): Promise<Progress> {
-    const requestedAt = await stat(this.path('request')).then(({ mtimeMs }) => mtimeMs, ignoreMissing);
-    if (requestedAt !== undefined) {
-      if (Date.now() - requestedAt < UNNOTICED_MS) return { status: 'running', step: 'download' };
+    const request = await readRequest(this.config.updates!.directory);
+    // Another task has a word in its request.
+    if (request?.task === '') {
+      if (request.ageMs < UNNOTICED_MS || (await isServiceBusy())) return { status: 'running', step: 'download' };
       await rm(this.path('request'), { force: true });
       return this.interrupt();
     }
     const progress = await this.readState();
-    if (progress.status !== 'running' || (await isUpdating())) return progress;
+    if (progress.status !== 'running' || (await isServiceBusy())) return progress;
     // It may have ended between the two questions.
     const last = await this.readState();
     return last.status === 'running' ? this.interrupt() : last;
   }
 
   private async readState(): Promise<Progress> {
-    const text = (await readFile(this.path('state'), 'utf8').catch(ignoreMissing)) ?? '';
+    const text = await readText(this.config.updates!.directory, 'state');
     const [status, step] = text.trim().split(' ');
     return {
       status: Object.values(UpdateStatus).find((name) => name === status) ?? null,
@@ -124,18 +123,4 @@ export class SoftwareUpdates implements OnApplicationShutdown {
   private path(name: 'request' | 'state'): string {
     return join(this.config.updates!.directory, name);
   }
-}
-
-function ignoreMissing(error: NodeJS.ErrnoException): undefined {
-  if (error.code !== 'ENOENT') throw error;
-}
-
-/** Whether the service that updates Slopslap runs. systemd calls it "activating" until it has finished. */
-function isUpdating(): Promise<boolean> {
-  return new Promise((resolve) => {
-    // It also reports the other states with an exit code.
-    execFile('systemctl', ['is-active', 'slopslap-update.service'], (_, output) =>
-      resolve(output.trim() === 'activating'),
-    );
-  });
 }

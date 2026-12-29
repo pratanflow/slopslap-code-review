@@ -1,7 +1,9 @@
 import {
+  API_PREFIX,
   type BackendConfig,
   ConfigError,
   type GitHubAppSettings,
+  isDomain,
   parseDatabaseUrl,
   parseOrigin,
   parsePrivateKey,
@@ -19,6 +21,8 @@ export interface BaseConfig {
   redisUrl: string;
   apiUrl: string;
   webUrl: string;
+  /** Where the dashboard and the API are reachable as well, if the operator chose a domain (ADR 0024). */
+  domain: DomainAddress | null;
   authSecret: string;
   /** Set if the operator connects GitHub and chooses the AI in the browser. Null if the environment has everything. */
   setup: SetupSecrets | null;
@@ -26,6 +30,13 @@ export interface BaseConfig {
   operatorGithubIds: string[];
   /** Null if alerts only appear on the operations page. */
   alertEmail: AlertEmail | null;
+}
+
+export interface DomainAddress {
+  name: string;
+  webUrl: string;
+  /** With a path, because both share the domain. */
+  apiUrl: string;
 }
 
 export interface SetupSecrets {
@@ -60,6 +71,7 @@ export function loadBaseConfig(env: NodeJS.ProcessEnv): BaseConfig {
     redisUrl: parseRedisUrl(env.REDIS_URL),
     apiUrl: parseOrigin('API_URL', env.API_URL),
     webUrl: parseOrigin('WEB_URL', env.WEB_URL),
+    domain: env.DOMAIN ? describeDomain(env.DOMAIN) : null,
     authSecret: parseSecret('BETTER_AUTH_SECRET', env.BETTER_AUTH_SECRET),
     setup: readSetupSecrets(env),
     operatorGithubIds: parseGithubIds('OPERATOR_GITHUB_IDS', env.OPERATOR_GITHUB_IDS),
@@ -92,6 +104,11 @@ export function addGitHubApp(base: BaseConfig, app: GitHubAppSettings): Config {
     githubAppPrivateKey: parsePrivateKey(app.privateKey),
     githubWebhookSecret: app.webhookSecret,
   };
+}
+
+export function describeDomain(name: string): DomainAddress {
+  if (!isDomain(name)) throw new ConfigError('DOMAIN must be a domain, such as slopslap.example.com.');
+  return { name, webUrl: `https://${name}`, apiUrl: `https://${name}${API_PREFIX}` };
 }
 
 function readSetupSecrets(env: NodeJS.ProcessEnv): SetupSecrets | null {
