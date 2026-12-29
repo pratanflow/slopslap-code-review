@@ -25,8 +25,8 @@ const POLL_MS = 300;
 export function installTool(name: ToolName, signal: AbortSignal): Promise<boolean> {
   const { done } = start('bash', ['-o', 'pipefail', '-c', INSTALLERS[name]], {
     signal: AbortSignal.any([signal, AbortSignal.timeout(INSTALL_TIMEOUT_MS)]),
-    // The installer asks nothing then.
-    env: { ...pickVariables([]), CI: '1' },
+    // Codex would otherwise ask whether to start.
+    env: { ...pickVariables([]), CODEX_NON_INTERACTIVE: '1' },
   });
   return done;
 }
