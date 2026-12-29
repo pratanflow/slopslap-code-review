@@ -2,7 +2,6 @@
 
 import { Dashboard } from '@/components/dashboard';
 import InlineAlert from '@/components/kokonutui/inline-alert';
-import Loader from '@/components/kokonutui/loader';
 import { Logo } from '@/components/logo';
 import { SignInButton } from '@/components/sign-in-button';
 import { useWorkspace } from '@/components/workspace';
@@ -32,7 +31,7 @@ export function SessionPanel({ apiUrl, signInFailed }: Props) {
   return (
     <>
       {message && <InlineAlert role="alert" tone="error" title={message} className="mb-6" />}
-      {user ? <Dashboard /> : <Loader size="sm" title="Checking your session…" className="min-h-80" />}
+      <Dashboard />
     </>
   );
 }

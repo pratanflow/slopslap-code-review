@@ -4,6 +4,8 @@ import { Activity, FolderGit2, LayoutDashboard, type LucideIcon, Plus, Settings,
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { Skeleton } from '@/components/affectui/skeleton';
+import { Tooltip } from '@/components/affectui/tooltip';
 import { StatusMark } from '@/components/kokonutui/ai-test-results';
 import { Logo } from '@/components/logo';
 import { useWorkspace } from '@/components/workspace';
@@ -18,7 +20,7 @@ const ROW =
 
 /** Every page is one click away. What the user is looking at now also shows its parts. */
 export function AppSidebar() {
-  const { user, overview } = useWorkspace();
+  const { user, overview, overviewError } = useWorkspace();
   const path = usePathname() ?? '/';
   const current = readRepositoryId(path);
   return (
@@ -39,17 +41,26 @@ export function AppSidebar() {
           title="Repositories"
           action={
             user && (
-              <Link
-                href="/repositories/new"
-                aria-label="Add repository"
-                title="Add repository"
-                className="flex size-6 items-center justify-center rounded-md text-zinc-500 outline-none hover:bg-zinc-200 hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-400"
-              >
-                <Plus aria-hidden className="size-3.5" />
-              </Link>
+              <Tooltip content="Add repository" side="right">
+                <Link
+                  href="/repositories/new"
+                  aria-label="Add repository"
+                  className="flex size-6 items-center justify-center rounded-md text-zinc-500 outline-none hover:bg-zinc-200 hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-400"
+                >
+                  <Plus aria-hidden className="size-3.5" />
+                </Link>
+              </Tooltip>
             )
           }
         >
+          {!overview &&
+            overviewError === undefined &&
+            [96, 64, 80].map((width) => (
+              <li key={width} aria-hidden className={ROW}>
+                <Skeleton width={16} height={16} radius={4} />
+                <Skeleton width={width} height={10} />
+              </li>
+            ))}
           {overview?.repositories.length === 0 && <li className="px-2.5 py-1 text-[13px] text-zinc-500">None yet</li>}
           {overview &&
             sortByUrgency(overview.repositories).map((repository) => (

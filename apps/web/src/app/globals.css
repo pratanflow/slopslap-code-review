@@ -120,6 +120,24 @@
     --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* The colors of the components from affectUI. */
+:root {
+    --aui-font: var(--font-sans);
+    --aui-font-mono: var(--font-geist-mono);
+    --aui-ink: var(--color-zinc-900);
+    --aui-muted: var(--color-zinc-600);
+    --aui-placeholder: var(--color-zinc-400);
+    --aui-border: var(--color-zinc-200);
+    --aui-subtle: var(--color-zinc-200);
+    --aui-surface: #ffffff;
+    --aui-focus: var(--color-zinc-400);
+    --aui-radius: 7px;
+}
+
+.dark {
+    --aui-surface: var(--color-zinc-300);
+}
+
 /* The components name the shades of the light theme. The dark theme turns the scales around, so that each shade keeps
    its role: "white" is a card, zinc-900 is the main text, and rose-50 with rose-700 is a readable warning. */
 .dark {

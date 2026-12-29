@@ -1,5 +1,6 @@
 import { Settings } from 'lucide-react';
 import Link from 'next/link';
+import { Tooltip } from '@/components/affectui/tooltip';
 import { Panel, Stat, StatusMark } from '@/components/kokonutui/ai-test-results';
 import { Time, toneOf } from '@/components/review-status';
 import { SEVERITIES } from '@/components/severities';
@@ -64,15 +65,13 @@ export function RepositoryTable({ repositories, tokenUsage }: Props) {
               <td className="w-0 text-right">
                 {repository.permission === 'admin' && (
                   // Above the link of the row.
-                  <Button asChild variant="ghost" size="icon-sm" className="relative z-10 -my-1 text-zinc-600">
-                    <Link
-                      href={`/repositories/${repository.id}/settings`}
-                      aria-label={`Settings of ${fullName(repository)}`}
-                      title="Settings"
-                    >
-                      <Settings aria-hidden />
-                    </Link>
-                  </Button>
+                  <Tooltip content={`Settings of ${fullName(repository)}`}>
+                    <Button asChild variant="ghost" size="icon-sm" className="relative z-10 -my-1 text-zinc-600">
+                      <Link href={`/repositories/${repository.id}/settings`} aria-label={`Settings of ${fullName(repository)}`}>
+                        <Settings aria-hidden />
+                      </Link>
+                    </Button>
+                  </Tooltip>
                 )}
               </td>
             </tr>

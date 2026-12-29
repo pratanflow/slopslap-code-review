@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { CodeBlock } from '@/components/affectui/code-block';
 import { StatusMark } from '@/components/kokonutui/ai-test-results';
 import InlineAlert from '@/components/kokonutui/inline-alert';
 import SmoothTab from '@/components/kokonutui/smooth-tab';
@@ -87,10 +88,12 @@ function Logs({ logs }: { logs: NonNullable<Machine['logs']> }) {
   const titles = { worker: 'Worker', api: 'API', proxy: 'Domain' };
   return (
     <SmoothTab label="Part" items={parts.map((id) => ({ id, title: titles[id] }))} value={part} onValueChange={setPart}>
-      <p className="mb-2 text-[13px] text-zinc-600">The last lines at {readAt}, the newest at the end.</p>
-      <pre tabIndex={0} className="max-h-96 overflow-auto rounded-xl bg-zinc-100 p-3 text-xs whitespace-pre-wrap break-all text-zinc-800">
-        {logs[part as (typeof parts)[number]]}
-      </pre>
+      <CodeBlock
+        code={logs[part as (typeof parts)[number]]}
+        filename={`The last lines at ${readAt}, the newest at the end`}
+        maxHeight={384}
+        wrap
+      />
     </SmoothTab>
   );
 }

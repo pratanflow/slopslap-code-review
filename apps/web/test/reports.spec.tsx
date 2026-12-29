@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ReportSkeleton } from '../src/components/skeletons.js';
 import { LoadStatus } from '../src/components/load-status.js';
 import { ReportView } from '../src/components/report-view.js';
 import { ReviewTable } from '../src/components/review-table.js';
@@ -241,6 +242,16 @@ describe('FR-AUTH-002: end of access', () => {
       `${api}/repositories/..%2Fme/reviews/a%3Fb`,
       `${api}/repositories/r1/reviews?after=a%26b`,
     ]);
+  });
+
+  it('tells a screen reader what loads behind the gray shapes', () => {
+    const show = (isLoaded: boolean, error?: Error) =>
+      renderToStaticMarkup(
+        <LoadStatus apiUrl="http://api.test" subject="the report" isLoaded={isLoaded} error={error} skeleton={<ReportSkeleton />} />,
+      );
+    expect(show(false)).toMatch(/role="status" aria-busy="true" aria-label="Loading the report"/);
+    expect(show(true)).toBe('');
+    expect(show(false, new Error('x'))).not.toContain('aria-busy');
   });
 
   it('offers to sign in only to visitors who are signed out', () => {

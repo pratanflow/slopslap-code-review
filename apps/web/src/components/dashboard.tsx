@@ -10,6 +10,7 @@ import { LoadStatus } from '@/components/load-status';
 import { OverviewView } from '@/components/overview-view';
 import { RepositoryTable } from '@/components/repository-table';
 import { ReviewTable } from '@/components/review-table';
+import { CardsSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { useWorkspace } from '@/components/workspace';
 import { fullName } from '@/lib/repositories';
@@ -34,7 +35,13 @@ export function Dashboard() {
         </Button>
       </div>
       {(!overview || overviewError !== undefined) && (
-        <LoadStatus apiUrl={apiUrl} subject="your repositories" isLoaded={overview !== undefined} error={overviewError} />
+        <LoadStatus
+          apiUrl={apiUrl}
+          subject="your repositories"
+          isLoaded={overview !== undefined}
+          error={overviewError}
+          skeleton={<CardsSkeleton />}
+        />
       )}
       {overview?.incomplete && (
         <InlineAlert tone="warning" title="Some repositories may be missing">

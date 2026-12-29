@@ -10,6 +10,7 @@ import { LoadStatus } from '@/components/load-status';
 import { ReviewRequest } from '@/components/review-request';
 import { toneOf } from '@/components/review-status';
 import { ReviewTable } from '@/components/review-table';
+import { ListSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { usePolled } from '@/hooks/use-polled';
 import {
@@ -71,7 +72,13 @@ export function ReviewHistory({ apiUrl, repositoryId, after }: Props) {
           </Panel>
         </div>
       )}
-      <LoadStatus apiUrl={apiUrl} subject="the reviews" isLoaded={data !== undefined} error={error} />
+      <LoadStatus
+        apiUrl={apiUrl}
+        subject="the reviews"
+        isLoaded={data !== undefined}
+        error={error}
+        skeleton={<ListSkeleton className="mt-6" />}
+      />
       {data?.reviews.length === 0 && !isRequesting && (
         <StackedEmptyState
           className="py-20"

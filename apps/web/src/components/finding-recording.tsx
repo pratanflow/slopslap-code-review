@@ -1,3 +1,4 @@
+import { CodeBlock } from '@/components/affectui/code-block';
 import VideoPlayer from '@/components/kokonutui/video-player';
 import { Fold } from '@/components/ui/fold';
 import type { Recording } from '@/lib/reports';
@@ -24,23 +25,15 @@ export function FindingRecording({ recording, links }: Props) {
           The code of this revision ran in a sandbox. The AI wrote the script, which replaces servers and other parts.
         </p>
         <Fold title="Show the script" className="mt-2 text-[13px]">
-          <Code>{script}</Code>
-          {stubs.map(({ specifier, code }) => (
-            <div key={specifier}>
-              <p className="mt-2 text-zinc-600">
-                Instead of <code className="font-mono">{specifier}</code>
-              </p>
-              <Code>{code}</Code>
-            </div>
-          ))}
+          {/* The styles of the component win over a margin in its class name. */}
+          <div className="mt-1 flex flex-col gap-3">
+            <CodeBlock code={script} language="js" maxHeight={320} />
+            {stubs.map(({ specifier, code }) => (
+              <CodeBlock key={specifier} code={code} filename={`Instead of ${specifier}`} language="js" maxHeight={320} />
+            ))}
+          </div>
         </Fold>
       </figcaption>
     </figure>
-  );
-}
-
-function Code({ children }: { children: string }) {
-  return (
-    <pre className="mt-1 max-h-80 overflow-auto rounded-lg bg-zinc-50 p-3 font-mono text-[12px] text-zinc-700">{children}</pre>
   );
 }

@@ -3,9 +3,11 @@
 import { ArrowUpRight, Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useCallback, useState } from 'react';
+import { SegmentedControl } from '@/components/affectui/segmented-control';
 import { AlertList } from '@/components/alert-list';
 import { AuditList } from '@/components/audit-list';
 import SmoothTab from '@/components/kokonutui/smooth-tab';
+import { CardsSkeleton } from '@/components/skeletons';
 import { LoadStatus } from '@/components/load-status';
 import { OperationsView, Section } from '@/components/operations-view';
 import { Button } from '@/components/ui/button';
@@ -13,7 +15,7 @@ import { usePolled } from '@/hooks/use-polled';
 import { fetchOperations } from '@/lib/operations';
 import { AccessError } from '@/lib/request';
 
-const PERIODS = [7, 30, 90];
+const PERIODS = ['7', '30', '90'].map((value) => ({ value, label: `${value} days` }));
 const PARTS = [
   { id: 'performance', title: 'Performance' },
   { id: 'failures', title: 'Failures' },
@@ -27,7 +29,9 @@ export function OperationsPanel({ apiUrl }: { apiUrl: string }) {
   const [part, setPart] = useState<(typeof PARTS)[number]['id']>('performance');
   const load = useCallback(() => fetchOperations(apiUrl, period), [apiUrl, period]);
   const { data, error } = usePolled(load, isActive);
-  const status = <LoadStatus apiUrl={apiUrl} subject="the numbers" isLoaded={data !== undefined} error={error} />;
+  const status = (
+    <LoadStatus apiUrl={apiUrl} subject="the numbers" isLoaded={data !== undefined} error={error} skeleton={<CardsSkeleton />} />
+  );
   // Say nothing else to users who may not see this page.
   if (error instanceof AccessError) return status;
   return (
@@ -37,7 +41,7 @@ export function OperationsPanel({ apiUrl }: { apiUrl: string }) {
           <h1 className="text-2xl font-semibold tracking-tight">Operations</h1>
           <p className="mt-1 text-sm text-zinc-600">How Slopslap and its models perform, across all repositories.</p>
         </div>
-        <PeriodSwitch value={period} onValueChange={setPeriod} />
+        <SegmentedControl aria-label="Period" options={PERIODS} value={String(period)} onChange={(days) => setPeriod(Number(days))} />
       </div>
       {data && <AlertList apiUrl={apiUrl} alerts={data.alerts} />}
       <SmoothTab label="Part" items={[...PARTS]} value={part} onValueChange={(id) => setPart(id as typeof part)}>
@@ -58,24 +62,6 @@ export function OperationsPanel({ apiUrl }: { apiUrl: string }) {
         )}
       </SmoothTab>
     </>
-  );
-}
-
-function PeriodSwitch({ value, onValueChange }: { value: number; onValueChange: (days: number) => void }) {
-  return (
-    <div role="group" aria-label="Period" className="flex rounded-lg bg-zinc-200/60 p-1">
-      {PERIODS.map((days) => (
-        <button
-          key={days}
-          type="button"
-          aria-pressed={days === value}
-          onClick={() => onValueChange(days)}
-          className="rounded-md px-2.5 py-1 text-[13px] font-medium text-zinc-600 outline-none transition-colors hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-400 aria-pressed:bg-white aria-pressed:text-zinc-900 aria-pressed:shadow-xs"
-        >
-          {days} days
-        </button>
-      ))}
-    </div>
   );
 }
 
