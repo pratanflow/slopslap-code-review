@@ -16,6 +16,8 @@ Slopslap runs on your own Linux machine and reviews with the AI tool that is ins
 
 You need no Node.js, no domain, and no open port.
 
+**On Windows with WSL:** Keep an Ubuntu window open while you use Slopslap. Without one, WSL can stop, and Slopslap stops with it. It starts again when you open Ubuntu, and then finds the changes that it missed.
+
 ## Install
 
 ```sh
@@ -109,6 +111,7 @@ curl -fsSL https://raw.githubusercontent.com/pratanflow/slopslap-code-review/mai
 | --- | --- |
 | The dashboard does not find Claude Code or Codex | In a terminal where the command works, run `slopslap restart`. The worker then looks in the same places. |
 | The page does not open from another computer | Open the [tunnel](#open-it-from-another-computer) for both ports. |
+| The page stops opening on Windows with WSL | Open an Ubuntu window, and keep it open. Slopslap starts with it. |
 | Slopslap does not start | Run `slopslap status` and `slopslap logs`. |
 | The update fails at the migration again | Run `slopslap restore` with the backup that the message names, and then `slopslap update`. |
 | The setup code was lost | Run `slopslap setup-code`. |
