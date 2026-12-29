@@ -35,6 +35,7 @@ export interface Machine {
   diskFreeBytes: number | null;
   localUrl: string;
   domain: string | null;
+  /** The address that GitHub has to know if there is a domain. */
   callbackUrl: string | null;
   backups: Backup[];
   /** In UTC. Null if there is no daily backup. */
@@ -71,9 +72,6 @@ export function readDomain(text: string): string | null {
   const name = text.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/?#].*$/, '');
   return /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(name) ? name : null;
 }
-
-/** The address that GitHub has to know. */
-export const callbackUrl = (domain: string) => `https://${domain}/backend/api/auth/callback/github`;
 
 export function formatSize(bytes: number): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Fold } from '@/components/ui/fold';
 import { useAction } from '@/hooks/use-action';
-import { callbackUrl, changeDomain, fetchAppPage, type Machine, readDomain } from '@/lib/machine';
+import { changeDomain, fetchAppPage, type Machine, readDomain } from '@/lib/machine';
 import { RequestError } from '@/lib/request';
 
 interface Props {
@@ -24,7 +24,7 @@ const RUNNING = {
 };
 
 export function DomainSettings({ apiUrl, machine, onChanged }: Props) {
-  const { domain, task, localUrl } = machine;
+  const { domain, callbackUrl, task, localUrl } = machine;
   const { run, isBusy, failure } = useAction();
   const [appPage, setAppPage] = useState('https://github.com/settings/apps');
   // Whoever is signed in at the domain has already told GitHub about it.
@@ -84,7 +84,7 @@ export function DomainSettings({ apiUrl, machine, onChanged }: Props) {
             </a>
             <span className="text-zinc-600">{localUrl} still works on the machine itself.</span>
           </p>
-          {!isAtDomain && <GitHubStep domain={domain} appPage={appPage} />}
+          {!isAtDomain && callbackUrl && <GitHubStep domain={domain} url={callbackUrl} appPage={appPage} />}
         </>
       ) : (
         <>
@@ -122,9 +122,8 @@ export function DomainSettings({ apiUrl, machine, onChanged }: Props) {
 }
 
 /** GitHub only sends people back to addresses that it knows, and it lets nobody but the owner of the App add one. */
-function GitHubStep({ domain, appPage }: { domain: string; appPage: string }) {
+function GitHubStep({ domain, url, appPage }: { domain: string; url: string; appPage: string }) {
   const [isCopied, setIsCopied] = useState(false);
-  const url = callbackUrl(domain);
   return (
     <InlineAlert
       tone="warning"

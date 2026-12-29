@@ -7,6 +7,11 @@ set -eu
 cd "$(dirname "$0")/.."
 home=$HOME/.slopslap
 [ ! -e "$home" ] || { echo "$home exists already. This test would change it." >&2; exit 1; }
+# The proxy for the domain needs these ports.
+if sudo ss -Hltnp '( sport = :80 or sport = :443 )' | grep .; then
+  echo 'Something listens on port 80 or 443 already.' >&2
+  exit 1
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 slopslap=$HOME/.local/bin/slopslap

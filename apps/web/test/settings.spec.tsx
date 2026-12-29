@@ -41,7 +41,8 @@ describe('FR-SETUP-006: the domain', () => {
   });
 
   it('names the address that GitHub needs', () => {
-    expect(showDomain({ domain: 'a.example.com' })).toContain('https://a.example.com/backend/api/auth/callback/github');
+    const callbackUrl = 'https://a.example.com/backend/api/auth/callback/github';
+    expect(showDomain({ domain: 'a.example.com', callbackUrl })).toContain(callbackUrl);
   });
 
   it.each([
