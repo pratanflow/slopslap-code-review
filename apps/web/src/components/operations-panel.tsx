@@ -1,7 +1,6 @@
 'use client';
 
 import { ArrowUpRight, Search } from 'lucide-react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useCallback, useState } from 'react';
 import { AlertList } from '@/components/alert-list';
@@ -10,6 +9,7 @@ import SmoothTab from '@/components/kokonutui/smooth-tab';
 import { LoadStatus } from '@/components/load-status';
 import { OperationsView } from '@/components/operations-view';
 import { Button } from '@/components/ui/button';
+import { Fold } from '@/components/ui/fold';
 import { usePolled } from '@/hooks/use-polled';
 import { fetchOperations } from '@/lib/operations';
 import { AccessError } from '@/lib/request';
@@ -31,24 +31,21 @@ export function OperationsPanel({ apiUrl }: { apiUrl: string }) {
           <h1 className="text-3xl font-semibold tracking-tight">Operations</h1>
           <p className="mt-1 text-zinc-600">How Slopslap and its models perform, across all repositories.</p>
         </div>
-        <div className="flex gap-2">
-          <Button asChild variant="outline">
-            <Link href="/operations/ai">AI settings</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <a href={`${apiUrl}/operations/queues`} target="_blank" rel="noreferrer">
-              Queue monitor <ArrowUpRight aria-hidden />
-            </a>
-          </Button>
-        </div>
       </div>
-      <TraceSearch />
       {data && <AlertList apiUrl={apiUrl} alerts={data.alerts} />}
       <SmoothTab label="Period" items={PERIODS} value={period} onValueChange={setPeriod}>
         {status}
         {data && <OperationsView operations={data} />}
       </SmoothTab>
       {data && <AuditList apiUrl={apiUrl} first={data.audit} />}
+      <Fold title={<h2 className="text-base font-medium text-zinc-900">Troubleshooting</h2>} className="mt-12">
+        <TraceSearch />
+        <Button asChild variant="outline">
+          <a href={`${apiUrl}/operations/queues`} target="_blank" rel="noreferrer">
+            Queue monitor <ArrowUpRight aria-hidden />
+          </a>
+        </Button>
+      </Fold>
     </>
   );
 }

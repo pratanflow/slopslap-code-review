@@ -119,22 +119,3 @@ function TokenTable({ usage }: { usage: TokenUsage[] }) {
     </Panel>
   );
 }
-
-/** Keeps the space of the numbers while they load, so the list below does not jump. */
-export function OverviewPlaceholder() {
-  const box = 'rounded-[22px] bg-zinc-950/[0.035] motion-safe:animate-pulse';
-  return (
-    <div role="status" className="flex flex-col gap-4">
-      <span className="sr-only">Loading the overview…</span>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className={`h-52 ${box}`} />
-        <div className={`h-52 ${box}`} />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[1, 2, 3].map((key) => (
-          <div key={key} className={`h-36 ${box}`} />
-        ))}
-      </div>
-    </div>
-  );
-}

@@ -65,7 +65,7 @@ export default function PlatformPicker<Id extends string>({
           />
           <span
             aria-hidden="true"
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-zinc-900 ring-1 ring-black/[0.08] [&_svg]:size-4"
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-zinc-900 ring-1 ring-black/[0.08] [&_svg]:size-5"
           >
             {icon}
           </span>

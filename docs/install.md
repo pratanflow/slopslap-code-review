@@ -12,7 +12,7 @@ Slopslap runs on your own Linux machine and reviews with the AI tool that is ins
 | Memory and disk | At least 4 GB of memory and 10 GB of free space |
 | Docker | [Docker Engine](https://docs.docker.com/engine/install/) with the Compose and Buildx plugins. Docker from Snap does not work. |
 | User | Your normal user, who may use `sudo`. Not root. |
-| AI | [Claude Code](https://code.claude.com/docs/en/setup) or [Codex](https://github.com/openai/codex), installed and signed in as this user. Or a key for OpenRouter. |
+| AI | [Claude Code](https://code.claude.com/docs/en/setup) or [Codex](https://github.com/openai/codex), which the setup can install and sign in to. Or a key for OpenRouter. |
 
 You need no Node.js, no domain, and no open port.
 
@@ -24,12 +24,12 @@ You need no Node.js, no domain, and no open port.
 curl -fsSL https://raw.githubusercontent.com/pratanflow/slopslap-code-review/main/deploy/linux/install.sh | sh
 ```
 
-If something is missing, the installer names it and changes nothing. Otherwise it builds Slopslap on your machine, which takes several minutes, and prints an address and a setup code.
+If something is missing, the installer names it and changes nothing. Otherwise it builds Slopslap on your machine, which takes several minutes, and prints a link.
 
-1. Open the address, usually <http://localhost:4400>, and enter the setup code.
-2. Follow the [steps in the browser](setup.md#set-up-in-the-browser). They connect GitHub, choose the AI, and connect your repositories.
+1. Open the link. It proves that the server is yours, so do not share it before you have finished.
+2. Follow the three [steps in the browser](setup.md#set-up-in-the-browser). They connect GitHub, choose the AI, and choose your repositories.
 
-<img src="images/setup.png" alt="Setup page with five steps. The fourth lets you choose the AI and test a model" width="700">
+<img src="images/setup.png" alt="Setup page with three steps. The second lets you choose Claude Code, Codex, or OpenRouter, and a model" width="700">
 
 ### Open it from another computer
 
@@ -46,7 +46,7 @@ To use a domain with HTTPS, run a reverse proxy that you trust on the machine, w
 | Command | What it does |
 | --- | --- |
 | `slopslap status` | Shows what runs, and the address |
-| `slopslap setup-code` | Shows the setup code again |
+| `slopslap setup-link` | Shows the setup link again |
 | `slopslap logs` | Shows the last log lines. Add `api`, `web`, or `worker`. |
 | `slopslap restart` | Applies changes in the settings, and looks for the AI tools again |
 | `slopslap update` | Installs the newest version. The [dashboard](#update) can do this, too. |
@@ -121,7 +121,8 @@ curl -fsSL https://raw.githubusercontent.com/pratanflow/slopslap-code-review/mai
 | The dashboard shows no new version | It asks once an hour, and only offers published releases. Run `slopslap logs worker` to see whether GitHub answers. |
 | An update from the dashboard fails | The notice names the step. `~/.slopslap/update/output` and `~/.slopslap/install.log` have the details. |
 | The update fails at the migration again | Run `slopslap restore` with the backup that the message names, and then `slopslap update`. |
-| The setup code was lost | Run `slopslap setup-code`. |
+| The setup link was lost | Run `slopslap setup-link`. |
+| The sign-in to Claude Code or Codex ends at a page that does not load | The browser runs on another computer. Run `claude auth login` or `codex login` on the machine itself. |
 
 ## How it was tested
 

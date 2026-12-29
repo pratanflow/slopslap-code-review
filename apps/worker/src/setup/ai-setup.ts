@@ -2,6 +2,8 @@ import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/
 import {
   type AiCheck,
   type AiCheckFailure,
+  type AiToolSetup,
+  type AiToolSetupFailure,
   CONFIG,
   describeError,
   PrismaService,
@@ -17,13 +19,21 @@ import {
   TransientInferenceError,
   UnusableAnswerError,
 } from '../inference/inference-client.js';
-import { findAiTools } from './find-ai-tools.js';
+import { installTool, signInToTool } from './connect-ai-tool.js';
+import { findAiTool, findAiTools, type FoundTool } from './find-ai-tools.js';
 
 /** How long somebody at the dashboard waits at most until the worker notices a request. */
 const INTERVAL_MS = 3 * 1000;
 const CHECK_TIMEOUT_MS = 90 * 1000;
 /** A test request that takes longer belongs to a worker that stopped. */
 const ABANDONED_MS = 2 * CHECK_TIMEOUT_MS;
+
+/** How long the operator has for the page of the provider. */
+const SIGN_IN_TIMEOUT_MS = 10 * 60 * 1000;
+/** How often to look whether the sign-in is still wanted, and whether it happened in a terminal instead. */
+const SIGN_IN_WATCH_MS = 5 * 1000;
+/** Longer than an installation and a sign-in together. */
+const SETUP_ABANDONED_MS = 20 * 60 * 1000;
 
 /**
  * Does what the dashboard asks for while somebody chooses the AI. Only the worker can, because it runs where the AI
@@ -33,7 +43,7 @@ const ABANDONED_MS = 2 * CHECK_TIMEOUT_MS;
 export class AiSetup implements OnApplicationShutdown {
   private readonly logger = new Logger(AiSetup.name);
   private readonly stopped = new AbortController();
-  private running: Promise<void> | undefined;
+  private running: Promise<unknown> | undefined;
 
   constructor(
     @Inject(CONFIG) private readonly config: WorkerBaseConfig,
@@ -41,7 +51,9 @@ export class AiSetup implements OnApplicationShutdown {
   ) {}
 
   start(): void {
-    if (this.config.installationKey) this.running ??= this.repeat();
+    if (!this.config.installationKey) return;
+    // Waiting for a sign-in must not hold up the rest.
+    this.running ??= Promise.all([this.repeat(() => this.step()), this.repeat(() => this.connect())]);
   }
 
   async onApplicationShutdown(): Promise<void> {
@@ -55,10 +67,72 @@ export class AiSetup implements OnApplicationShutdown {
     await this.check();
   }
 
-  private async repeat(): Promise<void> {
+  /** Install a tool and sign in to it, if the dashboard asked for it (FR-SETUP-003). */
+  async connect(): Promise<void> {
+    const abandoned = new Date(Date.now() - SETUP_ABANDONED_MS);
+    const isOpen = { finishedAt: null, OR: [{ startedAt: null }, { startedAt: { lt: abandoned } }] };
+    const setup = await this.prisma.aiToolSetup.findFirst({ where: isOpen });
+    if (!setup) return;
+    const save = async (data: Partial<AiToolSetup>) =>
+      (await this.prisma.aiToolSetup.updateMany({ where: { id: setup.id }, data })).count > 0;
+    const { count } = await this.prisma.aiToolSetup.updateMany({
+      where: { id: setup.id, ...isOpen },
+      data: { startedAt: new Date(), signInUrl: null },
+    });
+    if (count === 0 || setup.tool === 'openrouter') return;
+    try {
+      const failure = await this.prepare(setup.tool, save);
+      await save({ finishedAt: new Date(), signInUrl: null, failure });
+    } catch (error) {
+      // The next worker starts again, for example after an update of Slopslap.
+      await save({ startedAt: null, signInUrl: null });
+      throw error;
+    }
+  }
+
+  private async prepare(
+    name: 'claudeCode' | 'codex',
+    save: (data: Partial<AiToolSetup>) => Promise<boolean>,
+  ): Promise<AiToolSetupFailure | null> {
+    let tool = await findAiTool(name);
+    if (!tool.version) {
+      await installTool(name, this.stopped.signal);
+      this.stopped.signal.throwIfAborted();
+      tool = await findAiTool(name);
+      await this.saveTools([tool]);
+      if (!tool.version) return 'install';
+    }
+    if (!tool.isSignedIn) {
+      const settled = new AbortController();
+      const signal = AbortSignal.any([this.stopped.signal, settled.signal, AbortSignal.timeout(SIGN_IN_TIMEOUT_MS)]);
+      const watch = async () => {
+        while (!signal.aborted) {
+          await pause(SIGN_IN_WATCH_MS, signal);
+          // The operator chose something else, or signed in with a terminal.
+          if (!signal.aborted && (!(await save({})) || (await findAiTool(name)).isSignedIn)) settled.abort();
+        }
+      };
+      await Promise.all([
+        signInToTool(name, async (signInUrl) => void (await save({ signInUrl })), signal).finally(() => settled.abort()),
+        watch(),
+      ]);
+      this.stopped.signal.throwIfAborted();
+      tool = await findAiTool(name);
+    }
+    await this.saveTools([tool]);
+    return tool.isSignedIn ? null : 'signIn';
+  }
+
+  private async saveTools(tools: FoundTool[]): Promise<void> {
+    await this.prisma.$transaction(
+      tools.map((tool) => this.prisma.aiTool.upsert({ where: { name: tool.name }, create: tool, update: tool })),
+    );
+  }
+
+  private async repeat(work: () => Promise<void>): Promise<void> {
     while (!this.stopped.signal.aborted) {
       try {
-        await this.step();
+        await work();
       } catch (error) {
         if (this.stopped.signal.aborted) return;
         this.logger.error({ operation: 'set up the AI', outcome: 'failed', ...describeError(error) });
@@ -71,12 +145,9 @@ export class AiSetup implements OnApplicationShutdown {
     const installation = await readInstallation(this.prisma);
     const { scanRequestedAt = null, scannedAt = null } = installation ?? {};
     if (!scanRequestedAt || (scannedAt && scannedAt >= scanRequestedAt)) return;
-    const tools = await findAiTools();
-    await this.prisma.$transaction([
-      ...tools.map((tool) => this.prisma.aiTool.upsert({ where: { name: tool.name }, create: tool, update: tool })),
-      // Not the current time, so that a request which arrived meanwhile starts another scan.
-      this.prisma.installation.update({ where: { id: 1 }, data: { scannedAt: scanRequestedAt } }),
-    ]);
+    await this.saveTools(await findAiTools());
+    // Not the current time, so that a request which arrived meanwhile starts another scan.
+    await this.prisma.installation.update({ where: { id: 1 }, data: { scannedAt: scanRequestedAt } });
   }
 
   private async check(): Promise<void> {

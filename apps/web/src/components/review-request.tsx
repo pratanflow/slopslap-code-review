@@ -1,9 +1,8 @@
 'use client';
 
-import { GitPullRequest } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import ActionSearchBar from '@/components/kokonutui/action-search-bar';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { describeError } from '@/lib/request';
 import { describeReview, fetchPullRequests, type PullRequest, requestReview } from '@/lib/reviews';
 
@@ -26,7 +25,13 @@ export function ReviewRequest({ apiUrl, repositoryId, onRequested, onClose }: Pr
 
   useEffect(() => {
     fetchPullRequests(apiUrl, repositoryId)
-      .then(setPullRequests, (cause) => setError(describeError(cause)))
+      .then(
+        (loaded) => {
+          setPullRequests(loaded);
+          setSelected(loaded[0]);
+        },
+        (cause) => setError(describeError(cause)),
+      )
       .finally(() => setMessage(''));
   }, [apiUrl, repositoryId]);
 
@@ -50,29 +55,20 @@ export function ReviewRequest({ apiUrl, repositoryId, onRequested, onClose }: Pr
       <p className="text-zinc-600">The review sends the changed code to an AI provider. The result appears below and on the pull request.</p>
       {pullRequests?.length === 0 && <p>There are no open pull requests that are ready for review.</p>}
       {pullRequests && pullRequests.length > 0 && (
-        <ActionSearchBar
-          className="max-w-none"
-          label="Pull request to review"
-          placeholder="Search open pull requests…"
-          items={pullRequests.map(({ number, title }) => ({
-            id: String(number),
-            label: `#${number} ${title}`,
-            icon: <GitPullRequest className="size-4" />,
-          }))}
-          onSelect={({ id }) => {
-            setSelected(pullRequests.find(({ number }) => String(number) === id));
-            setError('');
-            setMessage('');
-          }}
-        />
-      )}
-      {selected && (
-        <p className="break-words">
-          Selected:{' '}
-          <span className="font-medium">
-            #{selected.number} {selected.title}
-          </span>
-        </p>
+        <div>
+          <Combobox
+            label="Pull request"
+            searchLabel="Search open pull requests"
+            options={pullRequests.map(({ number, title }) => ({ id: String(number), name: `#${number} ${title}` }))}
+            value={selected && String(selected.number)}
+            onValueChange={(id) => {
+              setSelected(pullRequests.find(({ number }) => String(number) === id));
+              setError('');
+              setMessage('');
+            }}
+            disabled={busy}
+          />
+        </div>
       )}
       {/* The live region stays on the page while empty, because screen readers announce only changes to it. */}
       <div aria-live="polite">{message && <p className="text-zinc-600">{message}</p>}</div>
@@ -84,7 +80,7 @@ export function ReviewRequest({ apiUrl, repositoryId, onRequested, onClose }: Pr
       <div className="flex gap-2">
         {selected && (
           <Button disabled={busy} onClick={() => void handleRequest(selected)}>
-            Request review of #{selected.number}
+            Review #{selected.number}
           </Button>
         )}
         <Button variant="outline" onClick={onClose}>

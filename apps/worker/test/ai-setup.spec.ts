@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -21,6 +21,7 @@ import { reviewChange } from '../src/reviews/review-change.js';
 import { ReviewCheckpoints } from '../src/reviews/review-checkpoints.js';
 import { ReviewRunner } from '../src/reviews/review-runner.js';
 import { AiSetup } from '../src/setup/ai-setup.js';
+import { isSignInPage } from '../src/setup/connect-ai-tool.js';
 
 vi.mock('../src/reviews/review-change.js');
 vi.mock('../src/reviews/carry-dismissals.js');
@@ -35,6 +36,9 @@ beforeEach(async () => {
   await prisma.installation.deleteMany();
   await prisma.aiTool.deleteMany();
   await prisma.aiCheck.deleteMany();
+  await prisma.aiToolSetup.deleteMany();
+  // OpenRouter.
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data: [] })));
   bin = mkdtempSync(join(tmpdir(), 'ai-setup-'));
   // Nothing else is on the path, so the real tools of this machine are not found.
   vi.stubEnv('PATH', bin);
@@ -42,6 +46,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 afterAll(() => prisma.$disconnect());
@@ -66,23 +71,54 @@ describe('FR-SETUP-003: find the AI tools', () => {
     install('claude', '2.1.0 (Claude Code)', 'exit 0');
     install('codex', 'codex-cli 0.180.0', 'exit 1');
 
-    expect(await scan()).toEqual([
+    expect(await scan()).toMatchObject([
+      { name: 'openrouter' },
       { name: 'claudeCode', version: '2.1.0', isSignedIn: true },
       { name: 'codex', version: '0.180.0', isSignedIn: false },
     ]);
   });
 
   it('reports what is not installed, and notices a later installation', async () => {
-    expect(await scan()).toMatchObject([{ version: null, isSignedIn: false }, { version: null }]);
+    expect(await scan()).toMatchObject([{}, { version: null, isSignedIn: false }, { version: null }]);
 
     install('codex', 'codex-cli 0.180.0', 'exit 0');
-    expect((await scan())[1]).toEqual({ name: 'codex', version: '0.180.0', isSignedIn: true });
+    expect((await scan())[2]).toMatchObject({ name: 'codex', version: '0.180.0', isSignedIn: true });
   });
 
   it('counts an API key as a sign-in', async () => {
     install('codex', 'codex-cli 0.180.0', 'exit 1');
     vi.stubEnv('CODEX_API_KEY', 'key');
-    expect((await scan())[1]).toMatchObject({ isSignedIn: true });
+    expect((await scan())[2]).toMatchObject({ isSignedIn: true });
+  });
+
+  it('lists the models that can be chosen', async () => {
+    const models = [
+      { slug: 'old', display_name: 'Old', description: 'Legacy.', visibility: 'list', priority: 2 },
+      { slug: 'new', display_name: 'New', description: 'Best.', visibility: 'list', priority: 1 },
+      { slug: 'internal', visibility: 'hide', priority: 0 },
+    ];
+    install('claude', '2.1.0', 'exit 0');
+    install('codex', 'codex-cli 0.180.0', `[ "$1" = debug ] && echo '${JSON.stringify({ models })}'; exit 0`);
+    const endpoint = { model_name: 'Lab: One', tag: 'a', safety_retention: false, supported_parameters: ['structured_outputs'] };
+    const data = [
+      { ...endpoint, model_id: 'lab/one' },
+      { ...endpoint, model_id: 'lab/keeps', safety_retention: true },
+      { ...endpoint, model_id: 'lab/free-form', supported_parameters: [] },
+    ];
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data })));
+
+    const [openRouter, claudeCode, codex] = await scan();
+    expect(claudeCode!.models).toContainEqual(expect.objectContaining({ id: 'sonnet' }));
+    expect(codex!.models).toEqual([
+      { id: 'new', name: 'New', note: 'Best.' },
+      { id: 'old', name: 'Old', note: 'Legacy.' },
+    ]);
+    expect(openRouter!.models).toEqual([{ id: 'lab/one', name: 'Lab: One', note: 'lab/one' }]);
+
+    // Neither an old Codex nor a silent OpenRouter may stop the scan.
+    install('codex', 'codex-cli 0.1.0', 'echo unknown command');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError()));
+    expect(await scan()).toMatchObject([{ models: [{ id: 'lab/one' }] }, {}, { version: '0.1.0', models: [] }]);
   });
 
   it('only scans when the dashboard asks', async () => {
@@ -91,6 +127,75 @@ describe('FR-SETUP-003: find the AI tools', () => {
     await setup.step();
     expect(await prisma.aiTool.count()).toBe(0);
   });
+});
+
+describe('FR-SETUP-003: set up a tool from the dashboard', () => {
+  const PAGE = 'https://auth.openai.com/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fcallback';
+  const link = (...names: string[]) => names.forEach((name) => symlinkSync(`/usr/bin/${name}`, join(bin, name)));
+  const request = (tool: 'claudeCode' | 'codex' = 'codex') => prisma.aiToolSetup.create({ data: { tool } });
+  const current = () => prisma.aiToolSetup.findFirstOrThrow();
+  /** Opens a page, and is signed in once somebody has visited it. */
+  const codex = (page: string) =>
+    `case "$1 $2" in 'login status') [ -f '${bin}/visited' ];; login*) "$BROWSER" '${page}'; while [ ! -f '${bin}/visited' ]; do sleep 0.1; done;; esac`;
+
+  it('installs a missing tool, and passes on its sign-in page', async () => {
+    link('sleep', 'mv');
+    link('bash', 'sh', 'cp');
+    // Stands for the download of the installer.
+    install('curl', '8', `echo "cp '${bin}/ready' '${bin}/codex'"`);
+    install('ready', 'codex-cli 0.180.0', codex(PAGE));
+    await request();
+
+    const running = setup.connect();
+    await vi.waitFor(async () => expect(await current()).toMatchObject({ signInUrl: PAGE, finishedAt: null }), 10_000);
+    writeFileSync(join(bin, 'visited'), '');
+    await running;
+    expect(await current()).toMatchObject({ failure: null, signInUrl: null, finishedAt: expect.any(Date) });
+    expect(await prisma.aiTool.findUnique({ where: { name: 'codex' } })).toMatchObject({ version: '0.180.0', isSignedIn: true });
+  });
+
+  it('says if the installation failed', async () => {
+    link('bash', 'sh');
+    install('curl', '8', 'exit 22');
+    await request();
+    await setup.connect();
+    expect(await current()).toMatchObject({ failure: 'install', finishedAt: expect.any(Date) });
+  });
+
+  it('never shows a page that is not from the provider', async () => {
+    link('sleep', 'mv');
+    install('codex', 'codex-cli 0.180.0', codex('https://attacker.example/?redirect_uri=http%3A%2F%2Flocalhost%2F'));
+    await request();
+    await setup.connect();
+    expect(await current()).toMatchObject({ failure: 'signIn', signInUrl: null });
+  });
+
+  it('stops when the operator asks for something else', async () => {
+    link('sleep', 'mv');
+    install('codex', 'codex-cli 0.180.0', codex(PAGE));
+    await request();
+    const running = setup.connect();
+    await vi.waitFor(async () => expect((await current()).signInUrl).toBe(PAGE), 10_000);
+    await prisma.aiToolSetup.deleteMany();
+    await running;
+    expect(await prisma.aiToolSetup.count()).toBe(0);
+  }, 15_000);
+
+  it('does nothing if the tool is ready', async () => {
+    install('claude', '2.1.0', '[ "$2" = status ]');
+    await request('claudeCode');
+    await setup.connect();
+    expect(await current()).toMatchObject({ failure: null, finishedAt: expect.any(Date) });
+  });
+
+  it.each([
+    [PAGE, true],
+    [PAGE.replace('https', 'http'), false],
+    // The answer would leave this machine.
+    ['https://auth.openai.com/oauth/authorize?redirect_uri=https%3A%2F%2Fattacker.example', false],
+    ['https://auth.openai.com.attacker.example/?redirect_uri=http%3A%2F%2Flocalhost%2F', false],
+    ['javascript:alert(1)', false],
+  ])('%s: %s', (page, isAllowed) => expect(isSignInPage(page, ['auth.openai.com'])).toBe(isAllowed));
 });
 
 describe('FR-SETUP-003: test an AI before it is chosen', () => {

@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import {
   type AiCheckFailure,
+  type AiToolSetupFailure,
   CONFIG,
   encryptApiKey,
   PrismaService,
@@ -28,6 +29,12 @@ import { AUTH } from '../auth/auth.token.js';
 import type { Config } from '../config/config.js';
 import { OPERATIONS_PATH } from '../operations/require-operator.js';
 
+interface Model {
+  id: string;
+  name: string;
+  note: string;
+}
+
 export interface AiSettings {
   /** False if the environment chooses the AI, so it cannot be changed here. */
   isGuided: boolean;
@@ -35,9 +42,17 @@ export interface AiSettings {
   installUrl: string | null;
   chosen: { reviewAi: ReviewAi; reviewModel: string } | null;
   /** What the machine of the worker has. */
-  tools: { name: ReviewAi; version: string | null; isSignedIn: boolean }[];
+  tools: { name: ReviewAi; version: string | null; isSignedIn: boolean; models: Model[] }[];
   /** The dashboard asked for the tools, and no worker has answered yet. */
   isScanning: boolean;
+  /** The last request to install a tool or to sign in to it. */
+  toolSetup: {
+    tool: ReviewAi;
+    /** The page of the provider. Null until the tool has asked for it. */
+    signInUrl: string | null;
+    isFinished: boolean;
+    failure: AiToolSetupFailure | null;
+  } | null;
   /** The last test request. */
   check: {
     id: string;
@@ -61,11 +76,12 @@ export class AiController {
   @Header('Cache-Control', 'no-store')
   async show(): Promise<AiSettings> {
     if (!this.config.setup) {
-      return { isGuided: false, installUrl: null, chosen: null, tools: [], isScanning: false, check: null };
+      return { isGuided: false, installUrl: null, chosen: null, tools: [], isScanning: false, toolSetup: null, check: null };
     }
-    const [installation, tools, check] = await Promise.all([
+    const [installation, tools, toolSetup, check] = await Promise.all([
       readInstallation(this.prisma),
       this.prisma.aiTool.findMany({ orderBy: { name: 'asc' } }),
+      this.prisma.aiToolSetup.findFirst({ orderBy: { createdAt: 'desc' } }),
       this.prisma.aiCheck.findFirst({ orderBy: { createdAt: 'desc' } }),
     ]);
     const { githubAppSlug, reviewAi, reviewModel, scanRequestedAt, scannedAt } = installation!;
@@ -73,8 +89,14 @@ export class AiController {
       isGuided: true,
       installUrl: `https://github.com/apps/${githubAppSlug}/installations/new`,
       chosen: reviewAi && reviewModel ? { reviewAi, reviewModel } : null,
-      tools: tools.map(({ name, version, isSignedIn }) => ({ name, version, isSignedIn })),
+      tools: tools.map(({ name, version, isSignedIn, models }) => ({ name, version, isSignedIn, models: models as unknown as Model[] })),
       isScanning: scanRequestedAt !== null && (scannedAt === null || scannedAt < scanRequestedAt),
+      toolSetup: toolSetup && {
+        tool: toolSetup.tool,
+        signInUrl: toolSetup.signInUrl,
+        isFinished: toolSetup.finishedAt !== null,
+        failure: toolSetup.failure,
+      },
       // Never the key, not even encrypted.
       check: check && {
         id: check.id,
@@ -92,6 +114,22 @@ export class AiController {
   async scan(): Promise<void> {
     this.requireSetup();
     await updateInstallation(this.prisma, { scanRequestedAt: new Date() });
+  }
+
+  /** Ask the worker to install a tool if it is missing, and to start its sign-in. */
+  @Post('tools')
+  @HttpCode(202)
+  async setUpTool(@Req() request: Request, @Body() body?: { tool?: unknown }): Promise<void> {
+    this.requireSetup();
+    const tool = (['claudeCode', 'codex'] as const).find((name) => name === body?.tool);
+    if (!tool) throw new BadRequestException();
+    const session = await this.auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
+    await this.prisma.$transaction(async (tx) => {
+      // The worker notices that an earlier one is gone, and stops it.
+      await tx.aiToolSetup.deleteMany();
+      await tx.aiToolSetup.create({ data: { tool } });
+      await saveSecurityEvent(tx, { action: 'configure', outcome: 'succeeded', actorId: session?.user.id });
+    });
   }
 
   /** Ask the worker to send a test request. */

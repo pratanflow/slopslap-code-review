@@ -38,7 +38,7 @@ export function AuditList({ apiUrl, first }: { apiUrl: string; first: AuditPage 
 
   return (
     <div className="mt-12">
-      <Section title="Security events" text="Sign-ins, refused access, and changes of connections. They are kept for 90 days.">
+      <Section isFolded title="Security events" text="Sign-ins, refused access, and changes of connections. They are kept for 90 days.">
         <Panel>
           {events.length === 0 ? (
             <p className="p-5 text-sm text-zinc-600">Nothing was recorded yet.</p>

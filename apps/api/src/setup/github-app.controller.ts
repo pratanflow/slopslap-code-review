@@ -71,7 +71,7 @@ export class GitHubAppController {
     @Query('state') state?: unknown,
   ) {
     const back = (problem?: string) => {
-      response.redirect(303, `${this.config.webUrl}/setup${problem ? `?problem=${problem}` : ''}`);
+      response.redirect(303, `${this.config.webUrl}/setup?${problem ? `problem=${problem}` : 'connected=1'}`);
     };
     const receivesWebhooks = typeof state === 'string' && state.endsWith(WITH_WEBHOOKS);
     const signature = receivesWebhooks ? state.slice(0, -WITH_WEBHOOKS.length) : state;

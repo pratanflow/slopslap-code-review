@@ -13,6 +13,7 @@ import {
   connectRepository,
   disconnectRepository,
   fetchSettings,
+  fullName,
   type RepositoryName,
   type RepositorySettings as Settings,
 } from '@/lib/repositories';
@@ -127,8 +128,4 @@ function Disconnected({ apiUrl, repository, onConnected }: { apiUrl: string; rep
       {failure && <InlineAlert role="alert" tone="error" title={failure} />}
     </div>
   );
-}
-
-function fullName({ owner, name }: RepositoryName): string {
-  return `${owner}/${name}`;
 }

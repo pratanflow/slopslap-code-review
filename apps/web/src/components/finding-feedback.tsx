@@ -103,7 +103,7 @@ function OwnRating({ rating: { verdict, flags } }: { rating: Rating }) {
       <span className="font-medium">Your rating:</span>
       {level && (
         <span
-          className="flex h-6 items-center gap-0.5 rounded-full pr-2.5 pl-1 text-[12.5px] font-medium text-white"
+          className="flex h-6 items-center gap-0.5 rounded-full pr-2.5 pl-1 text-[12.5px] font-medium text-[#fff]"
           style={{ backgroundColor: level.color }}
         >
           <MiniFace bend={level.mouth} />

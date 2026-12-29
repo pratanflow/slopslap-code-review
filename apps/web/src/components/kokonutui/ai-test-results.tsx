@@ -85,10 +85,10 @@ export function Stat({
 }
 
 const MARK = {
-  pass: { icon: Check, className: "from-emerald-400 to-emerald-600 text-white" },
-  warn: { icon: TriangleAlert, className: "from-amber-300 to-amber-400 text-zinc-950" },
-  fail: { icon: X, className: "from-rose-400 to-rose-600 text-white" },
-  skip: { icon: Minus, className: "from-zinc-300 to-zinc-400 text-white" },
+  pass: { icon: Check, className: "from-emerald-400 to-emerald-600 text-[#fff]" },
+  warn: { icon: TriangleAlert, className: "from-amber-300 to-amber-400 text-[#09090b]" },
+  fail: { icon: X, className: "from-rose-400 to-rose-600 text-[#fff]" },
+  skip: { icon: Minus, className: "from-zinc-300 to-zinc-400 text-[#fff]" },
   waiting: { icon: Clock, className: "from-zinc-100 to-zinc-200 text-zinc-600" },
 };
 

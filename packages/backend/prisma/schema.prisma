@@ -592,6 +592,28 @@ model AiTool {
   // Null if it is not installed.
   version    String?
   isSignedIn Boolean
+  // What can be chosen, the recommended one first: an ID, a name, and a note for each model.
+  models     Json     @default("[]")
+}
+
+// Installs an AI tool on the machine of the worker and starts its sign-in, because the dashboard asked for it. Only
+// the last request is kept.
+model AiToolSetup {
+  id         String              @id @default(uuid())
+  tool       ReviewAi
+  createdAt  DateTime            @default(now())
+  startedAt  DateTime?
+  // The page of the provider that the tool wanted to open. It holds no secret.
+  signInUrl  String?
+  // Set together with the result.
+  finishedAt DateTime?
+  // Null if the tool is ready.
+  failure    AiToolSetupFailure?
+}
+
+enum AiToolSetupFailure {
+  install
+  signIn
 }
 
 // A test request that shows whether a model answers before it is chosen. Only the last one is kept.

@@ -10,6 +10,10 @@ export interface ConnectedRepository extends RepositoryName {
   permission: 'read' | 'write' | 'admin';
 }
 
+export function fullName({ owner, name }: RepositoryName): string {
+  return `${owner}/${name}`;
+}
+
 /** List the repositories that the user could connect. Some may be connected already. */
 export async function fetchAvailableRepositories(apiUrl: string): Promise<RepositoryName[]> {
   const response = await send(`${apiUrl}/repositories/available`, {});

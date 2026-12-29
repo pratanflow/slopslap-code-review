@@ -9,7 +9,7 @@
  * @website: https://kokonutui.com
  * @github: https://github.com/kokonut-labs/kokonutui
  *
- * Local changes: one account with links and "Sign out". It draws only initials, because the original can send the name
+ * Local changes: one account with only "Sign out". It draws only initials, because the original can send the name
  * to a service that draws faces. Status, theme, and account switching are gone.
  */
 
@@ -24,7 +24,6 @@ import {
 } from "motion/react";
 import {
   type KeyboardEvent,
-  type ReactNode,
   useEffect,
   useId,
   useLayoutEffect,
@@ -35,7 +34,6 @@ import { cn } from "@/lib/utils";
 
 interface ProfileDropdownProps {
   name: string;
-  items: { label: string; icon: ReactNode; href: string }[];
   onSignOut: () => void;
 }
 
@@ -54,7 +52,8 @@ function initialsOf(name: string) {
     .toUpperCase();
 }
 
-function Identity({ name }: { name: string }) {
+/** On a phone, the short form is only the initials. */
+function Identity({ name, isShort = false }: { name: string; isShort?: boolean }) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2.5">
       <span
@@ -63,14 +62,14 @@ function Identity({ name }: { name: string }) {
       >
         {initialsOf(name)}
       </span>
-      <span className="truncate font-medium text-sm text-zinc-900" title={name}>
+      <span className={cn("truncate font-medium text-sm text-zinc-900", isShort && "max-sm:sr-only")} title={name}>
         {name}
       </span>
     </span>
   );
 }
 
-export default function ProfileDropdown({ name, items, onSignOut }: ProfileDropdownProps) {
+export default function ProfileDropdown({ name, onSignOut }: ProfileDropdownProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const isReduced = useReducedMotion() === true;
@@ -148,7 +147,7 @@ export default function ProfileDropdown({ name, items, onSignOut }: ProfileDropd
         ref={triggerRef}
         type="button"
       >
-        <Identity name={name} />
+        <Identity isShort name={name} />
         <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-zinc-400" />
       </button>
       {open && (
@@ -166,12 +165,6 @@ export default function ProfileDropdown({ name, items, onSignOut }: ProfileDropd
               <Identity name={name} />
             </div>
             <div aria-label={name} className="p-1.5" id={id} role="menu">
-              {items.map(({ label, icon, href }) => (
-                <a className={ITEM} href={href} key={label} role="menuitem" tabIndex={-1}>
-                  {icon}
-                  {label}
-                </a>
-              ))}
               <button
                 className={ITEM}
                 onClick={() => {

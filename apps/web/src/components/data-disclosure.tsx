@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Fold } from '@/components/ui/fold';
 import { fetchUser } from '@/lib/session';
 import { AI_NAMES, type ReviewAi } from '@/lib/setup';
 
@@ -11,14 +12,35 @@ export function DataDisclosure({ apiUrl }: { apiUrl: string }) {
     // Without an answer, the text covers every choice.
     fetchUser(apiUrl).then((user) => setReviewAi(user?.reviewAi ?? null), () => {});
   }, [apiUrl]);
-  return <DisclosureText reviewAi={reviewAi} />;
+  return <Disclosure reviewAi={reviewAi} />;
+}
+
+const PROVIDERS = { claudeCode: 'Anthropic', codex: 'OpenAI' };
+
+/** The most important rule in two sentences, and all of them on request. */
+export function Disclosure({ reviewAi }: { reviewAi: ReviewAi | null }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-xl bg-zinc-50 p-4 text-sm">
+      <p>
+        <span className="font-medium">Your code leaves this machine.</span>{' '}
+        {reviewAi === null
+          ? 'For each review, Slopslap sends the changed code to an AI provider, and writes the result on the pull request.'
+          : reviewAi === 'openrouter'
+            ? 'For each review, Slopslap sends the changed code through OpenRouter, only to providers that neither keep it nor train on it.'
+            : `For each review, Slopslap sends the changed code to ${PROVIDERS[reviewAi]} with your ${AI_NAMES[reviewAi]} account. The terms and settings of the account apply, so ${PROVIDERS[reviewAi]} may keep it or train on it.`}
+      </p>
+      <Fold title="Read all rules">
+        <DisclosureText reviewAi={reviewAi} />
+      </Fold>
+    </div>
+  );
 }
 
 export function DisclosureText({ reviewAi }: { reviewAi: ReviewAi | null }) {
   const usesRouter = reviewAi === null || reviewAi === 'openrouter';
   const usesTool = reviewAi !== 'openrouter';
   return (
-    <section aria-labelledby="disclosure-title" className="rounded-xl bg-zinc-50 p-4 text-sm">
+    <section aria-labelledby="disclosure-title" className="text-sm">
       <h3 id="disclosure-title" className="font-medium">
         How Slopslap uses your repository data
       </h3>

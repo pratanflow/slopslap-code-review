@@ -16,12 +16,12 @@ const TONES = {
   error: {
     icon: CircleAlert,
     box: "border-rose-200 bg-rose-50",
-    tile: "bg-rose-600 text-white",
+    tile: "bg-rose-600 text-[#fff]",
   },
   warning: {
     icon: TriangleAlert,
     box: "border-amber-200 bg-amber-50",
-    tile: "bg-amber-400 text-zinc-950",
+    tile: "bg-amber-400 text-[#09090b]",
   },
   neutral: {
     icon: Ban,

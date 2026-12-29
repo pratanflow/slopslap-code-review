@@ -48,7 +48,7 @@ export default function AiPlan({ steps, current, children }: AiPlanProps) {
               <>
                 <span
                   aria-hidden="true"
-                  className="absolute top-10 bottom-[-8px] left-[13.5px] w-px bg-[repeating-linear-gradient(to_bottom,#d4d4d8_0_3px,transparent_3px_6px)]"
+                  className="absolute top-10 bottom-[-8px] left-[13.5px] w-px bg-[repeating-linear-gradient(to_bottom,var(--color-zinc-300)_0_3px,transparent_3px_6px)]"
                 />
                 <span
                   aria-hidden="true"
@@ -120,7 +120,7 @@ function Node({
     );
   }
   return (
-    <span className="flex size-7 items-center justify-center rounded-full bg-orange-500 text-zinc-950">
+    <span className="flex size-7 items-center justify-center rounded-full bg-orange-500 text-[#09090b]">
       <svg
         aria-hidden="true"
         className="size-3.5"

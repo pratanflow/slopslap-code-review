@@ -21,13 +21,31 @@ export interface SetupStatus {
 
 export type SetupStep = 'code' | 'github' | 'operator' | 'ai' | 'done';
 
+/** The AI tools that Slopslap can install and sign in to. */
+export type ToolName = Exclude<ReviewAi, 'openrouter'>;
+
+/** A model that can be chosen. */
+export interface Model {
+  id: string;
+  name: string;
+  note: string;
+}
+
 export interface AiSettings {
   isGuided: boolean;
   /** Where to install the GitHub App. */
   installUrl: string | null;
   chosen: { reviewAi: ReviewAi; reviewModel: string } | null;
-  tools: { name: ReviewAi; version: string | null; isSignedIn: boolean }[];
+  tools: { name: ReviewAi; version: string | null; isSignedIn: boolean; models: Model[] }[];
   isScanning: boolean;
+  /** The last request to install a tool or to sign in to it. */
+  toolSetup: {
+    tool: ReviewAi;
+    /** The page of the provider, once the tool has asked for it. */
+    signInUrl: string | null;
+    isFinished: boolean;
+    failure: 'install' | 'signIn' | null;
+  } | null;
   check: {
     id: string;
     reviewAi: ReviewAi;
@@ -74,11 +92,16 @@ export async function fetchSetupPatiently(apiUrl: string, attempts = 10, pauseMs
   }
 }
 
-const CODE_EXPIRED = 'Enter the setup code again. It is valid for one hour in this browser.';
+const CODE_EXPIRED = 'Open the setup link again. It is valid for one hour in this browser.';
+
+/** Find the code in the setup link, or in what somebody pasted. The part after "#" never leaves the browser by itself. */
+export function readSetupCode(text: string): string {
+  return (text.split('#code=')[1] ?? text).trim();
+}
 
 export async function enterCode(apiUrl: string, code: string): Promise<void> {
   const response = await change(apiUrl, '/setup/code', { code });
-  if (response.status === 403 || response.status === 400) throw new RequestError('This is not the setup code.');
+  if (response.status === 403 || response.status === 400) throw new RequestError('This link is not valid for this server.');
   if (response.status === 409) throw new RequestError('Somebody else has finished this step. Reload the page.');
   if (!response.ok) throw unexpected(response);
 }
@@ -143,14 +166,20 @@ export async function findAiTools(apiUrl: string): Promise<void> {
   if (!response.ok) throw unexpected(response);
 }
 
+/** Ask the worker to install a tool if it is missing, and to start its sign-in. */
+export async function setUpTool(apiUrl: string, tool: ToolName): Promise<void> {
+  const response = await change(apiUrl, '/operations/ai/tools', { tool });
+  if (!response.ok) throw unexpected(response);
+}
+
 /** Ask the worker to send a test request to the model. */
 export async function testAi(apiUrl: string, entry: AiEntry): Promise<void> {
   const response = await change(apiUrl, '/operations/ai/checks', entry);
   if (response.status === 400) {
     throw new RequestError(
       entry.reviewAi === 'openrouter'
-        ? 'Enter an API key and the name of a model, such as "provider/model".'
-        : 'This cannot be the name of a model.',
+        ? 'Enter an API key and choose a model.'
+        : 'Choose a model.',
     );
   }
   if (!response.ok) throw unexpected(response);
@@ -158,7 +187,7 @@ export async function testAi(apiUrl: string, entry: AiEntry): Promise<void> {
 
 export async function chooseAi(apiUrl: string, checkId: string): Promise<void> {
   const response = await change(apiUrl, '/operations/ai', { checkId, hasConfirmed: true }, 'PUT');
-  if (response.status === 409) throw new RequestError('The test is out of date. Test the model again.');
+  if (response.status === 409) throw new RequestError('The test is out of date. Try again.');
   if (!response.ok) throw unexpected(response);
 }
 
@@ -171,8 +200,8 @@ export function describeCheckFailure(
   if (failure === 'unroutable') return 'No provider of this model meets the privacy rules of Slopslap. Choose another model.';
   if (failure === 'unusable') return 'The model answered in the wrong form, so it cannot review. Choose another model.';
   return reviewAi === 'openrouter'
-    ? 'OpenRouter rejected the request. Check the API key, its credit, and the name of the model.'
-    : `${name} rejected the request. Check that it is signed in, and the name of the model.`;
+    ? 'OpenRouter rejected the request. Check the API key and its credit, or choose another model.'
+    : `${name} rejected the request. Your plan may not include this model, so choose another one.`;
 }
 
 function change(apiUrl: string, path: string, body: object = {}, method = 'POST'): Promise<Response> {

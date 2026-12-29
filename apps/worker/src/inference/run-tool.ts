@@ -103,7 +103,7 @@ function start({ name, command, args, input, variables = [], env }: ToolRun, cwd
   });
 }
 
-function pickVariables(more: string[]): Record<string, string> {
+export function pickVariables(more: string[]): Record<string, string> {
   const names = [...SHARED_VARIABLES, ...more];
   return Object.fromEntries(names.flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
 }

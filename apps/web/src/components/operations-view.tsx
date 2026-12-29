@@ -7,6 +7,7 @@ import MetricCard from '@/components/kokonutui/metric-card';
 import UptimeCard from '@/components/kokonutui/uptime-card';
 import { OUTCOMES } from '@/components/overview-view';
 import { Time, toneOf } from '@/components/review-status';
+import { Fold } from '@/components/ui/fold';
 import {
   type Availability,
   CATEGORIES,
@@ -79,7 +80,7 @@ export function OperationsView({ operations }: { operations: Operations }) {
         <FailedReviews reviews={failedReviews} />
       </Section>
 
-      <Section title="Steps" text="How long each step of a review takes.">
+      <Section isFolded title="Steps" text="How long each step of a review takes.">
         {metrics.steps.length === 0 ? (
           <Nothing>No step was recorded in this period.</Nothing>
         ) : (
@@ -99,7 +100,7 @@ export function OperationsView({ operations }: { operations: Operations }) {
         )}
       </Section>
 
-      <Section title="Models" text="Tokens and charges as reported, also for reviews that failed. Installed AI tools report no charge.">
+      <Section isFolded title="Models" text="Tokens and charges as reported, also for reviews that failed. Installed AI tools report no charge.">
         {usage.length === 0 ? (
           <Nothing>No model was asked in this period.</Nothing>
         ) : (
@@ -130,6 +131,7 @@ export function OperationsView({ operations }: { operations: Operations }) {
       </Section>
 
       <Section
+        isFolded
         title="Pull requests"
         text="The last 50 with a review in this period. The numbers cover all of their reviews. Only their ID in Slopslap is shown."
       >
@@ -306,7 +308,23 @@ function PullRequests({ rows }: { rows: PullRequestMetrics[] }) {
   );
 }
 
-export function Section({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+interface SectionProps {
+  title: string;
+  text: string;
+  children: ReactNode;
+  /** Only the title shows at first. */
+  isFolded?: boolean;
+}
+
+export function Section({ title, text, children, isFolded = false }: SectionProps) {
+  if (isFolded) {
+    return (
+      <Fold title={<h2 className="text-base font-medium text-zinc-900">{title}</h2>}>
+        <p className="mb-4 text-zinc-600">{text}</p>
+        {children}
+      </Fold>
+    );
+  }
   return (
     <section>
       <h2 className="text-xl font-semibold tracking-tight">{title}</h2>

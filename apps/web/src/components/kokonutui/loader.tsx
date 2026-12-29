@@ -121,7 +121,7 @@ export default function Loader({
     >
       <div
         aria-hidden="true"
-        className={cn("relative text-black dark:text-white", config.container)}
+        className={cn("relative text-black", config.container)}
       >
         {RINGS.map((ring) => (
           <div
@@ -143,7 +143,7 @@ export default function Loader({
         <span
           className={cn(
             config.titleClass,
-            "block text-black/90 leading-[1.15] tracking-[-0.02em] antialiased dark:text-white/90"
+            "block text-black/90 leading-[1.15] tracking-[-0.02em] antialiased"
           )}
         >
           {title}
@@ -152,7 +152,7 @@ export default function Loader({
           <span
             className={cn(
               config.subtitleClass,
-              "block font-normal text-black/60 leading-[1.45] tracking-[-0.01em] antialiased dark:text-white/60"
+              "block font-normal text-black/60 leading-[1.45] tracking-[-0.01em] antialiased"
             )}
           >
             {subtitle}

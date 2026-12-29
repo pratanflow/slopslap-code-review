@@ -786,7 +786,7 @@ Use the [product success metrics](product.md#10-success-metrics) to distinguish 
 
 **Acceptance criteria**
 
-- On a clean supported machine, one command installs and starts Slopslap and prints the address and a setup code. The supported systems are listed in the setup guide.
+- On a clean supported machine, one command installs and starts Slopslap and prints a setup link. The supported systems are listed in the setup guide.
 - If something is missing, such as Docker, the installer names it and changes nothing.
 - Slopslap starts again after a restart of the machine.
 - Without further settings, no part of Slopslap accepts connections from another machine.
@@ -799,15 +799,16 @@ Use the [product success metrics](product.md#10-success-metrics) to distinguish 
 
 **Main flow**
 
-1. The operator opens the address and enters the setup code.
+1. The operator opens the setup link, which contains the setup code.
 2. The operator creates the GitHub App for this installation and confirms it on GitHub.
-3. The operator signs in with GitHub and becomes the operator of the installation.
+3. The operator signs in with GitHub and so becomes the operator of the installation.
 4. The operator chooses an AI tool under FR-SETUP-003.
 5. The operator connects a repository under FR-REPO-001.
 
 **Acceptance criteria**
 
 - Without the setup code, nobody can change a setting or become the operator. The code stops working when there is an operator, and it never appears in a log.
+- Nobody has to type or copy anything if the setup link opens in the browser and a tool is used that signs in with its own page.
 - After an interruption, setup continues at the first unfinished step.
 - No step asks the operator to edit a file.
 
@@ -819,10 +820,11 @@ Use the [product success metrics](product.md#10-success-metrics) to distinguish 
 
 **Acceptance criteria**
 
-- The dashboard lists the supported tools with their version and whether they are signed in, and tells how to fix what is missing.
+- The dashboard lists the supported tools with their version and whether they are signed in. It can install a missing tool with the installer of its maker, and start the tool's own sign-in.
+- The operator chooses a model from a list that can be searched.
 - A test request shows that a tool works before it can be chosen.
 - Before the first review, the operator sees which provider receives code, that the terms of their own account apply, and that Slopslap cannot enforce zero data retention for it. The operator must confirm this.
-- Slopslap never reads, copies, or saves the sign-in of a tool.
+- Slopslap never reads, copies, or saves the sign-in of a tool. The provider sends the answer of its sign-in page straight to the tool.
 - If the tool reaches the limit of its plan, the review waits and continues later. It does not switch to another tool or provider.
 - Usage shows tokens. A cost that is missing or only estimated is marked as such.
 
