@@ -7,6 +7,7 @@ import { AvailabilityChecks } from './operations/availability-checks.js';
 import { SummaryUpdates } from './reports/summary-updates.js';
 import { AiSetup } from './setup/ai-setup.js';
 import { FirstSetupModule } from './setup/first-setup.module.js';
+import { SoftwareUpdates } from './setup/software-updates.js';
 import { WorkerModule } from './worker.module.js';
 
 const SETUP_INTERVAL_MS = 3 * 1000;
@@ -21,6 +22,7 @@ app.enableShutdownHooks();
 app.get(SummaryUpdates).start();
 app.get(AvailabilityChecks).start();
 app.get(AiSetup).start();
+app.get(SoftwareUpdates).start();
 
 /** Help with the choice of the AI until the setup in the browser is finished. */
 async function waitForSetup(): Promise<void> {

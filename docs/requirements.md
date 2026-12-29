@@ -776,7 +776,7 @@ Use the [product success metrics](product.md#10-success-metrics) to distinguish 
 
 ### 3.10 Installation and Setup
 
-**Status** — Part of [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine). All four are built, but not yet used with the real GitHub or a real account. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md) explain the decisions.
+**Status** — Part of [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine). All five are built. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), [ADR 0022](adr/0022-ask-github-for-changes.md), and [ADR 0023](adr/0023-update-from-the-dashboard.md) explain the decisions.
 
 #### FR-SETUP-001 — Install with one command
 
@@ -837,6 +837,21 @@ Use the [product success metrics](product.md#10-success-metrics) to distinguish 
 - An update saves a backup, then migrates the database, then replaces the processes. If the migration fails, the previous version keeps running.
 - A review that is interrupted by an update continues and is published once.
 - Uninstalling keeps the data unless the operator asks to delete it.
+
+#### FR-SETUP-005 — Update from the dashboard
+
+**Description** — Show new releases in the dashboard, and install them with one click.
+
+**Actors** — Operator.
+
+**Preconditions** — The installer of FR-SETUP-001 installed Slopslap.
+
+**Acceptance criteria**
+
+- The dashboard shows a new release and its notes to operators only, within about an hour.
+- The update needs no terminal and no password. If a version does need one, nothing changes, and the dashboard says what to run.
+- The dashboard shows the current step, and why an update failed. FR-SETUP-004 also applies to this update.
+- The dashboard only decides when to update. It cannot choose what is installed.
 
 ## 4. Non-functional Requirements
 

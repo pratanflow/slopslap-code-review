@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import {
   type AiChoice,
   type BackendConfig,
@@ -26,6 +27,8 @@ export interface WorkerBaseConfig {
    * if the environment has everything.
    */
   installationKey: string | null;
+  /** Where to ask for an update, and the version that runs. Null if the installer did not start this worker. */
+  updates: { directory: string; version: string } | null;
 }
 
 export interface WorkerConfig extends WorkerBaseConfig, BackendConfig {
@@ -42,6 +45,10 @@ export function loadBaseConfig(env: NodeJS.ProcessEnv): WorkerBaseConfig {
     webUrl: parseOrigin('WEB_URL', env.WEB_URL),
     apiUrl: env.API_URL ? parseOrigin('API_URL', env.API_URL) : null,
     installationKey: readInstallationKey(env),
+    updates:
+      env.SLOPSLAP_HOME && env.SLOPSLAP_VERSION
+        ? { directory: join(env.SLOPSLAP_HOME, 'update'), version: env.SLOPSLAP_VERSION }
+        : null,
   };
 }
 

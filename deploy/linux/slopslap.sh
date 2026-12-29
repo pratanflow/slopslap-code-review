@@ -5,16 +5,22 @@
 #   ~/.slopslap/backups    One encrypted file for each backup
 #   ~/.slopslap/versions   The worker, compose.yaml, and this script, for each installed version
 #   ~/.slopslap/current    Links to the version in use
+#   ~/.slopslap/update     The request of the dashboard for an update, and how far it is (ADR 0023)
 #
 # PostgreSQL, Redis, the API, and the dashboard run in Docker. The worker is a systemd service of the user.
 set -eu
 
 INSTALL_URL=https://raw.githubusercontent.com/pratanflow/slopslap-code-review/main/deploy/linux/install.sh
 UNIT=slopslap-worker.service
-UNIT_FILE=/etc/systemd/system/$UNIT
+UPDATE_UNIT=slopslap-update.service
+UPDATE_PATH_UNIT=slopslap-update.path
+UNITS=/etc/systemd/system
 home=${SLOPSLAP_HOME:-$HOME/.slopslap}
 settings=$home/config/settings.env
 log=$home/install.log
+update=$home/update
+# Set if the dashboard asked for the update, so nobody can enter a password.
+unattended=${SLOPSLAP_UNATTENDED:-}
 umask 077
 
 usage() {
@@ -64,6 +70,12 @@ migrate() { operations "$1" node node_modules/prisma/build/index.js migrate depl
 sql() { compose "$(installed_version)" exec -T postgres psql -v ON_ERROR_STOP=1 -q -U slopslap -d postgres -c "$1" </dev/null; }
 read_setting() { sed -n "s/^$1=//p" "$settings"; }
 require_installation() { [ -L "$home/current" ] && [ -f "$settings" ] || fail 'Slopslap is not installed.'; }
+# Tell the dashboard how far the update is that it asked for: step <name>. The worker knows the same names.
+step() {
+  [ -n "$unattended" ] || return 0
+  echo "running $1" >"$update/state.new"
+  mv "$update/state.new" "$update/state"
+}
 # Two of these commands at the same time would disturb each other.
 lock() {
   exec 9>"$home/lock"
@@ -177,11 +189,13 @@ remove_version() {
 }
 
 # The service starts without the settings of a terminal, so note where this user has the AI tools.
-save_path() { printf '%s\n' "$HOME/.local/bin:$PATH" >"$home/config/path"; }
+save_path() { [ -n "$unattended" ] || printf '%s\n' "$HOME/.local/bin:$PATH" >"$home/config/path"; }
 
-install_service() {
-  unit=$(
-    cat <<EOF
+# Print what systemd has to know: describe_unit <name>
+describe_unit() {
+  case $1 in
+    "$UNIT")
+      cat <<EOF
 [Unit]
 Description=Slopslap worker
 Wants=docker.service network-online.target
@@ -202,20 +216,87 @@ TimeoutStopSec=180
 [Install]
 WantedBy=multi-user.target
 EOF
-  )
-  if [ "$unit" != "$(cat "$UNIT_FILE" 2>/dev/null)" ]; then
-    printf '%s\n' "$unit" | sudo tee "$UNIT_FILE" >/dev/null
-    sudo systemctl daemon-reload
-  fi
+      ;;
+    "$UPDATE_UNIT")
+      cat <<EOF
+[Unit]
+Description=Slopslap update that the dashboard asked for
+After=docker.service network-online.target
+
+[Service]
+# Not part of the worker, which ends during the update.
+Type=oneshot
+User=$(id -un)
+ExecStart=/bin/sh "$home/current/slopslap.sh" requested-update
+Environment="SLOPSLAP_HOME=$home"
+# It never needs sudo.
+NoNewPrivileges=yes
+EOF
+      ;;
+    "$UPDATE_PATH_UNIT")
+      cat <<EOF
+[Unit]
+Description=Slopslap waits for the dashboard to ask for an update
+
+[Path]
+PathExists=$update/request
+
+[Install]
+WantedBy=multi-user.target
+EOF
+      ;;
+  esac
+}
+
+has_services() {
+  for name in "$UNIT" "$UPDATE_UNIT" "$UPDATE_PATH_UNIT"; do
+    [ "$(describe_unit "$name")" = "$(cat "$UNITS/$name" 2>/dev/null)" ] || return 1
+  done
+  systemctl is-enabled --quiet "$UNIT" && systemctl is-active --quiet "$UPDATE_PATH_UNIT"
+}
+
+install_services() {
+  if has_services; then return; fi
+  for name in "$UNIT" "$UPDATE_UNIT" "$UPDATE_PATH_UNIT"; do
+    describe_unit "$name" | sudo tee "$UNITS/$name" >/dev/null
+  done
+  sudo systemctl daemon-reload
   sudo systemctl enable --quiet "$UNIT"
+  sudo systemctl enable --quiet --now "$UPDATE_PATH_UNIT"
 }
 
 start_apps() { compose "$1" up -d --wait --wait-timeout 180 api web; }
+worker_process() { systemctl show -P MainPID "$UNIT"; }
+# Start the worker, or replace the running one. It belongs to this user, and systemd starts it again when it ends. So
+# this only needs sudo if somebody stopped the service.
 start_worker() {
-  sudo systemctl restart "$UNIT"
+  old=$(worker_process)
+  waited=0
+  # systemd names process 0 if none runs. A signal to 0 would end this script.
+  if [ "${old:-0}" != 0 ]; then
+    kill -TERM "$old" 2>/dev/null || true
+    while [ "$(worker_process)" = "$old" ]; do
+      # It gets this time to finish its reviews.
+      [ "$waited" -lt 180 ] || kill -KILL "$old" 2>/dev/null || true
+      sleep 1
+      waited=$((waited + 1))
+    done
+  else
+    case $(systemctl is-active "$UNIT" || true) in
+      # systemd is about to start it.
+      active | activating | deactivating) ;;
+      *) sudo systemctl start "$UNIT" || return 1 ;;
+    esac
+  fi
+  waited=0
+  until new=$(worker_process) && [ "$new" != 0 ] && [ "$new" != "$old" ]; do
+    [ "$waited" -lt 30 ] || return 1
+    sleep 1
+    waited=$((waited + 1))
+  done
   # A worker that cannot start ends within a moment.
   sleep 5
-  systemctl is-active --quiet "$UNIT"
+  [ "$(worker_process)" = "$new" ] && systemctl is-active --quiet "$UNIT"
 }
 
 install() {
@@ -229,14 +310,19 @@ install() {
     say "Slopslap $version is installed already."
     exit
   }
-  say 'Slopslap needs sudo to start its worker with the machine.'
-  sudo true || fail 'sudo did not work. Nothing was changed.'
+  if ! has_services; then
+    step terminal
+    [ -z "$unattended" ] || fail 'This version changes the services of the machine. Run slopslap update in a terminal.'
+    say 'Slopslap needs sudo to start its worker with the machine.'
+    sudo true || fail 'sudo did not work. Nothing was changed.'
+  fi
 
-  mkdir -p "$home/config" "$home/backups" "$home/versions"
+  mkdir -p "$home/config" "$home/backups" "$home/versions" "$update"
   lock
   : >"$log"
   [ -f "$settings" ] || create_settings
   save_path
+  step build
   say "Building version $version. This takes a few minutes."
   build_images || fail "The build failed. $log has the details.${previous:+ Version $previous is still running.}"
   unpack_worker || fail "The worker could not be unpacked. $log has the details."
@@ -247,9 +333,11 @@ install() {
 
   saved=
   if [ -n "$previous" ]; then
+    step backup
     say 'Saving a backup'
     saved=$(save_backup "$previous") || fail "The backup failed, so nothing was updated. Version $previous is still running."
   fi
+  step migrate
   say 'Preparing the database'
   if ! quietly migrate "$version"; then
     [ -n "$previous" ] || fail 'The database could not be prepared. Run the installer again after correcting the cause.'
@@ -258,11 +346,12 @@ install() {
 If the next update fails as well, go back to the backup first: slopslap restore $saved"
   fi
 
+  step start
   say "Starting.${previous:+ A busy worker gets up to three minutes to finish its reviews.}"
   ln -sfn "versions/$version" "$home/current"
   mkdir -p "$HOME/.local/bin"
   ln -sfn "$home/current/slopslap.sh" "$HOME/.local/bin/slopslap"
-  install_service
+  install_services
   if ! quietly start_apps "$version" || ! start_worker; then
     [ -n "$previous" ] || fail 'Slopslap did not start. See slopslap logs, and try again with: slopslap restart'
     # The previous version works with the migrated database (ADR 0019).
@@ -296,9 +385,33 @@ update() {
   require_installation
   installer=$(mktemp)
   trap 'rm -f "$installer"' EXIT
-  curl -fsSL "${SLOPSLAP_INSTALLER:-$INSTALL_URL}" -o "$installer"
+  curl -fsSL "${SLOPSLAP_INSTALLER:-$INSTALL_URL}" -o "$installer" || fail 'The download failed. Nothing was changed.'
   # The installer brings its own version of this script, which knows what the update needs.
   sh "$installer"
+}
+
+# Update because the dashboard asked for it. The request has no content, so it cannot choose what is installed.
+requested_update() {
+  unattended=yes
+  export SLOPSLAP_UNATTENDED=yes
+  # Before the request is gone, so that the worker always finds one of the two.
+  step download
+  rm -f "$update/request"
+  PATH=$(cat "$home/config/path")
+  export PATH
+  if ! docker info >"$update/output" 2>&1; then
+    # Either Docker does not run, or this user needs sudo for it.
+    step terminal
+  # In a shell of its own, so that a failure ends only that one.
+  elif (update) >"$update/output" 2>&1; then
+    echo finished >"$update/state"
+    return
+  fi
+  cat "$update/output" >&2
+  # The step at which it ended tells the dashboard what to say.
+  sed 's/^running/failed/' "$update/state" >"$update/state.new"
+  mv "$update/state.new" "$update/state"
+  return 1
 }
 
 # ---- Operate ----
@@ -315,7 +428,8 @@ run_worker() {
   done
   DATABASE_URL=postgresql://slopslap:$(read_setting POSTGRES_PASSWORD)@localhost:$(read_setting POSTGRES_PORT)/slopslap
   REDIS_URL=redis://localhost:$(read_setting REDIS_PORT)
-  export DATABASE_URL REDIS_URL NODE_ENV=production
+  SLOPSLAP_VERSION=$(installed_version)
+  export DATABASE_URL REDIS_URL SLOPSLAP_VERSION NODE_ENV=production
   # Only for this Node.js. The AI tools do not get the variable.
   export LD_LIBRARY_PATH="$home/current/lib"
   umask 022
@@ -380,15 +494,15 @@ logs() {
 uninstall() {
   case ${1:-} in '' | --delete-data) ;; *) fail "The only option is --delete-data." ;; esac
   current=$(installed_version)
-  sudo systemctl disable --now --quiet "$UNIT" || true
-  sudo rm -f "$UNIT_FILE"
+  sudo systemctl disable --now --quiet "$UPDATE_PATH_UNIT" "$UNIT" || true
+  sudo rm -f "$UNITS/$UNIT" "$UNITS/$UPDATE_UNIT" "$UNITS/$UPDATE_PATH_UNIT"
   sudo systemctl daemon-reload
   if [ "${1:-}" = --delete-data ]; then compose "$current" down --volumes; else compose "$current" down; fi
   remove_version "$current"
   rm -f "$home/current" "$HOME/.local/bin/slopslap"
   if [ "${1:-}" = --delete-data ]; then
     # Only what Slopslap created, in case the directory holds something else.
-    rm -rf "$home/config" "$home/backups" "$home/versions" "$log" "$home/lock"
+    rm -rf "$home/config" "$home/backups" "$home/versions" "$update" "$log" "$home/lock"
     rmdir "$home" 2>/dev/null || true
     say 'Slopslap and its data were deleted.'
   else
@@ -402,6 +516,7 @@ main() {
   case $command in
     install) install "$@" ;;
     run-worker) run_worker ;;
+    requested-update) requested_update ;;
     update) update ;;
     status | logs | backup | restore | restart | setup-code | uninstall)
       require_installation

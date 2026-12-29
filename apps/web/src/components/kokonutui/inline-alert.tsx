@@ -5,10 +5,10 @@
  * @website: https://kokonutui.com
  * @github: https://github.com/kokonut-labs/kokonutui
  *
- * Local changes: shows any message in one of three tones. The deployment checks and their animation are gone.
+ * Local changes: shows any message in one of three tones, with an icon of its own if needed. The deployment checks and their animation are gone.
  */
 
-import { Ban, CircleAlert, TriangleAlert } from "lucide-react";
+import { Ban, CircleAlert, type LucideIcon, TriangleAlert } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -33,18 +33,22 @@ const TONES = {
 interface InlineAlertProps extends Omit<ComponentProps<"div">, "title"> {
   tone: keyof typeof TONES;
   title: ReactNode;
+  /** Instead of the icon of the tone. */
+  icon?: LucideIcon;
   actions?: ReactNode;
 }
 
 export default function InlineAlert({
   tone,
   title,
+  icon,
   actions,
   children,
   className,
   ...props
 }: InlineAlertProps) {
-  const { icon: Icon, box, tile } = TONES[tone];
+  const { icon: toneIcon, box, tile } = TONES[tone];
+  const Icon = icon ?? toneIcon;
   return (
     <div
       {...props}

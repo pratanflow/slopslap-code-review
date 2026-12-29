@@ -10,11 +10,12 @@ import { GitHubAppController } from './github-app.controller.js';
 import { OperatorController } from './operator.controller.js';
 import { SetupChange } from './setup-change.js';
 import { SetupController } from './setup.controller.js';
+import { UpdateController } from './update.controller.js';
 
 /** The steps of the setup that need a GitHub App. */
 @Module({
   imports: [DatabaseModule, AuthModule],
-  controllers: [SetupController, OperatorController, AiController],
+  controllers: [SetupController, OperatorController, AiController, UpdateController],
   providers: [SetupChange],
 })
 export class SetupModule {}

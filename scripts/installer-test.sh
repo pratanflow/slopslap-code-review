@@ -53,10 +53,18 @@ archive first
 archive failing "$migrations/29990101000000_test/migration.sql" "$work/failing.sql"
 archive broken Dockerfile "$work/Dockerfile"
 archive next "$migrations/29990101000000_test/migration.sql" deploy/kubernetes/rehearsal-next/migration.sql
+archive broken-next "$migrations/29990101000000_test/migration.sql" deploy/kubernetes/rehearsal-next/migration.sql \
+  Dockerfile "$work/Dockerfile"
+archive last "$migrations/29990101000000_test/migration.sql" deploy/kubernetes/rehearsal-next/migration.sql
 
 node -e "require('node:net').createServer().listen(4402, '127.0.0.1')" &
 blocker=$!
-sleep 1
+waited=0
+until ss -Hltn 'sport = :4402' | grep -q .; do
+  [ "$waited" -lt 30 ] || fail 'nothing listens on port 4402'
+  sleep 1
+  waited=$((waited + 1))
+done
 if install first; then fail 'it installed although a port is in use'; fi
 kill "$blocker"
 expect 'Port 4402 is in use'
@@ -119,11 +127,41 @@ ok 'slopslap update migrates the database, and works after the restore'
 install next || fail 'installing the same version again'
 expect 'installed already'
 
+# Update as the worker does when the operator asks for it in the dashboard: request_update <name> <expected state>
+request_update() {
+  sudo mkdir -p /etc/systemd/system/slopslap-update.service.d
+  printf '[Service]\nEnvironment="SLOPSLAP_ARCHIVE=file://%s" "SLOPSLAP_INSTALLER=file://%s"\n' \
+    "$work/$1.tar.gz" "$PWD/deploy/linux/install.sh" |
+    sudo tee /etc/systemd/system/slopslap-update.service.d/test.conf >/dev/null
+  sudo systemctl daemon-reload
+  touch "$home/update/request"
+  waited=0
+  until [ ! -e "$home/update/request" ] && grep -qE '^(finished|failed)' "$home/update/state"; do
+    [ "$waited" -lt 900 ] || fail 'the requested update did not end'
+    sleep 1
+    waited=$((waited + 1))
+  done
+  cp "$home/update/output" "$work/output"
+  [ "$(cat "$home/update/state")" = "$2" ] || fail "the state is $(cat "$home/update/state")"
+}
+path=$(cat "$home/config/path")
+request_update broken-next 'failed start'
+expect 'is running again'
+expect_version next
+ok 'a failed update from the dashboard leaves the previous version running'
+
+request_update last finished
+expect_version last
+[ "$(cat "$home/config/path")" = "$path" ] || fail 'the update forgot where the AI tools are'
+[ "$(psql 'SELECT id FROM "Repository"')" = kept ] || fail 'the requested update lost data'
+[ "$(systemctl show -P NoNewPrivileges slopslap-update)" = yes ] || fail 'the update could use sudo'
+ok 'an update from the dashboard needs no password'
+
 "$slopslap" uninstall >"$work/output" 2>&1 || fail 'the removal'
 [ "$(docker ps -q --filter name=slopslap-)" = '' ] || fail 'containers still run'
 if systemctl is-active --quiet slopslap-worker; then fail 'the worker still runs'; fi
-install next || fail 'installing it again'
-expect_version next
+install last || fail 'installing it again'
+expect_version last
 expect "Setup code  $code"
 [ "$(psql 'SELECT id FROM "Repository"')" = kept ] || fail 'the data is gone'
 ok 'uninstalling keeps the data, and a new installation continues with it'

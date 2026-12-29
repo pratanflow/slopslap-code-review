@@ -16,13 +16,14 @@ The [software requirements](requirements.md) define acceptance criteria. [Sectio
 
 ### Change to self-hosting
 
-**Direction of 2026-12-28.** Slopslap is software that users [install on their own Linux machine](install.md). Its four parts are built, but not yet used with the real GitHub or a real AI account. Three decisions changed the system in [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine):
+**Direction of 2026-12-28.** Slopslap is software that users [install on their own Linux machine](install.md). Its four parts are built, but not yet used with the real GitHub or a real AI account. Four decisions changed the system in [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine):
 
 | Before | Now | Record |
 | --- | --- | --- |
 | Containers, or Kubernetes for a hosted beta | Docker Compose on one machine, with the worker as a systemd service. | [0020](adr/0020-self-hosted-on-one-linux-machine.md) |
 | Every request goes through OpenRouter | Claude Code, Codex, or OpenRouter. | [0021](adr/0021-use-installed-ai-tools.md) |
 | GitHub sends webhooks | Slopslap asks GitHub about once a minute. Webhooks are optional. | [0022](adr/0022-ask-github-for-changes.md) |
+| Only a terminal can install a new version | The dashboard shows a new release, and the operator installs it there. | [0023](adr/0023-update-from-the-dashboard.md) |
 
 [Section 15](#15-deployment-architecture) shows the installation.
 
@@ -525,6 +526,27 @@ flowchart TB
 
 The ports are only open on the machine itself. An update builds the new version, saves a backup, migrates the database, and then replaces the API, dashboard, and worker. If the new version does not start, the previous one runs again with the migrated database.
 
+**Update from the dashboard.** A systemd service of the machine does the work, because the update replaces all other parts ([ADR 0023](adr/0023-update-from-the-dashboard.md)). `SoftwareUpdate` holds the newest release, the request, and the progress.
+
+```mermaid
+sequenceDiagram
+    actor O as Operator
+    participant A as API
+    participant D as PostgreSQL
+    participant W as Worker
+    participant S as Update service
+    W->>W: Ask GitHub for the newest release, once an hour
+    W->>D: Save it
+    O->>A: Update now
+    A->>D: Save the request
+    W->>D: Find the request
+    W->>S: Create an empty file
+    S->>S: Find the newest release and update
+    W->>D: Report each step
+    Note over A,W: Both are replaced
+    W->>D: Report the result of the update
+```
+
 ### Kubernetes
 
 [ADR 0010](adr/0010-kubernetes-for-early-beta.md) selected Kubernetes for a hosted beta, which is not planned any more. The files and the rehearsal below stay as a tested example. [ADR 0006](adr/0006-docker-and-local-kubernetes.md) continues to govern Docker packaging and optional local practice with kind.
@@ -599,6 +621,7 @@ The decision records explain the alternatives considered and when to revisit eac
 | Background jobs | Dispatch through a transactional outbox to Redis and BullMQ. Monitor with Bull Board. | [0008](adr/0008-redis-and-bullmq.md) |
 | Removal | Apply the 720-hour disconnect window to confirmed removal. | [0009](adr/0009-repository-removal-recovery.md) |
 | Installation | Docker Compose and a systemd service on one Linux machine. Replaces Kubernetes for a hosted beta. | [0020](adr/0020-self-hosted-on-one-linux-machine.md), before [0010](adr/0010-kubernetes-for-early-beta.md) |
+| Updates | A systemd service installs the newest GitHub release when the operator asks for it in the dashboard. | [0023](adr/0023-update-from-the-dashboard.md) |
 | GitHub events | Ask GitHub regularly, with webhooks as an option. One GitHub App for each installation. | [0022](adr/0022-ask-github-for-changes.md) |
 | Sign-in and sessions | Use Better Auth with GitHub sign-in and PostgreSQL sessions. | [0014](adr/0014-use-better-auth-for-sign-in.md) |
 | Live review retrieval | Read the diff and selected files by commit through the GitHub API. Keep them in memory. | [0015](adr/0015-selective-retrieval-for-live-reviews.md) |
