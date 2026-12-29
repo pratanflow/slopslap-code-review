@@ -38,6 +38,7 @@ beforeEach(async () => {
   await prisma.installation.deleteMany();
   await prisma.aiTool.deleteMany();
   await prisma.aiCheck.deleteMany();
+  await prisma.softwareUpdate.deleteMany();
   await prisma.auditEvent.deleteMany();
   await prisma.user.deleteMany();
 });
@@ -254,6 +255,52 @@ describe('FR-SETUP-002: after the GitHub App is connected', () => {
     await post('/setup/github-app/forget', {}, await enterCode()).expect(204);
     expect(readGitHubApp(await readInstallation(prisma), KEY)).toBeNull();
     expect(await hasChanged()).toBe(true);
+  });
+
+  describe('FR-SETUP-005: update from the dashboard', () => {
+    let cookies: string;
+    beforeEach(async () => {
+      cookies = readCookies(await signIn(app!, alice));
+      await post('/setup/operator', {}, `${cookies}; ${await enterCode()}`).expect(204);
+    });
+    const show = async () => (await get('/operations/update', cookies)).body;
+    const save = (more: object) => prisma.softwareUpdate.create({ data: { version: '0123456789ab', ...more } });
+    const release = { releaseTag: 'v2', releaseName: 'Version 2', releaseNotes: 'Faster.' };
+
+    it('shows a new release and asks for the update once', async () => {
+      await save(release);
+      const shown = { version: '0123456789ab', release: { tag: 'v2', name: 'Version 2', notes: 'Faster.' } };
+      expect(await show()).toEqual({ ...shown, progress: null });
+
+      await post('/operations/update', {}, cookies).expect(202);
+      expect(await show()).toEqual({ ...shown, progress: { status: 'running', step: 'download' } });
+      expect(await prisma.softwareUpdate.findFirst()).toMatchObject({ requestedAt: expect.any(Date) });
+      await post('/operations/update', {}, cookies).expect(409);
+      expect((await audited()).filter((event) => event === 'configure succeeded')).toHaveLength(2);
+    });
+
+    it('can try again after a failure', async () => {
+      await save({ ...release, status: 'failed', step: 'build' });
+      expect((await show()).progress).toEqual({ status: 'failed', step: 'build' });
+      await post('/operations/update', {}, cookies).expect(202);
+    });
+
+    it('has nothing to update without a release, or without the installer', async () => {
+      expect(await show()).toEqual({ version: null, release: null, progress: null });
+      await post('/operations/update', {}, cookies).expect(409);
+      await save({});
+      await post('/operations/update', {}, cookies).expect(409);
+    });
+
+    it('is only for operators, and only from the dashboard', async () => {
+      await save(release);
+      const others = readCookies(await signIn(app!, bob));
+      await get('/operations/update', others).expect(404);
+      await post('/operations/update', {}, others).expect(404);
+      await post('/operations/update').expect(401);
+      await post('/operations/update', {}, cookies, 'https://attacker.example').expect(403);
+      expect(await prisma.softwareUpdate.findFirst()).toMatchObject({ requestedAt: null });
+    });
   });
 
   describe('FR-SETUP-003: choose the AI', () => {

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import InlineAlert from '@/components/kokonutui/inline-alert';
 import ProfileDropdown from '@/components/kokonutui/profile-dropdown';
+import { UpdateBanner } from '@/components/update-banner';
 import { fetchUser, signOut, type SignedInUser } from '@/lib/session';
 
 interface Props {
@@ -54,6 +55,7 @@ export function SiteHeader({ apiUrl, user }: Props) {
           You are still signed in. Try again.
         </InlineAlert>
       )}
+      {user?.isOperator && <UpdateBanner apiUrl={apiUrl} />}
     </header>
   );
 }

@@ -550,6 +550,42 @@ enum ReviewAi {
   codex
 }
 
+// The installed version and its update, as the worker reports them (ADR 0023). Only the installer creates such
+// installations, so there is no row if Slopslap runs in another way.
+model SoftwareUpdate {
+  id           Int           @id @default(1)
+  // The commit, as in the names of the images.
+  version      String
+  // The newest release. Null if this version has it already.
+  releaseTag   String?
+  releaseName  String?
+  releaseNotes String?
+  // When the operator asked for the update. Null once the worker has passed it on.
+  requestedAt  DateTime?
+  // The last update that the dashboard asked for.
+  status       UpdateStatus?
+  // The current step, or the one that failed.
+  step         UpdateStep?
+}
+
+enum UpdateStatus {
+  running
+  finished
+  failed
+}
+
+enum UpdateStep {
+  download
+  build
+  backup
+  migrate
+  start
+  // Only a person at the terminal can do it, because it needs a password.
+  terminal
+  // It ended without a result, such as when the machine restarted.
+  interrupted
+}
+
 // An AI tool on the machine of the worker, as the last scan found it.
 model AiTool {
   name       ReviewAi @id
