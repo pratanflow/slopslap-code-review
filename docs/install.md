@@ -67,7 +67,7 @@ An update first builds the new version while the current one keeps running. Then
 - If the migration fails, the current version keeps running.
 - If the new version does not start, the previous one starts again.
 
-Docker keeps files that make the next build faster. To free this space, run `docker builder prune`. It also deletes such files of your other projects.
+A build needs about 5 GB for a few minutes, and frees them at the end. If you installed Slopslap before 2026-12-30, Docker may still keep such files of earlier builds. To free them once, run `docker builder prune`. It also deletes such files of your other projects.
 
 ### Settings and backups
 

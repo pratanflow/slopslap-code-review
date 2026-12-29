@@ -46,6 +46,7 @@ expect_version() {
   docker ps --format '{{.Image}}' | grep -c ":$(cat "$work/$1.version")\$" | grep -qx 2 || fail 'Docker runs another version'
 }
 
+cache_before=$(docker system df --format '{{if eq .Type "Build Cache"}}{{.Size}}{{end}}' | tr -d '\n')
 migrations=packages/backend/prisma/migrations
 echo 'SELECT 1 / 0;' >"$work/failing.sql"
 sed 's/^CMD \["node", "dist\/main.js"\]/CMD ["false"]/' Dockerfile >"$work/Dockerfile"
@@ -78,6 +79,15 @@ code=$(sed -n 's/^SETUP_CODE=//p' "$home/config/settings.env")
 expect "/setup#code=$code"
 [ "$(stat -c %a "$home/config/settings.env")" = 600 ] || fail 'others can read the settings'
 ok 'one command installs and starts it, and prints the setup link'
+
+expect_no_build_files() {
+  if docker buildx inspect slopslap-build >/dev/null 2>&1; then fail 'the builder is still there'; fi
+  [ "$(docker volume ls -q --filter name=buildx_buildkit_slopslap)" = '' ] || fail 'the builder left its files'
+  [ "$(docker system df --format '{{if eq .Type "Build Cache"}}{{.Size}}{{end}}' | tr -d '\n')" = "$cache_before" ] ||
+    fail 'Docker keeps files of the build'
+}
+expect_no_build_files
+ok 'the build leaves no files behind'
 
 for port in 4400 4401 4402 4403; do
   ss -Hltn "sport = :$port" | awk '{ print $4 }' | grep -qx "127.0.0.1:$port" || fail "port $port is closed"
@@ -132,6 +142,7 @@ SLOPSLAP_ARCHIVE=file://$work/next.tar.gz "$slopslap" recordings on >"$work/outp
 expect_version next
 tr '\0' '\n' <"/proc/$(systemctl show -P MainPID slopslap-worker)/environ" | grep -qx "RECORDER_IMAGE=$recorder" || fail 'the worker does not know the recorder'
 sh scripts/recorder-smoke.sh "$recorder" >"$work/output" 2>&1 || fail 'the recorder does not record'
+expect_no_build_files
 "$slopslap" recordings off >"$work/output" 2>&1 || fail 'switching the recordings off'
 [ "$(docker images -q "$recorder")" = '' ] || fail 'the recorder is still there'
 ok 'recordings can be switched on and off'
