@@ -1116,6 +1116,7 @@ On 2026-12-29, the whole way was checked once in a container with Ubuntu 24.04, 
 - The install command, the setup in Chromium, and a connected repository led to a published review. No file was edited.
 - After a restart of the machine, all parts ran again.
 - An update during a review waited until the review was finished. The pull request got one summary.
+- In another update, the review took longer than the three minutes that a worker gets. The worker was stopped together with its AI processes. The review continued about a minute later, and the pull request got one summary.
 
 ### Limits
 
