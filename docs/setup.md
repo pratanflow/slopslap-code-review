@@ -252,6 +252,12 @@ sh scripts/kubernetes-test.sh --rehearse
 
 While simulated reviews run, this releases a version with a new migration, rolls it back, kills all workers, and restores a backup into a new database. It takes about four minutes more and costs nothing. CI runs it too.
 
+### Publish a release
+
+Installations only offer an update after a [GitHub release](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) is published ([ADR 0023](adr/0023-update-from-the-dashboard.md)). Wait until CI has passed on `main`, and create the release from that commit with a new tag, such as `v0.2.0`. The title and the notes appear in the dashboard as plain text. Drafts and pre-releases are not offered.
+
+If a version changes the files of systemd in `deploy/linux/slopslap.sh`, say in the notes that it needs `slopslap update` in a terminal.
+
 ### Deploy to Kubernetes
 
 The hosting for the beta is not chosen yet. [ADR 0019](adr/0019-kustomize-and-migration-first-releases.md) explains how releases work. Every environment is an overlay of [`deploy/kubernetes/base`](../deploy/kubernetes/base), like [`local`](../deploy/kubernetes/local), and provides:
@@ -1073,6 +1079,9 @@ Checked on 2026-12-28. The [installed AI tools](#check-the-installed-ai-tools) h
 | An AI needs a passed test and a confirmation, and its key never leaves the API | `apps/api/test/setup.spec.ts` |
 | The worker finds the tools, tests a model, and uses a changed AI without a restart | `apps/worker/test/ai-setup.spec.ts` |
 | Secrets are encrypted in the database, and another key cannot read them | `apps/worker/test/ai-setup.spec.ts` |
+| Only an operator can ask for an update, only for a release, and only once at a time | `apps/api/test/setup.spec.ts` |
+| The worker finds newer releases, passes the request on, and reports the progress | `apps/worker/test/software-updates.spec.ts` |
+| The dashboard shows the release, the current step, and why an update failed | `apps/web/test/software-update.spec.tsx` |
 | The dashboard continues at the first open step | `apps/web/test/setup.spec.tsx` |
 | Without webhooks, new and changed pull requests are reviewed once, and those from before the connection are left alone | `apps/api/test/pull-request-checks.spec.ts` |
 | Unchanged answers do not count towards GitHub's limit, and the check slows down or waits near the limit | `apps/api/test/pull-request-checks.spec.ts` |
@@ -1107,6 +1116,8 @@ Each pull request got one review and one summary. The API and the worker sent ab
 | A failed migration keeps the previous version running (FR-SETUP-004) | An update with a wrong migration |
 | A restore brings back the data and allows the next update | The same update, a restore, and another update |
 | A version that does not start is replaced by the previous one | An update whose API ends at once |
+| A failed update from the dashboard leaves the previous version running (FR-SETUP-005) | A request file, and a version whose API ends at once |
+| An update from the dashboard needs no password (FR-SETUP-005) | A request file, and a service that cannot use `sudo` |
 | Uninstalling keeps the data, or deletes everything on request (FR-SETUP-004) | Remove, install again, and remove with `--delete-data` |
 
 On 2026-12-29, the whole way was checked once in a container with Ubuntu 24.04, systemd, and its own Docker. GitHub and Claude Code were simulated.

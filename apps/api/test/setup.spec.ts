@@ -271,12 +271,14 @@ describe('FR-SETUP-002: after the GitHub App is connected', () => {
       await save(release);
       const shown = { version: '0123456789ab', release: { tag: 'v2', name: 'Version 2', notes: 'Faster.' } };
       expect(await show()).toEqual({ ...shown, progress: null });
+      const countChanges = async () => (await audited()).filter((event) => event === 'configure succeeded').length;
+      const before = await countChanges();
 
       await post('/operations/update', {}, cookies).expect(202);
       expect(await show()).toEqual({ ...shown, progress: { status: 'running', step: 'download' } });
       expect(await prisma.softwareUpdate.findFirst()).toMatchObject({ requestedAt: expect.any(Date) });
       await post('/operations/update', {}, cookies).expect(409);
-      expect((await audited()).filter((event) => event === 'configure succeeded')).toHaveLength(2);
+      expect(await countChanges()).toBe(before + 1);
     });
 
     it('can try again after a failure', async () => {
@@ -297,7 +299,7 @@ describe('FR-SETUP-002: after the GitHub App is connected', () => {
       const others = readCookies(await signIn(app!, bob));
       await get('/operations/update', others).expect(404);
       await post('/operations/update', {}, others).expect(404);
-      await post('/operations/update').expect(401);
+      await post('/operations/update').expect(404);
       await post('/operations/update', {}, cookies, 'https://attacker.example').expect(403);
       expect(await prisma.softwareUpdate.findFirst()).toMatchObject({ requestedAt: null });
     });

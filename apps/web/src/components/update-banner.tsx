@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Loader2 } from 'lucide-react';
+import { ArrowUp, Check, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import InlineAlert from '@/components/kokonutui/inline-alert';
 import { Button } from '@/components/ui/button';
@@ -56,7 +56,7 @@ interface NoticeProps {
 export function UpdateNotice({ update: { release, progress }, hasSeenUpdate, isBusy, failure, onUpdate }: NoticeProps) {
   if (progress?.status === 'running') {
     return (
-      <InlineAlert role="status" tone="neutral" title="Updating Slopslap" className="mt-3">
+      <InlineAlert role="status" tone="neutral" icon={ArrowUp} title="Updating Slopslap" className="mt-3">
         This takes a few minutes. The dashboard is away for a moment near the end. You can close this page.
         <Steps current={progress.step} />
       </InlineAlert>
@@ -64,7 +64,16 @@ export function UpdateNotice({ update: { release, progress }, hasSeenUpdate, isB
   }
   if (progress?.status === 'finished' && hasSeenUpdate) {
     const reload = <Button onClick={() => window.location.reload()}>Reload the page</Button>;
-    return <InlineAlert role="status" tone="neutral" title="Slopslap was updated" className="mt-3" actions={reload} />;
+    return (
+      <InlineAlert
+        role="status"
+        tone="neutral"
+        icon={Check}
+        title="Slopslap was updated"
+        className="mt-3"
+        actions={reload}
+      />
+    );
   }
   if (!release) return null;
   const hasFailed = progress?.status === 'failed';
@@ -73,6 +82,7 @@ export function UpdateNotice({ update: { release, progress }, hasSeenUpdate, isB
     <InlineAlert
       role={hasFailed ? 'alert' : 'status'}
       tone={hasFailed ? 'warning' : 'neutral'}
+      icon={hasFailed ? undefined : ArrowUp}
       title={hasFailed ? 'Slopslap was not updated' : `A new version is available: ${release.name}`}
       className="mt-3"
       actions={

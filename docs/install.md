@@ -49,7 +49,7 @@ To use a domain with HTTPS, run a reverse proxy that you trust on the machine, w
 | `slopslap setup-code` | Shows the setup code again |
 | `slopslap logs` | Shows the last log lines. Add `api`, `web`, or `worker`. |
 | `slopslap restart` | Applies changes in the settings, and looks for the AI tools again |
-| `slopslap update` | Installs the newest version |
+| `slopslap update` | Installs the newest version. The [dashboard](#update) can do this, too. |
 | `slopslap backup` | Saves an encrypted backup |
 | `slopslap restore <file>` | Goes back to a backup |
 | `slopslap uninstall` | Removes Slopslap, but keeps its data |
@@ -58,7 +58,11 @@ If the shell does not find `slopslap`, open a new terminal, or use `~/.local/bin
 
 ### Update
 
-`slopslap update` first builds the new version while the current one keeps running. Then it saves a backup, migrates the database, and replaces the processes. A worker that is busy gets up to three minutes to finish. A review that does not finish continues afterwards.
+When a new version is released, the operator sees a notice in the dashboard within about an hour. Click **Update now**. It takes a few minutes, and the page shows the current step. You can also run `slopslap update` in a terminal.
+
+If you installed Slopslap before the dashboard had this button, run `slopslap update` in a terminal once. It asks for your password and installs the service that the button needs. The dashboard says so if a later version needs this again.
+
+An update first builds the new version while the current one keeps running. Then it saves a backup, migrates the database, and replaces the processes. A worker that is busy gets up to three minutes to finish. A review that does not finish continues afterwards.
 
 - If the migration fails, the current version keeps running.
 - If the new version does not start, the previous one starts again.
@@ -74,6 +78,7 @@ Everything except the database is in `~/.slopslap`.
 | `config` | The settings in `settings.env`, all secrets, and the keys of the backups |
 | `backups` | One encrypted file for each backup. Files older than 14 days are deleted with the next backup, and can no longer be restored. |
 | `install.log` | Details of the last installation or update |
+| `update` | The state and the messages of the last update from the dashboard |
 
 **Copy `config` to a safe place once, away from the backups.** Without it, nobody can restore a backup. Whoever has both can read your data.
 
@@ -113,6 +118,8 @@ curl -fsSL https://raw.githubusercontent.com/pratanflow/slopslap-code-review/mai
 | The page does not open from another computer | Open the [tunnel](#open-it-from-another-computer) for both ports. |
 | The page stops opening on Windows with WSL | Open an Ubuntu window, and keep it open. Slopslap starts with it. |
 | Slopslap does not start | Run `slopslap status` and `slopslap logs`. |
+| The dashboard shows no new version | It asks once an hour, and only offers published releases. Run `slopslap logs worker` to see whether GitHub answers. |
+| An update from the dashboard fails | The notice names the step. `~/.slopslap/update/output` and `~/.slopslap/install.log` have the details. |
 | The update fails at the migration again | Run `slopslap restore` with the backup that the message names, and then `slopslap update`. |
 | The setup code was lost | Run `slopslap setup-code`. |
 

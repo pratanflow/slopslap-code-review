@@ -272,20 +272,22 @@ worker_process() { systemctl show -P MainPID "$UNIT"; }
 start_worker() {
   old=$(worker_process)
   waited=0
-  case $(systemctl is-active "$UNIT" || true) in
-    active | deactivating)
-      kill -TERM "$old" 2>/dev/null || true
-      while [ "$(worker_process)" = "$old" ]; do
-        # It gets this time to finish its reviews.
-        [ "$waited" -lt 180 ] || kill -KILL "$old" 2>/dev/null || true
-        sleep 1
-        waited=$((waited + 1))
-      done
-      ;;
-    # It is between two attempts to start.
-    activating) ;;
-    *) sudo systemctl start "$UNIT" || return 1 ;;
-  esac
+  # systemd names process 0 if none runs. A signal to 0 would end this script.
+  if [ "${old:-0}" != 0 ]; then
+    kill -TERM "$old" 2>/dev/null || true
+    while [ "$(worker_process)" = "$old" ]; do
+      # It gets this time to finish its reviews.
+      [ "$waited" -lt 180 ] || kill -KILL "$old" 2>/dev/null || true
+      sleep 1
+      waited=$((waited + 1))
+    done
+  else
+    case $(systemctl is-active "$UNIT" || true) in
+      # systemd is about to start it.
+      active | activating | deactivating) ;;
+      *) sudo systemctl start "$UNIT" || return 1 ;;
+    esac
+  fi
   waited=0
   until new=$(worker_process) && [ "$new" != 0 ] && [ "$new" != "$old" ]; do
     [ "$waited" -lt 30 ] || return 1
