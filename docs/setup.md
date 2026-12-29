@@ -2,7 +2,7 @@
 
 Run the dashboard, API, and worker from a clean checkout. No production credentials or Kubernetes cluster is needed.
 
-This guide is for development. An installer for users is [planned](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine), but does not exist yet.
+This guide is for development. To use Slopslap, read [how to install it](install.md).
 
 ## 1. Prerequisites
 
@@ -99,6 +99,8 @@ A variable set in the shell overrides the file. Git and Docker builds ignore `.e
 ### Set up in the browser
 
 Instead of creating the GitHub App by hand, you can let the dashboard guide you.
+
+The [installer](install.md) has done the first two steps already.
 
 1. Set `INSTALLATION_KEY` in both `.env` files to the same value, and `SETUP_CODE` in `apps/api/.env`. Generate each like `BETTER_AUTH_SECRET`.
 2. Start all three processes and open <http://localhost:3001>. The dashboard shows the first step.
@@ -1093,8 +1095,31 @@ The built API and worker watched 200 connected repositories with a simulated Git
 
 Each pull request got one review and one summary. The API and the worker sent about 600 requests a minute, because the simulated GitHub never says that an answer is unchanged. The real one should, and those answers do not count.
 
+### Installer
+
+`scripts/installer-test.sh` runs in CI on a new virtual machine with Ubuntu 24.04, as a normal user with `sudo`. It installs the commit itself, so it also builds the images.
+
+| Behavior | Check |
+| --- | --- |
+| Names what is missing and changes nothing (FR-SETUP-001) | A port is in use, and no file is left behind |
+| Installs and starts with one command (FR-SETUP-001) | The API, the dashboard, and the worker run, and the setup code is printed |
+| Accepts no connection from another machine (FR-SETUP-001) | All four ports only listen on 127.0.0.1 |
+| The worker runs as the user, without the secrets of the API | Its owner and its environment |
+| Starts again (FR-SETUP-001) | Docker is restarted, and the service is enabled |
+| A failed migration keeps the previous version running (FR-SETUP-004) | An update with a wrong migration |
+| A restore brings back the data and allows the next update | The same update, a restore, and another update |
+| A version that does not start is replaced by the previous one | An update whose API ends at once |
+| Uninstalling keeps the data, or deletes everything on request (FR-SETUP-004) | Remove, install again, and remove with `--delete-data` |
+
+On 2026-12-29, the whole way was checked once in a container with Ubuntu 24.04, systemd, and its own Docker. GitHub and Claude Code were simulated.
+
+- The install command, the setup in Chromium, and a connected repository led to a published review. No file was edited.
+- After a restart of the machine, all parts ran again.
+- An update during a review waited until the review was finished. The pull request got one summary.
+
 ### Limits
 
+- The installer was only tested on Ubuntu 24.04 and x86_64. In the container, the images were built beforehand. The minimum of 4 GB of memory is an estimate.
 - The real GitHub has not been asked. It may refuse an App with addresses such as `localhost`, or without a webhook (OQ-10).
 - How often the real GitHub answers that nothing changed was not measured, so the real use of its limit is unknown.
 - No real account of Claude Code or Codex was used. `claude auth status` and `codex login status` were only checked while signed out.

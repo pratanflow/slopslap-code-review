@@ -1,0 +1,133 @@
+#!/bin/sh
+# Install, update, break, restore, and uninstall Slopslap on a machine that is thrown away afterwards, such as in CI.
+# Usage: scripts/installer-test.sh   (as a user with sudo. It installs the last commit into ~/.slopslap.)
+# It asks neither GitHub nor a model.
+set -eu
+
+cd "$(dirname "$0")/.."
+home=$HOME/.slopslap
+[ ! -e "$home" ] || { echo "$home exists already. This test would change it." >&2; exit 1; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+slopslap=$HOME/.local/bin/slopslap
+
+ok() { echo "ok: $*"; }
+fail() {
+  echo "FAIL: $*" >&2
+  tail -n 30 "$work/output" "$home/install.log" >&2 || true
+  "$slopslap" logs >&2 || true
+  exit 1
+}
+expect() { grep -q -- "$1" "$work/output" || fail "the output has no \"$1\""; }
+
+# Archive the last commit, with changes, as GitHub does: archive <name> [<path> <file>]...
+archive() {
+  name=$1
+  shift
+  export GIT_INDEX_FILE="$work/index"
+  git read-tree HEAD
+  while [ $# -gt 0 ]; do
+    git update-index --add --cacheinfo "100644,$(git hash-object -w "$2"),$1"
+    shift 2
+  done
+  commit=$(echo "$name" | git -c user.name=test -c user.email=test@example.com commit-tree "$(git write-tree)" -p HEAD)
+  unset GIT_INDEX_FILE
+  git archive --format tar.gz --prefix slopslap/ -o "$work/$name.tar.gz" "$commit"
+  echo "$commit" | cut -c 1-12 >"$work/$name.version"
+}
+install() { SLOPSLAP_ARCHIVE=file://$work/$1.tar.gz sh deploy/linux/install.sh >"$work/output" 2>&1; }
+psql() { docker exec slopslap-postgres-1 psql -U slopslap -d slopslap -Atc "$1"; }
+expect_version() {
+  [ "$(basename "$(readlink "$home/current")")" = "$(cat "$work/$1.version")" ] || fail "the version is not $1"
+  systemctl is-active --quiet slopslap-worker || fail 'the worker does not run'
+  # It answers this before the setup, too.
+  curl -fsS http://localhost:4401/health >/dev/null || fail 'the API does not answer'
+  curl -fsS http://localhost:4400/setup | grep -q '<title>' || fail 'the dashboard does not answer'
+  docker ps --format '{{.Image}}' | grep -c ":$(cat "$work/$1.version")\$" | grep -qx 2 || fail 'Docker runs another version'
+}
+
+migrations=packages/backend/prisma/migrations
+echo 'SELECT 1 / 0;' >"$work/failing.sql"
+sed 's/^CMD \["node", "dist\/main.js"\]/CMD ["false"]/' Dockerfile >"$work/Dockerfile"
+archive first
+archive failing "$migrations/29990101000000_test/migration.sql" "$work/failing.sql"
+archive broken Dockerfile "$work/Dockerfile"
+archive next "$migrations/29990101000000_test/migration.sql" deploy/kubernetes/rehearsal-next/migration.sql
+
+node -e "require('node:net').createServer().listen(4402, '127.0.0.1')" &
+blocker=$!
+sleep 1
+if install first; then fail 'it installed although a port is in use'; fi
+kill "$blocker"
+expect 'Port 4402 is in use'
+expect 'Nothing was changed'
+[ ! -e "$home" ] || fail 'it left something behind'
+ok 'names what is missing and changes nothing'
+
+install first || fail 'the installation'
+expect_version first
+code=$(sed -n 's/^SETUP_CODE=//p' "$home/config/settings.env")
+expect "Setup code  $code"
+[ "$(stat -c %a "$home/config/settings.env")" = 600 ] || fail 'others can read the settings'
+ok 'one command installs and starts it, and prints the setup code'
+
+for port in 4400 4401 4402 4403; do
+  ss -Hltn "sport = :$port" | awk '{ print $4 }' | grep -qx "127.0.0.1:$port" || fail "port $port is closed"
+  [ "$(ss -Hltn "sport = :$port" | wc -l)" = 1 ] || fail "port $port is open to other machines"
+done
+ok 'it only listens on this machine'
+
+worker=$(systemctl show -P MainPID slopslap-worker)
+[ "$(ps -o user= -p "$worker")" = "$(id -un)" ] || fail 'the worker runs as another user'
+for name in SETUP_CODE BETTER_AUTH_SECRET BACKUP_PASSPHRASE POSTGRES_PASSWORD; do
+  if tr '\0' '\n' <"/proc/$worker/environ" | grep -q "^$name="; then fail "the worker knows $name"; fi
+done
+ok 'the worker runs as the user, without the secrets of the API'
+
+sudo systemctl restart docker
+timeout 90 sh -c 'until curl -fsS http://localhost:4401/health >/dev/null 2>&1; do sleep 1; done' || fail 'it did not start again'
+expect_version first
+sudo systemctl is-enabled --quiet slopslap-worker || fail 'the worker does not start with the machine'
+ok 'it starts again after a restart of Docker'
+
+psql "INSERT INTO \"Repository\" (id, \"githubId\", \"installationId\", owner, name, \"disconnectedAt\", \"updatedAt\") VALUES ('kept', '1', '1', 'o', 'n', now(), now())" >/dev/null
+if install failing; then fail 'the failing migration was accepted'; fi
+expect 'could not be migrated'
+expect_version first
+backup=$(sed -n 's/.*slopslap restore //p' "$work/output")
+ok 'a failing migration leaves the previous version running'
+
+if install next; then fail 'expected the failed migration to block the next one'; fi
+expect_version first
+psql "DELETE FROM \"Repository\"" >/dev/null
+"$slopslap" restore "$backup" >"$work/output" 2>&1 || fail 'the restore'
+[ "$(psql 'SELECT id FROM "Repository"')" = kept ] || fail 'the data was not restored'
+ok 'a backup brings back the data'
+
+if install broken; then fail 'a version that does not start was accepted'; fi
+expect 'is running again'
+expect_version first
+ok 'a version that does not start is replaced by the previous one'
+
+install next || fail 'the update'
+expect_version next
+psql "SELECT 1 FROM information_schema.columns WHERE column_name = 'rehearsal'" | grep -qx 1 || fail 'the database was not migrated'
+[ "$(docker images -q "slopslap-api:$(cat "$work/first.version")")" = '' ] || fail 'the previous images are still there'
+[ "$(psql 'SELECT id FROM "Repository"')" = kept ] || fail 'the update lost data'
+ok 'an update migrates the database, and works after the restore'
+install next || fail 'installing the same version again'
+expect 'installed already'
+
+"$slopslap" uninstall >"$work/output" 2>&1 || fail 'the removal'
+[ "$(docker ps -q --filter name=slopslap-)" = '' ] || fail 'containers still run'
+if systemctl is-active --quiet slopslap-worker; then fail 'the worker still runs'; fi
+install next || fail 'installing it again'
+expect_version next
+expect "Setup code  $code"
+[ "$(psql 'SELECT id FROM "Repository"')" = kept ] || fail 'the data is gone'
+ok 'uninstalling keeps the data, and a new installation continues with it'
+
+"$slopslap" uninstall --delete-data >"$work/output" 2>&1 || fail 'the removal with the data'
+[ ! -e "$home" ] && [ "$(docker volume ls -q --filter name=slopslap_)" = '' ] || fail 'data is still there'
+[ "$(docker images -q --filter reference='slopslap-*:*' | sort | uniq | wc -l)" -le "${IMAGES_BEFORE:-0}" ] || fail 'images are still there'
+ok 'uninstalling with --delete-data deletes everything'

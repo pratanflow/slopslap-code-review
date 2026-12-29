@@ -1,0 +1,96 @@
+# Everything except the worker, which runs outside of Docker to reach the AI tools of the user (ADR 0020).
+# slopslap.sh starts it with the values from settings.env. Every port only accepts connections from this machine.
+name: slopslap
+
+services:
+  # Keep both images in sync with the compose.yaml for development.
+  postgres:
+    image: postgres:18-bookworm@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: slopslap
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: slopslap
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:?}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over the network, because the server only answers there once its first start is complete.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U slopslap -d postgres']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8-bookworm@sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8
+    restart: unless-stopped
+    # BullMQ needs noeviction: Redis must never delete a job to free memory (ADR 0008).
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports:
+      - '127.0.0.1:${REDIS_PORT:?}:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    image: slopslap-api:${SLOPSLAP_VERSION:?}
+    pull_policy: never
+    restart: unless-stopped
+    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgresql://slopslap:${POSTGRES_PASSWORD:?}@postgres:5432/slopslap
+      REDIS_URL: redis://redis:6379
+      API_URL: ${API_URL:?}
+      WEB_URL: ${WEB_URL:?}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
+      INSTALLATION_KEY: ${INSTALLATION_KEY:?}
+      SETUP_CODE: ${SETUP_CODE:?}
+      OPERATOR_GITHUB_IDS: ${OPERATOR_GITHUB_IDS:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+    ports:
+      - '127.0.0.1:${API_PORT:?}:3000'
+    logging: &logging
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+    healthcheck: &healthcheck
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3000/health').then(({ ok }) => process.exit(ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 2s
+
+  web:
+    image: slopslap-web:${SLOPSLAP_VERSION:?}
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      API_URL: ${API_URL:?}
+    ports:
+      - '127.0.0.1:${WEB_PORT:?}:3000'
+    logging: *logging
+    healthcheck:
+      <<: *healthcheck
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3000/').then(({ ok }) => process.exit(ok ? 0 : 1), () => process.exit(1))"]
+
+  # Only for single commands: migrate, back up, and restore.
+  operations:
+    image: slopslap-operations:${SLOPSLAP_VERSION:?}
+    pull_policy: never
+    profiles: [operations]
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgresql://slopslap:${POSTGRES_PASSWORD:?}@postgres:5432/slopslap
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:?}
+      BACKUP_PUBLIC_KEY_PATH: /config/backup-public.pem
+      BACKUP_PRIVATE_KEY_PATH: /config/backup-private.pem
+
+volumes:
+  postgres-data:
+  redis-data:

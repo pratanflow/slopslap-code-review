@@ -62,6 +62,15 @@ jobs:
           BACKUP_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
       - run: pnpm build
 
+  installer:
+    name: Install, update, and uninstall
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The runner is a new virtual machine with systemd and Docker, like the machine of a user.
+      - run: sh scripts/installer-test.sh
+
   images:
     name: Build and smoke-test images
     runs-on: ubuntu-24.04

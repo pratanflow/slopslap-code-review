@@ -31,6 +31,9 @@ Use option 3.
 - The installer prints a setup code that works once. Setup needs this code, so a stranger who finds the address first cannot take over the installation.
 - There is no separate password. Setup connects GitHub, and the first GitHub account that signs in with the setup code becomes the operator. [Repository permissions](0001-use-github-repository-permissions.md) still decide who sees which review.
 - An update migrates the database first, as in [ADR 0019](0019-kustomize-and-migration-first-releases.md), and saves a backup before that.
+- The installer builds the images on the user's machine. Published images would be faster, but need a license and a release process first.
+- The worker is unpacked from its image together with Node.js, so both parts always have the same version, and the user does not install Node.js.
+- The private key of the backups stays in the settings on the machine, unlike in [ADR 0018](0018-encrypted-backups.md). Otherwise the user would have to keep a passphrase before the first start. The encryption still protects copies of the backups elsewhere.
 
 ## Rationale
 

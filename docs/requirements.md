@@ -776,7 +776,7 @@ Use the [product success metrics](product.md#10-success-metrics) to distinguish 
 
 ### 3.10 Installation and Setup
 
-**Status** — Planned for [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine). The installed AI tools (FR-SETUP-003) and the setup in the browser (FR-SETUP-002) are built, but not yet used with the real GitHub or a real account. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md) explain the decisions.
+**Status** — Part of [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine). All four are built, but not yet used with the real GitHub or a real account. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md) explain the decisions.
 
 #### FR-SETUP-001 — Install with one command
 

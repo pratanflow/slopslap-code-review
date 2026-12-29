@@ -24,7 +24,7 @@ AI makes it cheap to write a large pull request, but not to check one. Many AI r
 
 Slopslap is a GitHub App with a dashboard that separates **finding** a problem from **proving** it. One model call proposes defects. A second one checks each claim against the code and can ask for more files. The report shows what was confirmed, what remains an open question, and which files were not reviewed. A person always decides whether to merge.
 
-> **Status:** The planned MVP features are built and run locally, in Docker, and in a local Kubernetes cluster. The next step is a [self-hosted version](#whats-next) that you install on your own Linux machine. The review quality is [still being measured](#evaluation).
+> **Status:** The planned MVP features are built. One command [installs Slopslap on a Linux machine](docs/install.md), where it reviews with Claude Code or Codex. This was tested with a simulated GitHub, and comes next with the real one. The review quality is [still being measured](#evaluation).
 
 ## Features
 
@@ -112,7 +112,7 @@ The [architecture document](docs/architecture.md) covers the data model, workflo
 | **Background jobs** | Redis 8, BullMQ, Bull Board | Retries, concurrency, and queue inspection |
 | **AI** | OpenRouter, measured with Claude Haiku 5.5. Also installed Claude Code or Codex | Models can be changed. OpenRouter enforces zero-retention routing |
 | **Integrations** | GitHub App, Better Auth, Resend | Least-privilege repository access, sign-in, and alert emails |
-| **Infrastructure** | Docker, Kubernetes, Kustomize, kind | Repeatable releases that can be rehearsed locally |
+| **Infrastructure** | Docker Compose, systemd, Kubernetes, Kustomize, kind | One-command installation, and releases that can be rehearsed locally |
 | **Quality** | Vitest, GitHub Actions, pnpm workspaces | Tests against real PostgreSQL and Redis, and image and cluster checks in CI |
 
 ## Engineering highlights
@@ -187,7 +187,7 @@ apps/
   web/        Next.js dashboard
 packages/
   backend/    Prisma schema, migrations, shared rules, and backups
-deploy/       Kubernetes manifests with Kustomize
+deploy/       Installer for Linux, and Kubernetes manifests
 docs/         Product, architecture, decisions, and experiments
 ```
 
@@ -201,6 +201,7 @@ docs/         Product, architecture, decisions, and experiments
 | [Decision records](docs/adr/) | Alternatives and reasons for engineering choices |
 | [Experiments](docs/experiments.md) | Evaluation method, results, and limits |
 | [Dataset](docs/dataset.md) and [research](docs/research.md) | Sources, labeling, and model candidates |
+| [Install](docs/install.md) | Install, update, back up, and remove Slopslap |
 | [Setup](docs/setup.md) | Configuration, tests, and troubleshooting |
 | [Roadmap](docs/roadmap.md) | Milestones, release criteria, and risks |
 
@@ -208,7 +209,7 @@ docs/         Product, architecture, decisions, and experiments
 
 - Have people check the labels, then measure the review quality again
 - Improve the detection of defects in large pull requests
-- **Make it self-hosted.** One command installs Slopslap on a Linux machine, and you set it up in the browser. It will review with the AI tools that are already installed there, such as Claude Code or Codex, and work without a public address. The [plan](docs/roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine) has four parts. Three are built: the worker can [review with an installed AI tool](docs/setup.md#review-with-an-installed-ai-tool), you can [set Slopslap up in the browser](docs/setup.md#set-up-in-the-browser), and it [notices changes without webhooks](docs/setup.md#how-slopslap-notices-changes).
+- Use the [self-hosted version](docs/install.md) with a real GitHub App and a real AI account. Its [four parts](docs/roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine) are built and tested with simulated ones.
 - Later: [browser testing, visual evidence, and suggested fixes](docs/roadmap.md#6-future-roadmap)
 
 ## License

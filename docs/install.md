@@ -1,0 +1,116 @@
+# Install Slopslap
+
+Slopslap runs on your own Linux machine and reviews with the AI tool that is installed there. One command installs it, and you set it up in the browser. To work on Slopslap itself, read the [development setup](setup.md) instead.
+
+**Read this first.** Slopslap has [no license](../README.md#license) for others yet, and the [terms of the AI providers](adr/0021-use-installed-ai-tools.md#terms-of-the-providers) for automatic reviews are not clear. Until both are resolved, only the maintainer uses this installation.
+
+## What you need
+
+| | |
+| --- | --- |
+| System | Ubuntu 24.04 on x86_64. Other systems with systemd and glibc may work, but were not tested. |
+| Memory and disk | At least 4 GB of memory and 10 GB of free space |
+| Docker | [Docker Engine](https://docs.docker.com/engine/install/) with the Compose and Buildx plugins. Docker from Snap does not work. |
+| User | Your normal user, who may use `sudo`. Not root. |
+| AI | [Claude Code](https://code.claude.com/docs/en/setup) or [Codex](https://github.com/openai/codex), installed and signed in as this user. Or a key for OpenRouter. |
+
+You need no Node.js, no domain, and no open port.
+
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/pratanflow/slopslap-code-review/main/deploy/linux/install.sh | sh
+```
+
+If something is missing, the installer names it and changes nothing. Otherwise it builds Slopslap on your machine, which takes several minutes, and prints an address and a setup code.
+
+1. Open the address, usually <http://localhost:4400>, and enter the setup code.
+2. Follow the [steps in the browser](setup.md#set-up-in-the-browser). They connect GitHub, choose the AI, and connect your repositories.
+
+### Open it from another computer
+
+Slopslap only accepts connections from its own machine. On your other computer, open a tunnel and keep it open. Then use the same address in the browser there.
+
+```sh
+ssh -L 4400:localhost:4400 -L 4401:localhost:4401 <user>@<machine>
+```
+
+To use a domain with HTTPS, run a reverse proxy that you trust on the machine, with one address for the dashboard (port 4400) and one for the API (port 4401). Set `WEB_URL` and `API_URL` in the settings before the setup in the browser, and run `slopslap restart`. This was not tested.
+
+## Use
+
+| Command | What it does |
+| --- | --- |
+| `slopslap status` | Shows what runs, and the address |
+| `slopslap setup-code` | Shows the setup code again |
+| `slopslap logs` | Shows the last log lines. Add `api`, `web`, or `worker`. |
+| `slopslap restart` | Applies changes in the settings, and looks for the AI tools again |
+| `slopslap update` | Installs the newest version |
+| `slopslap backup` | Saves an encrypted backup |
+| `slopslap restore <file>` | Goes back to a backup |
+| `slopslap uninstall` | Removes Slopslap, but keeps its data |
+
+If the shell does not find `slopslap`, open a new terminal, or use `~/.local/bin/slopslap`. Slopslap starts with the machine.
+
+### Update
+
+`slopslap update` first builds the new version while the current one keeps running. Then it saves a backup, migrates the database, and replaces the processes. A worker that is busy gets up to three minutes to finish. A review that does not finish continues afterwards.
+
+- If the migration fails, the current version keeps running.
+- If the new version does not start, the previous one starts again.
+
+Docker keeps files that make the next build faster. To free this space, run `docker builder prune`. It also deletes such files of your other projects.
+
+### Settings and backups
+
+Everything except the database is in `~/.slopslap`.
+
+| Path | Content |
+| --- | --- |
+| `config` | The settings in `settings.env`, all secrets, and the keys of the backups |
+| `backups` | One encrypted file for each backup. Files older than 14 days are deleted with the next backup, and can no longer be restored. |
+| `install.log` | Details of the last installation or update |
+
+**Copy `config` to a safe place once, away from the backups.** Without it, nobody can restore a backup. Whoever has both can read your data.
+
+Slopslap saves a backup before each update. For daily ones, add a line with `crontab -e`, and copy the files to another machine:
+
+```text
+15 3 * * * $HOME/.local/bin/slopslap backup
+```
+
+`slopslap restore` first saves the current data as a new backup. If the restore fails, nothing changes.
+
+To move to another machine, copy `config` to `~/.slopslap/config` there, install Slopslap, and restore a backup. This was not tested.
+
+### Other settings
+
+Add these to `settings.env`, and run `slopslap restart`:
+
+- `RESEND_API_KEY`, `ALERT_EMAIL_FROM`, and `ALERT_EMAIL_TO` for [alerts by email](setup.md#get-alerts-by-email)
+- `OPERATOR_GITHUB_IDS` for more operators
+- `CLAUDE_CONFIG_DIR`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `CODEX_HOME`, or `CODEX_API_KEY`, if your AI tool needs them
+
+To use other ports, set `SLOPSLAP_PORT` for the first installation. Slopslap uses this port and the next three:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/pratanflow/slopslap-code-review/main/deploy/linux/install.sh | SLOPSLAP_PORT=5400 sh
+```
+
+### Uninstall
+
+`slopslap uninstall` keeps the database, the settings, and the backups. A new installation continues with them. To delete all of it, run `slopslap uninstall --delete-data`. The GitHub App stays in your account, so delete it on GitHub.
+
+## Solve problems
+
+| Problem | What to do |
+| --- | --- |
+| The dashboard does not find Claude Code or Codex | In a terminal where the command works, run `slopslap restart`. The worker then looks in the same places. |
+| The page does not open from another computer | Open the [tunnel](#open-it-from-another-computer) for both ports. |
+| Slopslap does not start | Run `slopslap status` and `slopslap logs`. |
+| The update fails at the migration again | Run `slopslap restore` with the backup that the message names, and then `slopslap update`. |
+| The setup code was lost | Run `slopslap setup-code`. |
+
+## How it was tested
+
+CI installs each version on a new virtual machine with Ubuntu 24.04, using `scripts/installer-test.sh`. The [results and limits](setup.md#installer) are in the development setup.
