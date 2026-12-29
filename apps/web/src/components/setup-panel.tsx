@@ -154,7 +154,8 @@ function CodeStep({ apiUrl, onDone }: { apiUrl: string; onDone: () => Promise<vo
         disabled={isBusy}
         hint={
           <>
-            The value of <code>SETUP_CODE</code> on the server. It keeps strangers from taking over a new installation.
+            Run <code>slopslap setup-code</code> in a terminal on the server, and paste the code that it prints. Without the
+            installer, it is the value of <code>SETUP_CODE</code>. It keeps strangers from taking over a new installation.
           </>
         }
       />
