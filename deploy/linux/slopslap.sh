@@ -161,12 +161,46 @@ quietly() {
 # The recorder is large, and only needed if the user wants recordings.
 has_recordings() { [ -f "$settings" ] && [ "$(read_setting RECORDINGS)" = on ]; }
 
+# Build with a builder of our own, because its files are larger than Slopslap itself. Deleting it frees them, and leaves
+# the files of other projects alone.
+builder=slopslap-build
+buildkit=moby/buildkit:buildx-stable-1
+start_builder() {
+  # An interrupted build may have left it.
+  run_docker docker buildx rm "$builder" >/dev/null 2>&1 || true
+  has_buildkit=yes
+  run_docker docker image inspect "$buildkit" >/dev/null 2>&1 || has_buildkit=
+  trap 'stop_builder; exit 130' INT TERM
+  run_docker docker buildx create --name "$builder" --driver docker-container --driver-opt "image=$buildkit" --bootstrap >>"$log" 2>&1
+}
+stop_builder() {
+  run_docker docker buildx rm "$builder" >/dev/null 2>&1 || true
+  [ -n "$has_buildkit" ] || run_docker docker image rm "$buildkit" >/dev/null 2>&1 || true
+  trap - INT TERM
+}
+
+# Build what is missing: build_images <directory of the code> <version> <targets>
 build_images() {
-  for target in api worker web operations $(! has_recordings || echo recorder); do
+  code=$1
+  tag=$2
+  shift 2
+  missing=
+  for target in "$@"; do
     # An earlier attempt may have built it.
-    run_docker docker image inspect "slopslap-$target:$version" >/dev/null 2>&1 && continue
-    quietly run_docker docker build --target "$target" -t "slopslap-$target:$version" "$source" || return 1
+    run_docker docker image inspect "slopslap-$target:$tag" >/dev/null 2>&1 || missing="$missing $target"
   done
+  [ -n "$missing" ] || return 0
+  # If it does not start, the usual builder of this machine also works, but keeps its files.
+  if start_builder; then with=$builder; else with=; fi
+  built=yes
+  for target in $missing; do
+    quietly run_docker docker buildx build ${with:+--builder "$with"} --load --target "$target" -t "slopslap-$target:$tag" "$code" || {
+      built=no
+      break
+    }
+  done
+  stop_builder
+  [ "$built" = yes ]
 }
 
 # The worker runs outside of Docker, but with the files and the Node.js of its image. So nobody has to install Node.js.
@@ -330,7 +364,8 @@ install() {
   save_path
   step build
   say "Building version $version. This takes a few minutes."
-  build_images || fail "The build failed. $log has the details.${previous:+ Version $previous is still running.}"
+  build_images "$source" "$version" api worker web operations $(! has_recordings || echo recorder) ||
+    fail "The build failed. $log has the details.${previous:+ Version $previous is still running.}"
   unpack_worker || fail "The worker could not be unpacked. $log has the details."
   if [ ! -f "$home/config/backup-public.pem" ]; then
     quietly run_docker docker run --rm --user "$(id -u):$(id -g)" --env-file "$settings" -v "$home/config:/config" \
@@ -460,7 +495,7 @@ recordings() {
         # The images keep the permissions of these files, and their processes run as other users.
         (umask 022 && mkdir "$source/code" && tar -xzf "$source/archive.tar.gz" -C "$source/code" --strip-components 1) ||
           fail 'The download is not complete. Nothing was changed.'
-        quietly docker build --target recorder -t "slopslap-recorder:$version" "$source/code" ||
+        build_images "$source/code" "$version" recorder ||
           fail "The build failed, so nothing was changed. $log has the details."
       fi
       ;;

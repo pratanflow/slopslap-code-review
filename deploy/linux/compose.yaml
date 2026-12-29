@@ -18,9 +18,11 @@ services:
     healthcheck:
       # Over the network, because the server only answers there once its first start is complete.
       test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U slopslap -d postgres']
-      interval: 2s
+      # Often only during the start, because each check starts a process.
+      interval: 30s
       timeout: 3s
-      retries: 30
+      start_period: 60s
+      start_interval: 2s
 
   redis:
     image: redis:8-bookworm@sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8
@@ -33,9 +35,11 @@ services:
       - redis-data:/data
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
-      interval: 2s
+      # Often only during the start, because each check starts a process.
+      interval: 30s
       timeout: 3s
-      retries: 30
+      start_period: 60s
+      start_interval: 2s
 
   api:
     image: slopslap-api:${SLOPSLAP_VERSION:?}
