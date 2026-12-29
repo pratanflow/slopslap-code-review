@@ -17,9 +17,9 @@ export const BACKUP_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 
 /**
  * Tables whose rows stay out of a backup. A restored session would undo a sign-out, and traces must not outlive their
- * 14 days in a backup.
+ * 14 days in a backup. What the worker says about its machine may be wrong for the next one.
  */
-const LEFT_OUT = ['Session', 'Verification', 'TraceEvent', 'Alert'];
+const LEFT_OUT = ['Session', 'Verification', 'TraceEvent', 'Alert', 'Machine', 'MachineTask'];
 const FILE_NAME = /^slopslap-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z\.backup$/;
 
 export interface Database {

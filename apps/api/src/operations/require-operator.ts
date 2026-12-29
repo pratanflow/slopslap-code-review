@@ -8,19 +8,21 @@ import type { AccessDenials } from './access-denials.js';
 /** Everything below this path is only for operators. */
 export const OPERATIONS_PATH = '/operations';
 
-/** Whether this user set Slopslap up, or the list of operators has their GitHub account. */
+/** Whether this user set Slopslap up, was added in the dashboard, or is in the list of the environment. */
 export async function isOperator(
   prisma: PrismaService,
   { operatorGithubIds, setup }: Config,
   userId: string,
 ): Promise<boolean> {
-  const chosen = setup && (await readInstallation(prisma))?.operatorGithubId;
-  const githubIds = chosen ? [...operatorGithubIds, chosen] : operatorGithubIds;
-  if (githubIds.length === 0) return false;
-  const account = await prisma.account.findFirst({
-    where: { userId, providerId: 'github', accountId: { in: githubIds } },
-  });
-  return account !== null;
+  const account = await prisma.account.findFirst({ where: { userId, providerId: 'github' } });
+  if (!account) return false;
+  if (operatorGithubIds.includes(account.accountId)) return true;
+  if (!setup) return false;
+  const [installation, added] = await Promise.all([
+    readInstallation(prisma),
+    prisma.operator.findUnique({ where: { githubId: account.accountId } }),
+  ]);
+  return installation?.operatorGithubId === account.accountId || added !== null;
 }
 
 /**

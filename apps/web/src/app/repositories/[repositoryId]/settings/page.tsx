@@ -15,7 +15,7 @@ interface Props {
 export default async function SettingsPage({ params }: Props) {
   await connection();
   const { repositoryId } = await params;
-  const apiUrl = readApiUrl();
+  const apiUrl = await readApiUrl();
   return (
     <>
       <SessionHeader apiUrl={apiUrl} />

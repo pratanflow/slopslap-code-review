@@ -28,7 +28,7 @@ Slopslap runs on your own Linux machine and reviews with the AI tool that you al
 
 ## Features
 
-- **Self-hosted.** One command installs it, and the browser guides you through the setup. Slopslap stores everything on your machine and needs no public address. Only GitHub and the AI that you choose receive code.
+- **Self-hosted.** One command installs it, and the browser guides you through the setup. Slopslap stores everything on your machine and needs no public address. If you want one, enter a domain in the dashboard, and it gets HTTPS by itself. Only GitHub and the AI that you choose receive code.
 - **Your own AI.** Review with an installed Claude Code or Codex, or with a model on OpenRouter.
 - **Automatic reviews.** Slopslap notices new pull requests and pushes in about a minute, or at once with webhooks. Rapid pushes are combined into one review of the latest revision.
 - **Evidence for every finding.** Each defect names its location, trigger, impact, and the lines that support it.

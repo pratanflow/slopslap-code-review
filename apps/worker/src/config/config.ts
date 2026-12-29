@@ -22,6 +22,8 @@ export interface WorkerBaseConfig {
   webUrl: string;
   /** Where the worker checks once a minute that the API works. Null if nobody measures the availability. */
   apiUrl: string | null;
+  /** Where the worker checks that the dashboard works. It differs from webUrl if the operator chose a domain. */
+  webCheckUrl: string;
   /**
    * Decrypts the secrets that setup saved. Set if the operator connects GitHub and chooses the AI in the browser. Null
    * if the environment has everything.
@@ -45,6 +47,7 @@ export function loadBaseConfig(env: NodeJS.ProcessEnv): WorkerBaseConfig {
     databaseUrl: parseDatabaseUrl(env.DATABASE_URL),
     redisUrl: parseRedisUrl(env.REDIS_URL),
     webUrl: parseOrigin('WEB_URL', env.WEB_URL),
+    webCheckUrl: parseOrigin('WEB_CHECK_URL', env.WEB_CHECK_URL || env.WEB_URL),
     apiUrl: env.API_URL ? parseOrigin('API_URL', env.API_URL) : null,
     installationKey: readInstallationKey(env),
     recorderImage: env.RECORDER_IMAGE || null,

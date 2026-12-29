@@ -18,6 +18,7 @@ describe('loadConfig', () => {
       databaseUrl: env.DATABASE_URL,
       redisUrl: env.REDIS_URL,
       webUrl: env.WEB_URL,
+      webCheckUrl: env.WEB_URL,
       apiUrl: null,
       githubAppId: '1',
       githubAppPrivateKey: expect.objectContaining({ type: 'private' }),

@@ -3,9 +3,9 @@
 #
 #   ~/.slopslap/config     Settings, secrets, and the keys of the backups
 #   ~/.slopslap/backups    One encrypted file for each backup
-#   ~/.slopslap/versions   The worker, compose.yaml, and this script, for each installed version
+#   ~/.slopslap/versions   The worker, compose.yaml, Caddyfile, and this script, for each installed version
 #   ~/.slopslap/current    Links to the version in use
-#   ~/.slopslap/update     The request of the dashboard for an update, and how far it is (ADR 0023)
+#   ~/.slopslap/update     The requests of the dashboard for updates and other tasks, and how far they are (ADR 0023, ADR 0025)
 #
 # PostgreSQL, Redis, the API, and the dashboard run in Docker. The worker is a systemd service of the user.
 set -eu
@@ -28,9 +28,10 @@ usage() {
 Usage: slopslap <command>
   status               Show what runs, and the address of the dashboard
   setup-link           Show the link for the first visit
-  logs [api|web|worker]
+  logs [api|web|worker|proxy]
   restart              Apply changes in $settings, and look for the AI tools again
   update               Install the newest version
+  domain [<name>|off]  Show the domain, open the dashboard at another one, or stop using it
   recordings on|off    Record confirmed defects on video. This runs code under review in a sandbox.
   backup               Save an encrypted backup
   restore <file>       Go back to a backup
@@ -53,11 +54,13 @@ run_docker() {
   if [ "$docker_needs_sudo" = no ]; then "$@"; else sudo "$@"; fi
 }
 installed_version() { basename "$(readlink "$home/current" 2>/dev/null)" 2>/dev/null || true; }
+# A domain that is tried before it is saved.
+new_domain=
 # Run Docker Compose with one version: compose <version> <arguments>
 compose() {
   version_in_use=$1
   shift
-  run_docker env SLOPSLAP_VERSION="$version_in_use" docker compose --env-file "$settings" \
+  run_docker env SLOPSLAP_VERSION="$version_in_use" ${new_domain:+"DOMAIN=$new_domain"} docker compose --env-file "$settings" \
     -f "$home/versions/$version_in_use/compose.yaml" "$@"
 }
 # Run a command in the image that has the tools for the database: operations <version> <arguments>
@@ -70,6 +73,11 @@ operations() {
 migrate() { operations "$1" node node_modules/prisma/build/index.js migrate deploy; }
 sql() { compose "$(installed_version)" exec -T postgres psql -v ON_ERROR_STOP=1 -q -U slopslap -d postgres -c "$1" </dev/null; }
 read_setting() { sed -n "s/^$1=//p" "$settings"; }
+write_setting() {
+  # The file has every key of this installation, so replace it only with a complete one.
+  awk -v name="$1=" 'index($0, name) != 1' "$settings" >"$settings.new" && echo "$1=$2" >>"$settings.new" &&
+    mv "$settings.new" "$settings"
+}
 # A browser does not send the part after # to the server by itself, so the code reaches no log.
 setup_link() { echo "$(read_setting WEB_URL)/setup#code=$(read_setting SETUP_CODE)"; }
 require_installation() { [ -L "$home/current" ] && [ -f "$settings" ] || fail 'Slopslap is not installed.'; }
@@ -79,6 +87,12 @@ step() {
   echo "running $1" >"$update/state.new"
   mv "$update/state.new" "$update/state"
 }
+# The same for its other tasks: task_step <name>
+task_step() {
+  [ -n "$unattended" ] || return 0
+  echo "running $1" >"$update/task-state.new"
+  mv "$update/task-state.new" "$update/task-state"
+}
 # Two of these commands at the same time would disturb each other.
 lock() {
   exec 9>"$home/lock"
@@ -86,6 +100,9 @@ lock() {
 }
 
 # ---- Install and update ----
+
+# State 0A means that a program listens.
+is_port_used() { awk '{ print $2, $4 }' /proc/net/tcp /proc/net/tcp6 2>/dev/null | grep -q ":$(printf %04X "$1") 0A"; }
 
 # Check everything before anything changes.
 check_machine() {
@@ -113,10 +130,7 @@ check_machine() {
     [ "$(awk '/^MemTotal/ { print int($2 / 1000) }' /proc/meminfo)" -ge 3500 ] || problem 'At least 4 GB of memory are needed.'
     [ "$(df -Pk /var/lib | awk 'NR == 2 { print int($4 / 1000000) }')" -ge 10 ] || problem 'At least 10 GB of free space in /var/lib are needed.'
     for port in "$first_port" $((first_port + 1)) $((first_port + 2)) $((first_port + 3)); do
-      # State 0A means that a program listens.
-      if awk '{ print $2, $4 }' /proc/net/tcp /proc/net/tcp6 2>/dev/null | grep -q ":$(printf %04X "$port") 0A"; then
-        problem "Port $port is in use. Choose four free ports in a row by setting SLOPSLAP_PORT to the first one."
-      fi
+      ! is_port_used "$port" || problem "Port $port is in use. Choose four free ports in a row by setting SLOPSLAP_PORT to the first one."
     done
     if [ -z "$problems" ] && run_docker docker volume inspect slopslap_postgres-data >/dev/null 2>&1; then
       problem "The data of an earlier installation is still there, but not its settings. Put them back into $home/config, or delete the data with: docker volume rm slopslap_postgres-data slopslap_redis-data"
@@ -217,7 +231,7 @@ unpack_worker() {
   run_docker docker rm "$container" >/dev/null
   [ "$copied" = yes ] || return 1
   LD_LIBRARY_PATH=$directory/lib "$directory/node" --version >>"$log" 2>&1 || return 1
-  cp "$source/deploy/linux/compose.yaml" "$source/deploy/linux/slopslap.sh" "$directory/"
+  cp "$source/deploy/linux/compose.yaml" "$source/deploy/linux/Caddyfile" "$source/deploy/linux/slopslap.sh" "$directory/"
   chmod 700 "$directory/slopslap.sh"
 }
 
@@ -305,7 +319,12 @@ install_services() {
   sudo systemctl enable --quiet --now "$UPDATE_PATH_UNIT"
 }
 
-start_apps() { compose "$1" up -d --wait --wait-timeout 180 api web; }
+start_apps() {
+  compose "$1" up -d --wait --wait-timeout 180 api web || return 1
+  [ -n "$(read_setting DOMAIN)" ] || return 0
+  # Without it, the dashboard still works on this machine.
+  compose "$1" up -d proxy || echo 'The proxy for the domain did not start.' >&2
+}
 worker_process() { systemctl show -P MainPID "$UNIT"; }
 # Start the worker, or replace the running one. It belongs to this user, and systemd starts it again when it ends. So
 # this only needs sudo if somebody stopped the service.
@@ -431,10 +450,68 @@ update() {
   sh "$installer"
 }
 
-# Update because the dashboard asked for it. The request has no content, so it cannot choose what is installed.
-requested_update() {
+# Do what the dashboard asked for. The request is a word, and for one of them a domain. No content asks for an update.
+requested() {
   unattended=yes
   export SLOPSLAP_UNATTENDED=yes
+  request=$(cat "$update/request" 2>/dev/null || true)
+  case $request in
+    '') requested_update ;;
+    *) requested_task "$request" ;;
+  esac
+}
+
+requested_task() {
+  # Before the request is gone, so that the worker always finds one of the two.
+  task_step prepare
+  rm -f "$update/request"
+  PATH=$(cat "$home/config/path")
+  export PATH
+  if ! docker info >"$update/output" 2>&1; then
+    task_step terminal
+  # In a shell of its own, so that a failure ends only that one.
+  elif (run_task "$1") >"$update/output" 2>&1; then
+    echo finished >"$update/task-state"
+    return
+  fi
+  cat "$update/output" >&2
+  sed 's/^running/failed/' "$update/task-state" >"$update/task-state.new"
+  mv "$update/task-state.new" "$update/task-state"
+  return 1
+}
+
+run_task() {
+  current=$(installed_version)
+  if [ "$1" = logs ]; then
+    task_step logs
+    save_logs
+    return
+  fi
+  task_step busy
+  lock
+  task_step prepare
+  case $1 in
+    backup)
+      task_step backup
+      save_backup "$current"
+      ;;
+    restart)
+      task_step start
+      compose "$current" restart api web
+      start_apps "$current" && start_worker
+      ;;
+    domain) set_domain '' ;;
+    'domain '*) set_domain "${1#domain }" ;;
+    *) fail 'This task is not known.' ;;
+  esac
+}
+
+save_logs() {
+  for part in api worker proxy; do logs "$part" >"$update/logs-$part" 2>&1 || true; done
+}
+
+# Update because the dashboard asked for it. The request has no content, so it cannot choose what is installed.
+requested_update() {
   # Before the request is gone, so that the worker always finds one of the two.
   step download
   rm -f "$update/request"
@@ -457,6 +534,70 @@ requested_update() {
 
 # ---- Operate ----
 
+is_domain() {
+  [ "${#1}" -le 253 ] && printf '%s' "$1" | grep -qxE '([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]' &&
+    [ "$(printf '%s' "$1" | wc -l)" = 0 ]
+}
+
+# Open the dashboard at a domain, too. Nothing changes until the domain has a certificate, and that proves that the
+# internet reaches this machine at the domain: set_domain <name, or nothing to stop>
+set_domain() {
+  before=$(read_setting DOMAIN)
+  current=$(installed_version)
+  [ "$1" != "$before" ] || return 0
+  if [ -n "$1" ]; then
+    is_domain "$1" || fail 'This is not a domain. Write it like slopslap.example.com.'
+    if [ -z "$before" ]; then
+      task_step ports
+      for port in 80 443; do ! is_port_used "$port" || fail "Port $port is in use, but the domain needs it. Nothing was changed."; done
+    fi
+    task_step certificate
+    say "Asking for a certificate for $1. This takes up to two minutes."
+    new_domain=$1
+    if ! quietly compose "$current" up -d --no-deps proxy || ! wait_for_certificate "$1"; then
+      new_domain=
+      if [ -n "$before" ]; then
+        quietly compose "$current" up -d --no-deps proxy || true
+      else
+        quietly compose "$current" rm --stop --force proxy || true
+      fi
+      fail "There is no certificate for $1, so nothing was changed.$([ ! -s "$update/detail" ] || printf '\n%s' "$(cat "$update/detail")")"
+    fi
+    new_domain=
+  fi
+  task_step start
+  write_setting DOMAIN "$1" || fail 'The settings could not be saved. Nothing was changed.'
+  if ! quietly start_apps "$current" || ! start_worker; then
+    write_setting DOMAIN "$before"
+    quietly start_apps "$current" && start_worker || true
+    fail "Slopslap did not start with the new domain, so it uses the previous settings. $log has the details."
+  fi
+  [ -n "$1" ] || quietly compose "$current" rm --stop --force proxy
+  say "Dashboard: $(dashboard_addresses)"
+}
+
+wait_for_certificate() {
+  asked_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  waited=0
+  rm -f "$update/detail"
+  # The certificate must fit, but the way there does not matter: some routers do not let a machine reach itself.
+  until curl -fsS --noproxy '*' --max-time 5 --resolve "$1:443:127.0.0.1" -o /dev/null "https://$1/" 2>>"$log"; do
+    if [ "$waited" -ge "${SLOPSLAP_CERTIFICATE_SECONDS:-90}" ]; then
+      # The certificate authority says what it saw, such as a wrong address or a closed port.
+      compose "$current" logs --no-log-prefix --since "$asked_at" proxy 2>/dev/null |
+        sed -n 's/.*"detail":"\([^"\\]*\).*/\1/p' | tail -n 1 >"$update/detail" || true
+      return 1
+    fi
+    sleep 3
+    waited=$((waited + 3))
+  done
+}
+
+dashboard_addresses() {
+  name=$(read_setting DOMAIN)
+  echo "${name:+https://$name, and on this machine }$(read_setting WEB_URL)"
+}
+
 # The worker gets what it needs, but not the secrets of the API.
 run_worker() {
   # A path can contain anything, so it is not in the settings.
@@ -467,6 +608,11 @@ run_worker() {
     value=$(read_setting "$name")
     [ -z "$value" ] || export "$name=$value"
   done
+  # Links lead to the domain, but the checks of the worker stay on this machine.
+  WEB_CHECK_URL=$WEB_URL
+  name=$(read_setting DOMAIN)
+  [ -z "$name" ] || WEB_URL=https://$name
+  export WEB_CHECK_URL
   DATABASE_URL=postgresql://slopslap:$(read_setting POSTGRES_PASSWORD)@localhost:$(read_setting POSTGRES_PORT)/slopslap
   REDIS_URL=redis://localhost:$(read_setting REDIS_PORT)
   SLOPSLAP_VERSION=$(installed_version)
@@ -502,9 +648,7 @@ recordings() {
     off) ;;
     *) fail 'Choose on or off: slopslap recordings on' ;;
   esac
-  sed '/^RECORDINGS=/d' "$settings" >"$settings.new"
-  echo "RECORDINGS=$1" >>"$settings.new"
-  mv "$settings.new" "$settings"
+  write_setting RECORDINGS "$1" || fail 'The settings could not be saved. Nothing was changed.'
   start_worker || fail 'The worker did not start. See: slopslap logs worker'
   if [ "$1" = off ]; then run_docker docker image rm "slopslap-recorder:$version" >/dev/null 2>&1 || true; fi
   say "Recordings are $1."
@@ -547,7 +691,7 @@ restore() {
 status() {
   current=$(installed_version)
   say "Version    $current"
-  say "Dashboard  $(read_setting WEB_URL)"
+  say "Dashboard  $(dashboard_addresses)"
   say "Worker     $(systemctl is-active "$UNIT" || true)"
   compose "$current" ps --all --format 'table {{.Service}}\t{{.Status}}'
 }
@@ -555,12 +699,12 @@ status() {
 logs() {
   case ${1:-all} in
     worker) journalctl -u "$UNIT" -n 100 --no-pager -o cat ;;
-    api | web) compose "$(installed_version)" logs --tail 100 --no-log-prefix "$1" ;;
+    api | web | proxy) compose "$(installed_version)" logs --tail 100 --no-log-prefix "$1" ;;
     all)
       logs api
       logs worker
       ;;
-    *) fail 'Choose api, web, or worker.' ;;
+    *) fail 'Choose api, web, worker, or proxy.' ;;
   esac
 }
 
@@ -589,15 +733,22 @@ main() {
   case $command in
     install) install "$@" ;;
     run-worker) run_worker ;;
-    requested-update) requested_update ;;
+    requested-update) requested ;;
     update) update ;;
-    status | logs | backup | restore | restart | recordings | setup-link | uninstall)
+    status | logs | domain | backup | restore | restart | recordings | setup-link | uninstall)
       require_installation
       [ "$(id -u)" != 0 ] || fail 'Run this as the user who installed Slopslap, without sudo.'
-      case $command in backup | restore | restart | recordings | uninstall) lock ;; esac
+      case $command in domain | backup | restore | restart | recordings | uninstall) lock ;; esac
       case $command in
         status) status ;;
         logs) logs "$@" ;;
+        domain)
+          case ${1:-} in
+            '') say "Dashboard: $(dashboard_addresses)" ;;
+            off) set_domain '' ;;
+            *) set_domain "$1" ;;
+          esac
+          ;;
         backup) save_backup "$(installed_version)" || fail "The backup failed. $log has the details." ;;
         restore) restore "$@" ;;
         restart)

@@ -12,7 +12,7 @@ export default async function SetupPage({ searchParams }: Props) {
   const { problem, error, connected } = await searchParams;
   return (
     <SetupPanel
-      apiUrl={readApiUrl()}
+      apiUrl={await readApiUrl()}
       appProblem={typeof problem === 'string' ? problem : undefined}
       signInFailed={error !== undefined}
       isConnected={connected !== undefined}

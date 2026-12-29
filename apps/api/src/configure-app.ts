@@ -25,7 +25,7 @@ export function configureSetup(app: INestApplication): void {
   const { webUrl } = app.get<BaseConfig>(CONFIG);
   app.use(logRequests([]));
   app.enableCors({ origin: webUrl, credentials: true });
-  app.use(requireDashboardOrigin(webUrl, app.get(AccessDenials, { strict: false })));
+  app.use(requireDashboardOrigin([webUrl], app.get(AccessDenials, { strict: false })));
 }
 
 // Shared by main.ts and the tests, so the tests exercise the real HTTP setup.
@@ -34,7 +34,9 @@ export function configureApp(app: INestApplication): void {
   const config = app.get<Config>(CONFIG);
   // First, so that it also sees the requests that the other steps reject.
   app.use(logRequests([AUTH_PATH, QUEUE_BOARD_PATH]));
-  app.enableCors({ origin: config.webUrl, credentials: true });
+  const origins = config.domain ? [config.webUrl, config.domain.webUrl] : [config.webUrl];
+  // With one address, the answer is the same for everybody.
+  app.enableCors({ origin: config.domain ? origins : config.webUrl, credentials: true });
 
   const prisma = app.get(PrismaService, { strict: false });
   const denials = app.get(AccessDenials, { strict: false });
@@ -55,7 +57,7 @@ export function configureApp(app: INestApplication): void {
   (app as NestExpressApplication).useBodyParser('raw', { type: isWebhook, limit: '25mb', inflate: false });
 
   // GitHub proves itself with a signature instead of an origin.
-  const checkOrigin = requireDashboardOrigin(config.webUrl, denials);
+  const checkOrigin = requireDashboardOrigin(origins, denials);
   app.use((request: Request, response: Response, next: NextFunction) =>
     isWebhook(request) ? next() : checkOrigin(request, response, next),
   );

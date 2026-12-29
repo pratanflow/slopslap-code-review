@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'AI settings · Slopslap' };
 export default async function AiPage() {
   // Read API_URL when the server runs, not when it is built.
   await connection();
-  const apiUrl = readApiUrl();
+  const apiUrl = await readApiUrl();
   return (
     <>
       <SessionHeader apiUrl={apiUrl} />

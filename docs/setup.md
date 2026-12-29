@@ -1153,6 +1153,9 @@ Each pull request got one review and one summary. The API and the worker sent ab
 | A version that does not start is replaced by the previous one | An update whose API ends at once |
 | A failed update from the dashboard leaves the previous version running (FR-SETUP-005) | A request file, and a version whose API ends at once |
 | An update from the dashboard needs no password (FR-SETUP-005) | A request file, and a service that cannot use `sudo` |
+| A domain without a certificate changes nothing (FR-SETUP-006) | A certificate that the machine does not trust |
+| A domain serves the dashboard and the API with HTTPS, and `localhost` keeps working (FR-SETUP-006) | A certificate from Caddy's own authority, and an update afterwards |
+| Backups and logs from the dashboard, and no other command (FR-SETUP-006) | Request files with these words and with others |
 | Uninstalling keeps the data, or deletes everything on request (FR-SETUP-004) | Remove, install again, and remove with `--delete-data` |
 
 On 2026-12-29, the whole way was checked once in a container with Ubuntu 24.04, systemd, and its own Docker. GitHub and Claude Code were simulated.
@@ -1165,6 +1168,7 @@ On 2026-12-29, the whole way was checked once in a container with Ubuntu 24.04, 
 ### Limits
 
 - The installer was only tested on Ubuntu 24.04 and x86_64. In the container, the images were built beforehand. The minimum of 4 GB of memory is an estimate.
+- No domain on the internet was used, so neither Let's Encrypt nor the sign-in of the real GitHub at a domain was tested.
 - The real GitHub has not been asked. It may refuse an App with addresses such as `localhost`, or without a webhook (OQ-10).
 - How often the real GitHub answers that nothing changed was not measured, so the real use of its limit is unknown.
 - No real account of Claude Code or Codex was used. `claude auth status` and `codex login status` were only checked while signed out.

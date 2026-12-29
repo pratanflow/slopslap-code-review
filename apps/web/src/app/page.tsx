@@ -10,5 +10,5 @@ interface Props {
 export default async function HomePage({ searchParams }: Props) {
   const { error } = await searchParams;
 
-  return <SessionPanel apiUrl={readApiUrl()} signInFailed={error !== undefined} />;
+  return <SessionPanel apiUrl={await readApiUrl()} signInFailed={error !== undefined} />;
 }

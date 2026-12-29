@@ -1,0 +1,30 @@
+# The way in from the internet, if the operator chose a domain (ADR 0025). Caddy gets the certificate by itself.
+{
+	# Nobody changes the settings while it runs.
+	admin off
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		-Server
+	}
+
+	# The queue monitor knows only this path, also in the addresses of its files.
+	redir /backend/operations/queues /operations/queues
+	@queues path /operations/queues /operations/queues/*
+	handle @queues {
+		reverse_proxy api:3000
+	}
+
+	# The dashboard and the API share the domain. The dashboard has pages with the same paths as the API.
+	handle_path /backend/* {
+		reverse_proxy api:3000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}

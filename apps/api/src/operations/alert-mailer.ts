@@ -29,11 +29,11 @@ export class AlertMailer {
 
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(CONFIG) { alertEmail, webUrl }: Config,
+    @Inject(CONFIG) { alertEmail, webUrl, domain }: Config,
   ) {
     this.settings = alertEmail;
     this.resend = alertEmail && new Resend(alertEmail.resendApiKey);
-    this.webUrl = webUrl;
+    this.webUrl = domain?.webUrl ?? webUrl;
   }
 
   get isEnabled(): boolean {

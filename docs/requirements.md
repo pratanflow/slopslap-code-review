@@ -799,7 +799,7 @@ Use the [product success metrics](product.md#10-success-metrics) to distinguish 
 
 ### 3.10 Installation and Setup
 
-**Status** — Part of [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine). All five are built. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), [ADR 0022](adr/0022-ask-github-for-changes.md), and [ADR 0023](adr/0023-update-from-the-dashboard.md) explain the decisions.
+**Status** — Part of [M13](roadmap.md#m13--a-user-can-install-slopslap-on-their-own-machine). All six are built. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), [ADR 0022](adr/0022-ask-github-for-changes.md), [ADR 0023](adr/0023-update-from-the-dashboard.md), and [ADR 0025](adr/0025-settings-of-the-machine.md) explain the decisions.
 
 #### FR-SETUP-001 — Install with one command
 
@@ -877,6 +877,23 @@ Use the [product success metrics](product.md#10-success-metrics) to distinguish 
 - The update needs no terminal and no password. If a version does need one, nothing changes, and the dashboard says what to run.
 - The dashboard shows the current step, and why an update failed. FR-SETUP-004 also applies to this update.
 - The dashboard only decides when to update. It cannot choose what is installed.
+
+#### FR-SETUP-006 — Change the settings of the machine
+
+**Description** — Choose a domain, save backups, manage the operators, and see the state of the machine in the dashboard.
+
+**Actors** — Operator.
+
+**Preconditions** — The installer of FR-SETUP-001 installed Slopslap. The operators can also be changed without it.
+
+**Acceptance criteria**
+
+- A domain gets a certificate for HTTPS without more input. If it gets none, nothing changes, and the dashboard shows the reason.
+- The addresses on the machine itself keep working with every domain.
+- The operator starts a backup, or chooses an hour for a daily one. A missed one is saved later.
+- An operator adds others by their GitHub username, and removes them. Nobody can remove themselves or the person who set Slopslap up.
+- The page shows the version, the state of the parts, the free space, and the last log lines, and restarts Slopslap.
+- Only operators can see or change any of this. Each change is a security event.
 
 ## 4. Non-functional Requirements
 

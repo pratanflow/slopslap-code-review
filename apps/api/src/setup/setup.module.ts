@@ -7,7 +7,9 @@ import { Readiness } from '../health/readiness.js';
 import { AccessDenialModule } from '../operations/access-denials.js';
 import { AiController } from './ai.controller.js';
 import { GitHubAppController } from './github-app.controller.js';
+import { MachineController } from './machine.controller.js';
 import { OperatorController } from './operator.controller.js';
+import { OperatorsController } from './operators.controller.js';
 import { SetupChange } from './setup-change.js';
 import { SetupController } from './setup.controller.js';
 import { UpdateController } from './update.controller.js';
@@ -15,7 +17,7 @@ import { UpdateController } from './update.controller.js';
 /** The steps of the setup that need a GitHub App. */
 @Module({
   imports: [DatabaseModule, AuthModule],
-  controllers: [SetupController, OperatorController, AiController, UpdateController],
+  controllers: [SetupController, OperatorController, AiController, UpdateController, MachineController, OperatorsController],
   providers: [SetupChange],
 })
 export class SetupModule {}

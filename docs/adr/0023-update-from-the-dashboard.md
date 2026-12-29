@@ -30,7 +30,7 @@ Use option 3.
 - The operator starts the update in the dashboard. The API saves the request in `SoftwareUpdate`, and records it as a security event.
 - The worker creates the empty file `~/.slopslap/update/request`. `slopslap-update.path` notices it, and systemd starts `slopslap-update.service`.
 - The service runs the same update as `slopslap update`, as the user who installed Slopslap. It writes each step to `~/.slopslap/update/state`, and the worker passes it on to the dashboard.
-- The request has no content. The service looks for the newest release of the official repository itself, so the dashboard can only choose the time.
+- The request has no content. A file with content asks for another task of [ADR 0025](0025-settings-of-the-machine.md). The service looks for the newest release of the official repository itself, so the dashboard can only choose the time.
 - The worker belongs to the user, and systemd starts it again when it ends. The update therefore ends the worker instead of asking systemd to restart it, and needs no `sudo`.
 - If a version changes the files of systemd, the dashboard asks for `slopslap update` in a terminal. No permission for `sudo` without a password is stored.
 - `slopslap update` also installs the newest release. Without any release, it installs `main` as before, and the dashboard offers nothing.

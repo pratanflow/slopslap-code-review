@@ -15,7 +15,7 @@ interface Props {
 export default async function ReviewPage({ params }: Props) {
   await connection();
   const { repositoryId, reviewId } = await params;
-  const apiUrl = readApiUrl();
+  const apiUrl = await readApiUrl();
   return (
     <>
       <SessionHeader apiUrl={apiUrl} />

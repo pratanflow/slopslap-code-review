@@ -252,8 +252,9 @@ Each milestone names its direct dependencies. Acceptance criteria describe obser
 | 2. Setup in the browser (built, not yet used with the real GitHub) | Setup code, GitHub App, operator, and choice of the AI tool. | FR-SETUP-002, FR-SETUP-003 |
 | 3. Changes without webhooks (built, not yet used with the real GitHub) | Slopslap notices new revisions by asking GitHub. | FR-PR-001, NFR-PERF-006 |
 | 4. Installer (built, tested on Ubuntu 24.04) | Install, start with the machine, update in a terminal or from the dashboard, and uninstall. | FR-SETUP-001, FR-SETUP-004, FR-SETUP-005 |
+| 5. Settings (built, not yet used with a real domain) | Domain, backups, operators, and state of the machine in the dashboard. | FR-SETUP-006 |
 
-**Dependencies.** M01–M10, [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), and [ADR 0022](adr/0022-ask-github-for-changes.md).
+**Dependencies.** M01–M10, [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md), [ADR 0021](adr/0021-use-installed-ai-tools.md), [ADR 0022](adr/0022-ask-github-for-changes.md), and [ADR 0025](adr/0025-settings-of-the-machine.md).
 
 **Acceptance criteria.** On a clean Linux machine without a public address, a user goes from the install command to a published review without editing a file. Hostile instructions in a pull request neither read a file nor run a command. An update during a review produces one summary.
 
@@ -261,7 +262,7 @@ Each milestone names its direct dependencies. Acceptance criteria describe obser
 
 **Still open.** One installation with the real GitHub and a real AI account, and the decisions in OQ-08 and OQ-10. The [evidence](setup.md#19-m13-evidence) so far uses a simulated GitHub and AI.
 
-**Traceability.** FR-SETUP-001 through FR-SETUP-005, NFR-PERF-006, NFR-SEC-009.
+**Traceability.** FR-SETUP-001 through FR-SETUP-006, NFR-PERF-006, NFR-SEC-009.
 
 ## 3. Dependency Map
 
