@@ -19,6 +19,9 @@ main() {
   # Git writes the commit into the archives that it creates.
   version=$(gzip -dc "$source/archive.tar.gz" 2>/dev/null | head -c 1024 | grep -a -o 'comment=[0-9a-f]\{40\}' | cut -c 9-20)
   [ -n "$version" ] || { echo 'The download is not an archive of Slopslap. Nothing was changed.' >&2; exit 1; }
+  # The images keep the permissions of these files, and their processes run as other users. "slopslap update" starts this
+  # script with a stricter umask.
+  umask 022
   mkdir "$source/code"
   tar -xzf "$source/archive.tar.gz" -C "$source/code" --strip-components 1
   # Not the rest of this script, which the shell may still be reading.
