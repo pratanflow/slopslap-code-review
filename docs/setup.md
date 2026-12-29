@@ -39,7 +39,20 @@ pnpm build
 
 `docker compose` starts PostgreSQL on port 5432 and Redis on port 6379. The API and worker tests recreate their own databases on that server, named `slopslap_test_api` and `slopslap_test_worker`, and never modify the development database. They use Redis databases 1 and 2, and development uses database 0. If Docker runs only inside WSL, run the `docker` commands there and keep that terminal open.
 
-CI runs the same four `pnpm` commands. The dashboard build downloads the Geist font, so it needs network access.
+The dashboard build downloads the Geist font, so it needs network access.
+
+CI only runs what a change can affect. `scripts/ci-changes.sh` has the rules.
+
+| Change | What runs |
+| --- | --- |
+| Documentation | Nothing |
+| A package | The same `pnpm` commands for this package and those that depend on it, and the images |
+| `deploy/linux` or its test | The installer test |
+| `deploy/kubernetes` or its scripts | The release to Kubernetes |
+| `Dockerfile` | The images, the installer test, and the release to Kubernetes |
+| The workflow itself | Everything |
+
+After a merge, nothing runs again if a branch with exactly the same files has passed. Everything runs once a week, and with **Run workflow** on GitHub.
 
 ## 3. Start the three processes
 
@@ -223,7 +236,7 @@ The commands run `pg_dump` and `pg_restore`, which must be at least as new as th
 
 ## 5. Run the Docker images
 
-This step is optional for local development. CI builds the same images and runs the same smoke test. Run the commands in a POSIX shell with access to Docker, such as WSL on Windows.
+This step is optional for local development. CI builds the same images and runs the same smoke test if a package changed. Run the commands in a POSIX shell with access to Docker, such as WSL on Windows.
 
 ```sh
 for target in api worker web operations; do
@@ -250,7 +263,7 @@ To rehearse releases and failures as well, run `pnpm install` and `pnpm build`, 
 sh scripts/kubernetes-test.sh --rehearse
 ```
 
-While simulated reviews run, this releases a version with a new migration, rolls it back, kills all workers, and restores a backup into a new database. It takes about four minutes more and costs nothing. CI runs it too.
+While simulated reviews run, this releases a version with a new migration, rolls it back, kills all workers, and restores a backup into a new database. It takes about four minutes more and costs nothing. CI runs it if the files for Kubernetes changed, and once a week.
 
 ### Publish a release
 
