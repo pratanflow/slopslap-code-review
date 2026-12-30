@@ -1,0 +1,44 @@
+{
+  "runId": "2026-12-30T08-40-27-8691b7",
+  "experimentId": "EXP-002",
+  "status": "complete",
+  "startedAt": "2026-12-30T08:40:27.084Z",
+  "finishedAt": "2026-12-30T08:47:15.459Z",
+  "candidatesFrom": "2026-12-28T13-50-17-3b61ad",
+  "dataset": {
+    "version": "pilot-2",
+    "checksum": "b3cba75d78a7075c390bb174f426b9fb6f100d56cadfb787fcc8171c99df2bb3",
+    "labelsChecksum": "ab9c385c6947125eacd2fc1fa1c125d93167dbeb5f4d67fd086f8c779bdc25e8",
+    "partition": "development",
+    "caseIds": [
+      "aafactory",
+      "apilix",
+      "codebase-conversion",
+      "disaster-ninja",
+      "gimmes",
+      "httpx-timeout",
+      "statswales",
+      "techdebt-mcp",
+      "zod-intersection"
+    ]
+  },
+  "configuration": {
+    "verification": "llm",
+    "model": "anthropic/claude-haiku-5.5",
+    "prompts": {
+      "verification": "verdict-6",
+      "deduplication": "duplicates-1"
+    },
+    "temperature": "default of the provider",
+    "seed": "none"
+  },
+  "criteria": null,
+  "scoringRules": "scoring-1",
+  "costBasis": "US dollars as charged by OpenRouter",
+  "environment": {
+    "revision": "0b514ebb7db10ed82b3a130f02a4e2a81b38aff6",
+    "hasUncommittedChanges": true,
+    "node": "v26.15.1",
+    "platform": "linux x64"
+  }
+}
