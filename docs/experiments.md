@@ -705,6 +705,24 @@ A test without a model took the names in the saved questions and looked them up.
 
 Limits: `verdict-7` ran through OpenRouter and `verdict-8` through Claude Code 2.1.358 with the same model, because no credit was left. Different defaults, such as how long the model thinks, may explain a part of the difference. The scores do not come from a judge that also scored the other tools, so they give no new rank.
 
+#### Claude Opus 5.6 as the check
+
+On 2026-12-30, Claude Opus 5.6 with medium effort checked the same 233 claims of the same 25 pull requests, with `verdict-8` and through Claude Code. The search is still from Claude Haiku 5.5. It is one run, scored in the same way.
+
+| Confirmed defects | Haiku 5.5 | Opus 5.6 |
+| --- | --- | --- |
+| Precision | 37.1% | 41.5% |
+| Recall | 41.2% | 33.8% |
+| F1 | 39.1 | 37.2 |
+| Expected findings reported, of 80 | 33 | 27 |
+| Wrong reports | 56 | 38 |
+| Defects refuted, and how many match an expected finding | 52 (5) | 76 (10) |
+| Check at list prices, with the caching that happened | about $0.03 for each pull request | about $1.00 |
+
+**The larger model is stricter, not better at this task.** It reports fewer wrong defects, but it also refutes or leaves open more expected ones. Drawing the pull requests again at random gives a difference in F1 between -9 and +4 in 95% of the cases, and in recall between -13 and -3. The gain in precision is not certain. We keep Haiku for the check.
+
+This says nothing about Opus as the search. The limit of the plan stopped the run after 9 pull requests. The other 16 were checked again from the start when the limit ended, and unfinished answers were not used. Haiku ran with the default effort of Claude Code.
+
 ### Documentation progress
 
 - [x] Section 1 — Hybrid evaluation protocol approved. Judge validation and thresholds remain pending.
