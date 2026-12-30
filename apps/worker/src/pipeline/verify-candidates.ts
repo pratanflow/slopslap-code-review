@@ -95,9 +95,12 @@ export async function verifyCandidates(
     offeredFiles(bundle),
     Infinity,
   );
-  const offered = offeredFiles(bundle).filter((path) => !cited.includes(path));
   const known = await readMore(input, cited, signal);
-  const base = describeBundle(bundle, known, cited);
+  // An excerpt could leave out what a claim is about.
+  const lines = claims.flatMap(({ candidate }) => [candidate.location, ...candidate.evidence]);
+  const base = describeBundle(bundle, known, cited, [], lines);
+  // A check can ask for the whole of a shortened file. That comes first, because it is known to matter.
+  const offered = [...base.shortened, ...offeredFiles(bundle).filter((path) => !cited.includes(path))];
 
   /** Ask about a group, and return the verdicts by claim. The model can leave out some of them. */
   async function assess(group: OpenClaim[], description: BundleDescription, files: string[]) {
@@ -185,12 +188,13 @@ export async function verifyCandidates(
   const assessAgain = async (group: Unsettled[]) => {
     const needed = [...new Set(group.flatMap((one) => one.needed))];
     // The needed files come last, so they cannot push out code that the first assessment saw.
-    const description = describeBundle(bundle, extended, cited, needed);
+    const description = describeBundle(bundle, extended, cited, needed, lines);
     const firsts = new Map(group.map(({ claim, first }) => [claim, first]));
+    const countLines = ({ shown }: BundleDescription, path: string) => shown.get(path)?.size ?? 0;
     const ready: OpenClaim[] = [];
     for (const { claim, first, needed } of group) {
       // Asking again about the same code would only repeat the first assessment.
-      if (needed.some((path) => description.shown.has(path))) ready.push(claim);
+      if (needed.some((path) => countLines(description, path) > countLines(base, path))) ready.push(claim);
       else await steps.saveResult(claim.id, conclude(claim, first, 1));
     }
     if (ready.length === 0) return [];

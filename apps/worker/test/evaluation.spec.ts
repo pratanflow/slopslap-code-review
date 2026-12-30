@@ -198,7 +198,7 @@ describe('FR-EVAL-005: runs are saved', () => {
         partition: 'smoke',
         caseIds: ['average', 'orders', 'submit-confirmed', 'submit-rule-missing', 'submit-unconfirmed'],
       },
-      configuration: { model: 'lab/model', prompts: { candidates: 'candidates-5' } },
+      configuration: { model: 'lab/model', prompts: { candidates: 'candidates-6' } },
       environment: { node: process.version, revision: expect.stringMatching(/^\w{40}$/) },
     });
     expect(store.read(one.runId).results[1]!.usage).toMatchObject([

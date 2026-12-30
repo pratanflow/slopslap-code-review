@@ -1,7 +1,10 @@
 import type { CoverageGap } from '@slopslap/backend';
 import type { ChangedFile } from '../context/change.js';
+import { chooseLines, findNames } from '../context/excerpt.js';
+import { isCode, isUnsupportedCode } from '../context/imports.js';
 import { readPatch } from '../context/patch.js';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
+import type { LineRange } from './line-range.js';
 
 /** Between 45,000 and 90,000 tokens of code. Above 100,000 tokens, some models cost several times as much per token. */
 const MAX_CHARACTERS = 180_000;
@@ -18,6 +21,9 @@ export const READING_GUIDE = `How to read the message:
 - "Not available" lists what is missing. "[REDACTED]" replaces a credential that was hidden on purpose. Neither is a defect.
 - Files that are not shown may exist. Do not assume what they contain.`;
 
+/** Follows the guide above wherever a message can hold excerpts. */
+export const EXCERPT_GUIDE = `- An "Excerpt" shows the parts of a long file that are most likely to matter. "..." stands for lines that were left out. Leaving them out is not a defect. Do not assume what they contain.`;
+
 /** One bundle as text for a model. */
 export interface BundleDescription {
   text: string;
@@ -25,6 +31,8 @@ export interface BundleDescription {
   changed: Set<string>;
   /** The line numbers that the text shows, by file. A claim about any other line has no basis. */
   shown: Map<string, Set<number>>;
+  /** The files of which the text shows only an excerpt. */
+  shortened: string[];
   /** What did not fit. */
   gaps: CoverageGap[];
 }
@@ -38,11 +46,15 @@ export function describeBundle(
   { sources, gaps: known, bundles }: ReviewInput,
   /** Files that a model chose before the review. They count toward the limit, and come before other context. */
   selected: string[] = [],
+  /** Files that a check asked for. They are always shown as a whole. */
   requested: string[] = [],
+  /** Lines that an excerpt must show, because claims cite them. */
+  cited: LineRange[] = [],
 ): BundleDescription {
   const sections: string[] = [];
   const changed = new Set<string>();
   const shown = new Map<string, Set<number>>();
+  const shortened = new Set<string>();
   const gaps: CoverageGap[] = [];
 
   const paths = new Set([...files.map(({ path }) => path), ...project, ...selected, ...related, ...requested]);
@@ -65,31 +77,43 @@ export function describeBundle(
     else gaps.push({ reason: 'change-not-reviewed', path: file.path });
   }
 
-  const addSource = (path: string, title: string) => {
+  const names = findNames(files, sources);
+  const patches = new Map(files.map(({ path, patch }) => [path, patch]));
+  const addSource = (path: string, title: string, isWhole = false) => {
     const source = sources.get(path);
     if (source === undefined) return;
-    if (!add(path, `${title} ${quote(path)}`, numberSource(source))) gaps.push({ reason: 'context-limit', path });
+    const options = {
+      patch: patches.get(path),
+      wanted: cited.filter((range) => range.path === path),
+      isCode: isCode(path) || isUnsupportedCode(path),
+      needsMatch: selected.includes(path),
+    };
+    const lines = isWhole ? undefined : chooseLines(source, names, options);
+    if (!add(path, `${lines ? 'Excerpt: ' : ''}${title} ${quote(path)}`, numberSource(source, lines))) {
+      gaps.push({ reason: 'context-limit', path });
+    } else if (lines) shortened.add(path);
   };
   const changedAnywhere = new Set(bundles.flatMap((bundle) => bundle.files.map(({ path }) => path)));
-  const addContext = (path: string, title: string) =>
-    addSource(path, changedAnywhere.has(path) ? 'Changed file, reviewed separately' : title);
+  const addContext = (path: string, title: string, isWhole = false) =>
+    addSource(path, changedAnywhere.has(path) ? 'Changed file, reviewed separately' : title, isWhole);
 
   // Without a change to review, nothing needs context.
-  if (changed.size === 0) return { text: sections.join('\n\n'), changed, shown, gaps };
+  if (changed.size === 0) return { text: sections.join('\n\n'), changed, shown, shortened: [], gaps };
   limit = Math.min(MAX_CHARACTERS, size + MAX_PROJECT_CHARACTERS);
-  for (const path of project) addContext(path, 'Project file');
+  // A rule or a package has no name that the change would mention.
+  for (const path of project) addContext(path, 'Project file', true);
   limit = Math.min(MAX_CHARACTERS, size + MAX_SELECTED_CHARACTERS);
   for (const path of selected) addContext(path, 'Requested file');
   limit = MAX_CHARACTERS;
   for (const { path, status } of files) {
     // The diff of a new file already shows all of it.
-    if (changed.has(path) && status !== 'added') addSource(path, 'Full changed file');
+    if (changed.has(path) && status !== 'added') addSource(path, 'Changed file');
   }
   for (const path of related) addContext(path, 'Unchanged file');
   limit = Math.max(MAX_CHARACTERS, size + MAX_REQUESTED_CHARACTERS);
-  for (const path of requested) addSource(path, 'Requested file');
+  for (const path of requested) addSource(path, 'Requested file', true);
 
-  return { text: sections.join('\n\n'), changed, shown, gaps };
+  return { text: sections.join('\n\n'), changed, shown, shortened: [...shortened], gaps };
 }
 
 interface NumberedCode {
@@ -102,10 +126,23 @@ function describeChange({ path, previousPath, status }: ChangedFile): string {
   return `Diff of ${quote(path)} (${status}${origin})`;
 }
 
-export function numberSource(source: string): NumberedCode {
+/** Number the lines of a file. If only some of them are chosen, mark where others were left out. */
+export function numberSource(source: string, chosen?: Set<number>): NumberedCode {
   const code = source.split('\n');
   if (code.at(-1) === '') code.pop();
-  return { lines: code.map((line, i) => ` ${i + 1} | ${clean(line)}`), numbers: code.map((_, i) => i + 1) };
+  const lines: string[] = [];
+  const numbers: number[] = [];
+  let next = 1;
+  for (const [i, line] of code.entries()) {
+    const number = i + 1;
+    if (chosen && !chosen.has(number)) continue;
+    if (number !== next) lines.push('...');
+    lines.push(` ${number} | ${clean(line)}`);
+    numbers.push(number);
+    next = number + 1;
+  }
+  if (next <= code.length) lines.push('...');
+  return { lines, numbers };
 }
 
 /** Number the lines as in the new version of the file. Removed lines have no number there. */

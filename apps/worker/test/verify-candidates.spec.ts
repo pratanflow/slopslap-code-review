@@ -232,6 +232,28 @@ describe('FR-VERIFY-002: resolve uncertainty with one more round', () => {
     expect(result).toMatchObject({ outcome: 'valid', evidence, assessments: 2 });
   });
 
+  it('shows the cited lines of a long file, and offers all of it', async () => {
+    const block = (name: string) => `export function ${name}() {\n${`  step(); // ${'-'.repeat(60)}\n`.repeat(40)}}\n`;
+    const files = {
+      'src/pay.ts': "import { check } from './check.js';\nexport const pay = (n: number) => check(n);\n",
+      'src/check.ts': `export const check = Number;\n${block('first')}${block('second')}${block('third')}`,
+      'src/tax.ts': 'export const tax = 1;\n',
+    };
+    const fixture = { id: 'long', files, changed: ['src/pay.ts'] };
+    const candidate = { ...defect, evidence: [at('src/pay.ts', 1), at('src/check.ts', 50)] };
+    const first = { ...uncertain, evidence: [at('src/check.ts', 50)], neededFiles: ['src/check.ts'] };
+    const second = { ...valid, evidence: [at('src/check.ts', 100)] };
+    const { result, contents } = await verify([first, second], { fixture, candidate });
+
+    expect(contents[0]).toContain('=== Excerpt: Unchanged file "src/check.ts" ===');
+    expect(contents[0]).toContain('\n 50 | ');
+    expect(contents[0]).not.toContain('\n 100 | ');
+    expect(contents[0]).toContain('=== Files you can ask for ===\n"src/check.ts"\n"src/tax.ts"');
+    expect(contents[1]).toContain('=== Requested file "src/check.ts" ===');
+    expect(contents[1]).toContain('\n 100 | ');
+    expect(result).toMatchObject({ outcome: 'valid', evidence: second.evidence, assessments: 2 });
+  });
+
   it('has room for a requested file, although the change fills the message', async () => {
     const long = `${'// '.repeat(33)}\n`;
     const files = {
@@ -575,6 +597,6 @@ describe('NFR-MAINT-003: identify the prompt that produced a verdict', () => {
     const hash = createHash('sha256').update(prompt).digest('hex').slice(0, 12);
 
     // If this fails, increase the version and update both values.
-    expect([VERDICT_PROMPT_VERSION, hash]).toEqual(['verdict-5', 'cefe0aac07e6']);
+    expect([VERDICT_PROMPT_VERSION, hash]).toEqual(['verdict-6', 'cc9458ac2f09']);
   });
 });

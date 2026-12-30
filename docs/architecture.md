@@ -379,6 +379,20 @@ Changed files that import each other are reviewed as one bundle. A bundle holds 
 
 If the first answer about code contains a claim, the worker asks once more with the same message and the claims found so far, and the model looks for what is missing. A claim at the same lines with the same category counts once. If the second answer is unusable, the first one stands and the files count as reviewed. A document gets no second look. Both ideas come from Alibaba OpenCodeReview. In two pilot runs, the search [found more known defects and cost more than twice as much](experiments.md#smaller-groups-and-a-second-look). After verification, provisional precision was 55%, against 74% to 77% before.
 
+### Excerpts of long files
+
+A long file is shown as an excerpt, whether it is changed, imported, or chosen. The worker picks these lines without a model:
+
+- The functions or classes around the changed lines, and around the lines that a claim cites. One of more than 100 lines is shown only near those lines.
+- Definitions that the changed code uses, and up to three places per file that use a name that the change defines or removes. This is how callers and tests in those files appear.
+- All imports, short statements outside of functions, and the first line of every other definition.
+
+If a file would still take more than 30,000 characters, the lines that were only found by name are left out. Otherwise one file could push the others out of the message.
+
+The excerpt marks each gap with `...`, and the prompt says that a gap is no defect. A claim about a hidden line is dropped, like any claim about code that the model did not see. A check can ask for the whole file, which then follows the excerpt. Files with less than 4,000 characters stay whole, and so do project files, files of which an excerpt would show more than 75%, and chosen files in which no such name occurs.
+
+The choice follows indentation and names, not a parser. It works for many languages, but it can miss a use under another name and can show an unrelated function with the same name. On the pilot cases, the first message about each bundle gets [35% shorter](experiments.md#excerpts-instead-of-full-files). How this changes the results is not measured yet.
+
 ### Answers that are too long
 
 The token limit of an answer includes the tokens that a model uses to think, so a large bundle can reach it before the findings are complete. The worker then asks once more about each half of the files. The other half stays in the message as context if it fits. This happens once per bundle, so a cut-off answer adds at most two requests, and a second look at each half. If one half fails again, the review keeps the findings of the other half and names the files that were not reviewed. A recovery reviews the whole bundle again.

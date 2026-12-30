@@ -549,6 +549,22 @@ After these runs, the worker was changed to ask once more if the answers about a
 - **One joined pair is doubtful.** Runs 1 and 3 join `apilix/151aa929/6` with `apilix/334aad61/5`. Both blame a local server that accepts requests from any origin, but only the second one says that a request can choose any folder to write to. In run 3, the report shows only the first one, so a known defect is hidden.
 - **The verdicts vary a little less.** 83 of the 110 claims got the same verdict in all three runs, against 75 before.
 
+#### Excerpts instead of full files
+
+**Status** — Sizes only. No model has run with this change yet.
+
+Before this change, full files were about three quarters of the first message about a bundle. `candidates-6` and `verdict-6` show [excerpts of long files](architecture.md#excerpts-of-long-files) instead. The sizes below come from the nine pilot cases with their 38 bundles, without a request to a model.
+
+| Measure | Full files | Excerpts |
+| --- | --- | --- |
+| Characters of all first messages, in millions | 2.42 | 1.56 |
+| Share of the diffs | 18% | 29% |
+
+- **The messages get 35% shorter.** Without the diffs and project files, which stay whole, they get 47% shorter. The cost falls by less, because answers cost the same.
+- **Most earlier claims could still be made.** The excerpts show all lines that 95 of the 110 claims of `2026-12-28T13-50-17-3b61ad` cite, and 81 of the 96 of `2026-12-28T13-39-58-1a26b4`. The hidden ones include claims that match a label, so the search may miss some defects.
+- **Checks see what a claim cites.** With the cited lines added, all 206 claims are complete.
+- **What this cannot show.** Less code can make the model miss a guard or a caller, or help it to focus. Only new runs of the search and the verification can tell. The rules were adjusted on these same cases.
+
 ### Documentation progress
 
 - [x] Section 1 — Hybrid evaluation protocol approved. Judge validation and thresholds remain pending.

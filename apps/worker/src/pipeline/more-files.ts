@@ -21,9 +21,10 @@ export function pickOffered(paths: string[], offered: string[], limit: number): 
 /** Add the content of more files to the input. A file that GitHub does not give is left out. */
 export async function readMore(input: ReviewInput, paths: string[], signal: AbortSignal): Promise<ReviewInput> {
   const sources = new Map(input.sources);
-  const reads = await Promise.allSettled(paths.map((path) => input.readAvailable(path)));
+  const missing = paths.filter((path) => !sources.has(path));
+  const reads = await Promise.allSettled(missing.map((path) => input.readAvailable(path)));
   for (const [i, read] of reads.entries()) {
-    if (read.status === 'fulfilled') sources.set(paths[i]!, read.value);
+    if (read.status === 'fulfilled') sources.set(missing[i]!, read.value);
     // The other files can still help.
     else if (!(read.reason instanceof GitHubUnavailableError)) throw read.reason;
   }

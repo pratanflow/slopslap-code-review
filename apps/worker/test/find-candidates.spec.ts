@@ -246,8 +246,8 @@ describe('FR-REVIEW-001: let the model choose what else it must read', () => {
     const { contents } = await choose([]);
 
     expect(contents[0]).toContain('=== Diff of "src/first.ts" (modified) ===');
-    expect(contents[0]).not.toContain('=== Full changed file');
-    expect(contents[1]).toContain('=== Full changed file "src/first.ts" ===');
+    expect(contents[0]).not.toContain('=== Changed file');
+    expect(contents[1]).toContain('=== Changed file "src/first.ts" ===');
   });
 
   it('puts a chosen file before the full files, but does not let it fill the message', async () => {
@@ -256,7 +256,7 @@ describe('FR-REVIEW-001: let the model choose what else it must read', () => {
 
     expect(contents[1]).not.toContain('=== Requested file "src/a.ts" ===');
     expect(contents[1]!.indexOf('=== Requested file "src/page.ts" ===')).toBeLessThan(
-      contents[1]!.indexOf('=== Full changed file'),
+      contents[1]!.indexOf('=== Changed file'),
     );
   });
 
@@ -309,7 +309,7 @@ describe('FR-REVIEW-001: show the rules and packages of the project', () => {
     expect(text.split('\n').filter((line) => line.startsWith('==='))).toEqual([
       '=== Diff of "src/first.ts" (modified) ===',
       '=== Project file "AGENTS.md" ===',
-      '=== Full changed file "src/first.ts" ===',
+      '=== Changed file "src/first.ts" ===',
     ]);
     expect(shown.get('AGENTS.md')).toEqual(new Set([1]));
   });
@@ -558,6 +558,6 @@ describe('NFR-MAINT-003: identify the prompt that produced a result', () => {
     const hash = createHash('sha256').update(prompt).digest('hex').slice(0, 12);
 
     // If this fails, increase the version and update both values.
-    expect([CANDIDATE_PROMPT_VERSION, hash]).toEqual(['candidates-5', 'b2ed882c121a']);
+    expect([CANDIDATE_PROMPT_VERSION, hash]).toEqual(['candidates-6', '3cdb6a3c07c8']);
   });
 });
