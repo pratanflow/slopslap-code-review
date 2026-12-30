@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import type { InferenceClient } from '../inference/inference-client.js';
 import { CANDIDATE_PROMPT_VERSION } from '../pipeline/candidate-prompt.js';
+import { DUPLICATE_PROMPT_VERSION } from '../pipeline/find-duplicates.js';
 import { VERDICT_PROMPT_VERSION } from '../pipeline/verdict-prompt.js';
 import { type Dataset, EvaluationError, type Partition, requireHostedUse } from './dataset.js';
 import { reviewCase, type ReviewOptions } from './review-case.js';
@@ -43,7 +44,7 @@ export async function runDataset(store: RunStore, request: RunRequest, signal: A
     configuration: {
       verification: candidates ? 'llm' : 'none',
       model,
-      prompts: candidates ? { verification: VERDICT_PROMPT_VERSION } : { candidates: CANDIDATE_PROMPT_VERSION },
+      prompts: candidates ? { verification: VERDICT_PROMPT_VERSION, deduplication: DUPLICATE_PROMPT_VERSION } : { candidates: CANDIDATE_PROMPT_VERSION },
       temperature: 'default of the provider',
       seed: 'none',
     },

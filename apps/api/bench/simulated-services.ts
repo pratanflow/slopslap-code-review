@@ -147,6 +147,7 @@ export class SimulatedServices {
     const [instructions, { content }] = JSON.parse(body).messages as [{ content: string }, { content: string }];
     this.findLeaks(content);
     const isCheck = content.includes('=== Claims to check ===');
+    const isDeduplication = content.startsWith('=== Claims ===');
     const isSelection = !isCheck && content.includes('=== Files you can ask for ===');
     const mean = (isCheck ? VERIFICATION_MS : CANDIDATES_MS) * (this.options.slowness ?? 1);
     // Most answers take about the mean, and a few much longer.
@@ -156,7 +157,9 @@ export class SimulatedServices {
       const status = this.modelFailures % 2 ? 429 : 503;
       return { status, body: { error: { code: status, message: 'Simulated failure' } } };
     }
-    const answer = JSON.stringify(isCheck ? checkClaims(content) : isSelection ? { neededFiles: [] } : findClaims(content));
+    const answer = JSON.stringify(
+      isCheck ? checkClaims(content) : isDeduplication ? { groups: [] } : isSelection ? { neededFiles: [] } : findClaims(content),
+    );
     // About four characters are one token.
     const [promptTokens, completionTokens] = [Math.ceil((instructions.content.length + content.length) / 4), Math.ceil(answer.length / 4)];
     return {
@@ -191,7 +194,8 @@ function checkClaims(content: string) {
   const claims = content.split('=== Claims to check ===\n')[1]!.split('\n').map((line) => JSON.parse(line));
   return {
     verdicts: claims.map(({ number, evidence, location }) => ({
-      ...{ number, evidence, verdict: location.startLine % 2 ? 'valid' : 'invalid', question: null, neededFiles: [] },
+      ...{ number, path: 'A user does it.', trigger: 'shown', origin: 'change', harm: 'real' },
+      ...{ evidence, verdict: location.startLine % 2 ? 'valid' : 'invalid', question: null, neededFiles: [] },
     })),
   };
 }

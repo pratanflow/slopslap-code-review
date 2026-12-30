@@ -9,9 +9,10 @@ import {
   type Usage,
 } from '../inference/inference-client.js';
 import type { Candidates } from '../pipeline/find-candidates.js';
+import type { Duplicate, ReportedClaim } from '../pipeline/find-duplicates.js';
 import type { OpenClaim, Verification } from '../pipeline/verify-candidates.js';
 import { type Coverage, measureCoverage } from '../reviews/coverage.js';
-import { reviewChange, type ReviewSteps } from '../reviews/review-change.js';
+import { joinDuplicates, reviewChange, type ReviewSteps } from '../reviews/review-change.js';
 import { keyOf } from '../reviews/review-checkpoints.js';
 import { type EvaluationCase, openWorkspace } from './dataset.js';
 import type { CaseResult, RecordedFinding } from './run-record.js';
@@ -54,6 +55,8 @@ export async function reviewCase(
     input = await collectInput(describeChange({ baseSha, headSha, files }), revision, signal);
     for (; ; retries++) {
       const failures = await reviewChange(input, model, client, steps, signal);
+      // Without a check, the claims are only the input of a later run.
+      if (failures.length === 0 && candidates) failures.push(...(await joinDuplicates(model, client, steps, signal)));
       if (failures.length === 0) break;
       if (retries + 1 === MAX_ATTEMPTS) {
         interruption = 'inferenceUnavailable';
@@ -87,13 +90,13 @@ class StepsInMemory implements ReviewSteps {
     private readonly caseId: string,
     private readonly candidates: CaseResult | undefined,
   ) {
-    this.findings = (candidates?.findings ?? []).map((finding) => ({ ...finding, outcome: null }));
+    this.findings = (candidates?.findings ?? []).map((finding) => ({ ...finding, outcome: null, checks: null, duplicateOf: null }));
     this.unsupported = candidates?.unsupported ?? 0;
   }
 
   async keepOnly(): Promise<void> {}
 
-  meter(client: Pick<InferenceClient, 'ask'>, stage: 'candidates' | 'verification'): Pick<InferenceClient, 'ask'> {
+  meter(client: Pick<InferenceClient, 'ask'>, stage: 'candidates' | 'verification' | 'deduplication'): Pick<InferenceClient, 'ask'> {
     const save = (usage: Usage) => this.usage.push({ stage, ...usage });
     return {
       async ask(question, signal) {
@@ -132,7 +135,7 @@ class StepsInMemory implements ReviewSteps {
       this.findings.push({
         ...(claim as Extract<RecordedFinding, { kind: 'defect' }>),
         ...{ findingId: `${this.caseId}/${key.slice(0, 8)}/${position}`, bundle: key },
-        ...{ outcome: 'unverified', evidence: claim.candidate.evidence, question: null, assessments: 0 },
+        ...{ outcome: 'unverified', evidence: claim.candidate.evidence, question: null, assessments: 0, checks: null, duplicateOf: null },
       });
     const claims = [
       ...found.defects.map((candidate) => ({ kind: 'defect' as const, candidate })),
@@ -158,6 +161,20 @@ class StepsInMemory implements ReviewSteps {
       this.findings.find((finding) => finding.findingId === findingId)!,
       verification,
     );
+  }
+
+  async findReported(): Promise<ReportedClaim[]> {
+    return this.findings.flatMap(({ findingId, candidate, outcome, duplicateOf }) =>
+      (outcome === 'valid' || outcome === 'unresolved') && duplicateOf === null ? [{ id: findingId, candidate, outcome, isDismissed: false }] : [],
+    );
+  }
+
+  async saveDuplicates(duplicates: Duplicate[]): Promise<void> {
+    for (const { id, duplicateOfId } of duplicates) {
+      for (const finding of this.findings) {
+        if (finding.findingId === id || finding.duplicateOf === id) finding.duplicateOf = duplicateOfId;
+      }
+    }
   }
 
   finish(

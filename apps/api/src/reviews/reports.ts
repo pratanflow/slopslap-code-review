@@ -45,7 +45,7 @@ type ListedReview = Review & { pullRequest: PullRequest };
 
 const WITH_COUNTS = {
   pullRequest: true,
-  bundles: { select: { findings: { select: { kind: true, outcome: true, dismissal: true } } } },
+  bundles: { select: { findings: { select: { kind: true, outcome: true, duplicateOfId: true, dismissal: true } } } },
 } satisfies Prisma.ReviewInclude;
 type CountedReview = Prisma.ReviewGetPayload<{ include: typeof WITH_COUNTS }>;
 
@@ -157,6 +157,7 @@ export class Reports {
       select: {
         kind: true,
         outcome: true,
+        duplicateOfId: true,
         dismissal: true,
         candidate: true,
         bundle: { select: { review: { select: { pullRequest: { select: { repositoryId: true } } } } } },

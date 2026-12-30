@@ -19,7 +19,7 @@ import { WorkerModule } from '../src/worker.module.js';
 import { type ChangeFixture, compareFixture, openFixture } from './fixtures/changes.js';
 
 /** Every text that comes from the repository, a person, or a model has "MARKER" in it. */
-import { isCheck } from './fixtures/scripted-model.js';
+import { isCheck, REAL } from './fixtures/scripted-model.js';
 
 const fixture: ChangeFixture = {
   id: 'markers',
@@ -44,7 +44,7 @@ const defect = {
 };
 const answers = {
   find: { defects: [defect], advisories: [] },
-  check: { verdicts: [{ number: 1, evidence, verdict: 'valid', question: null, neededFiles: [] }] },
+  check: { verdicts: [{ number: 1, ...REAL, evidence, verdict: 'valid', question: null, neededFiles: [] }] },
 };
 
 let worker: INestApplicationContext;

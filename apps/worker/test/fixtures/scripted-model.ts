@@ -91,13 +91,20 @@ export const isCheck = (content: string) => content.includes('=== Claims to chec
 export const readClaims = (content: string): { number: number; claim: string }[] =>
   content.split('=== Claims to check ===\n')[1]!.split('\n').map((line) => JSON.parse(line));
 
+/** What a verdict says about a defect that is real. */
+export const REAL = { path: 'A user does it.', trigger: 'shown', origin: 'change', harm: 'real' };
+
+/** Whether the model is asked which claims repeat each other. */
+export const isDeduplication = (content: string) => content.startsWith('=== Claims ===');
+
 /** Give a verdict on every claim of a check. */
 export const answerClaims = (content: string, check: (claim: string) => object) => ({
-  verdicts: readClaims(content).map(({ number, claim }) => ({ number, ...check(claim) })),
+  verdicts: readClaims(content).map(({ number, claim }) => ({ number, ...REAL, ...check(claim) })),
 });
 
 function answerTo(content: string): object {
   if (content.includes('=== Known defect ===')) return comparePair(content);
+  if (isDeduplication(content)) return joinOwnerCheck(content);
   if (isSelection(content)) return { neededFiles: [] };
   if (isSecondLook(content)) return { defects: [], advisories: [] };
   const path = Object.keys(CLAIMS).find((name) => content.includes(`Diff of "${name}"`))!;
@@ -107,6 +114,13 @@ function answerTo(content: string): object {
     const verdict = checkClaim(claim, content);
     return { evidence, verdict, question: verdict === 'uncertain' ? 'What is the rule?' : null, neededFiles: [] };
   });
+}
+
+/** Two claims about the orders blame the missing owner check. */
+function joinOwnerCheck(content: string): object {
+  const claims = content.split('\n').slice(1).map((line) => JSON.parse(line) as { number: number; claim: string });
+  const numbers = claims.filter(({ claim }) => /Anyone can delete|owner is ignored/.test(claim)).map(({ number }) => number);
+  return { groups: [{ numbers, correction: 'Check the owner.', isCertain: true }] };
 }
 
 /** Decide from the shown code only, as the three Submit scenarios need it. */

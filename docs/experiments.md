@@ -494,7 +494,15 @@ The last two rows cover the 60 defects that `verdict-3` confirmed, so its own nu
 - **The verdicts vary a little.** 92 of the 110 claims got the same verdict in all three runs. `verdict-3` ran only once, so its own variation is unknown.
 - **OpenRouter answers 402 without credit.** `2026-12-30T06-22-06-fbf091` and `2026-12-30T06-28-58-6f13fc` stopped in the third case for this reason, and are not counted. The worker records `rejected` and does not say why. The unexplained failure of `2026-12-28T14-06-19-b33d38` may have had the same cause, because OpenRouter also sends this answer while too many requests are running for the credit that is left.
 
-**Next.** Make the check stricter, and compare it with these three runs.
+**Next.** Compare the stricter check with these three runs.
+
+#### Stricter checks and joined findings
+
+**Status** — Implemented. Not measured yet.
+
+A model read the 27 wrong or unhelpful claims that `verdict-3` confirmed. In most of them, nothing in the project can trigger the problem. Others are only advice, older than the change, intended, or need several rare failures at once. `verdict-5` therefore asks for the path of the trigger, its likelihood, the origin of the problem, and its harm, and [the worker applies the answers](architecture.md#what-a-confirmed-defect-needs). `duplicates-1` joins findings that [repeat each other](architecture.md#findings-that-repeat-each-other).
+
+A run records the outcome of each claim apart from the claim that it repeats, so one run shows the effect of both. The rules were written after reading the same claims that will measure them, so a better result here does not show that they work on other pull requests.
 
 ### Documentation progress
 

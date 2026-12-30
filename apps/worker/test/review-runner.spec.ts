@@ -4,7 +4,7 @@ import { loadConfig } from '../src/config/config.js';
 import type { ReviewInput } from '../src/context/review-input.js';
 import { InferenceClient, TransientInferenceError } from '../src/inference/inference-client.js';
 import { carryDismissals } from '../src/reviews/carry-dismissals.js';
-import { reviewChange } from '../src/reviews/review-change.js';
+import { joinDuplicates, reviewChange } from '../src/reviews/review-change.js';
 import { ReviewCheckpoints } from '../src/reviews/review-checkpoints.js';
 import { ReviewRunner, TransientReviewError } from '../src/reviews/review-runner.js';
 
@@ -21,6 +21,7 @@ beforeEach(() => {
   vi.spyOn(ReviewCheckpoints.prototype, 'measure').mockResolvedValue(partial);
   vi.mocked(reviewChange).mockResolvedValue([]);
   vi.mocked(carryDismissals).mockReset().mockResolvedValue([]);
+  vi.mocked(joinDuplicates).mockReset().mockResolvedValue([]);
 });
 
 it('uses the configured model', async () => {
@@ -64,5 +65,14 @@ it('FR-FEEDBACK-002: compares with dismissed findings once the review is finishe
   vi.mocked(reviewChange).mockResolvedValue([]);
   vi.mocked(carryDismissals).mockResolvedValue([new TransientInferenceError('Busy', 5000)]);
   await expect(run(1)).rejects.toMatchObject({ retryAfterMs: 5000 });
+  expect(await run(3)).toBe(partial);
+});
+
+it('FR-VERIFY-001: looks for repeated findings after the dismissals are known, and shows them all if that fails', async () => {
+  vi.mocked(joinDuplicates).mockResolvedValue([new TransientInferenceError('Busy', 5000)]);
+  await expect(run(1)).rejects.toMatchObject({ retryAfterMs: 5000 });
+  expect(vi.mocked(joinDuplicates).mock.invocationCallOrder[0]).toBeGreaterThan(
+    vi.mocked(carryDismissals).mock.invocationCallOrder[0]!,
+  );
   expect(await run(3)).toBe(partial);
 });

@@ -124,7 +124,7 @@ describe('experiments.md 1.2: rule-based search', () => {
     expect(reportAt(1)).toEqual({ found: { 'orders-1': ['linked files'] }, others: ['orders-2', 'orders-3'] });
   });
 
-  it('leaves out failed cases, refuted claims, and advisories', async () => {
+  it('leaves out failed cases, refuted and repeated claims, and advisories', async () => {
     const verified = store.read((await start(run.runId)).runId);
     const results = verified.results.map((one) =>
       one.caseId === 'orders' ? { ...one, status: 'failed' as const } : one,
@@ -132,8 +132,9 @@ describe('experiments.md 1.2: rule-based search', () => {
     const dataset = readDataset(SMOKE, 'smoke');
     const claims = async (saved: typeof verified) =>
       (await findReports(dataset, saved, signal)).map(({ finding }) => finding.findingId);
+    // The third claim repeats the first one.
     expect(await claims(verified)).toEqual([
-      ...[0, 1, 2].map((i) => findingId('orders', i)),
+      ...[0, 1].map((i) => findingId('orders', i)),
       findingId('submit-confirmed', 0),
     ]);
     expect(await claims({ ...verified, results })).toEqual([findingId('submit-confirmed', 0)]);

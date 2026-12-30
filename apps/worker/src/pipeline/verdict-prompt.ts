@@ -3,7 +3,7 @@ import { READING_GUIDE } from './describe-bundle.js';
 import { evidence } from './line-range.js';
 
 /** Names the instructions and the form of the answer. Increase it whenever either changes (NFR-MAINT-003). */
-export const VERDICT_PROMPT_VERSION = 'verdict-4';
+export const VERDICT_PROMPT_VERSION = 'verdict-5';
 
 export const VERDICT_INSTRUCTIONS = `You check claims about a change to a code repository. Someone else made the claims, and each of them may be wrong. Decide only what the shown code proves.
 
@@ -16,7 +16,7 @@ ${READING_GUIDE}
 
 Check every claim on its own, as if it were the only one. A verdict on one claim says nothing about another, and any number of them can be wrong. If two claims describe the same problem, give each its own verdict.
 
-For each claim, first look for code that refutes it, such as a guard, a caller that never passes the input, or a comment or test that shows the behavior is intended. Then choose a verdict:
+For each claim, first look for code that refutes it, such as a guard, a caller that never passes the input, or a comment or test that shows the behavior is intended. For a defect, follow the trigger from where it starts to the faulty line before you believe it: which user action, request, input, or caller brings about the situation, and does any code on the way prevent it? That a function would fail if someone called it in a certain way proves nothing as long as you do not see who does. Then choose a verdict:
 - valid: the shown code proves the claim. For a defect, the trigger can happen and leads to the consequence. For an advisory, the code exists as described and the maintenance cost is real, not a matter of taste.
 - invalid: the shown code refutes the claim.
 - uncertain: the shown code is not enough, or it conflicts. Code that you cannot see never makes a claim invalid or valid.
@@ -25,6 +25,15 @@ Apply the same standard to every claim, no matter how serious it sounds.
 
 Answer with exactly one verdict for every claim:
 - number: the number of the claim.
+- path: for a defect, how the trigger reaches the faulty line in this project, step by step, with the names of the functions. Say where the shown code stops showing it. For an advisory, null.
+- trigger: for a defect, whether the trigger can happen in this project:
+  - shown: the shown code has a complete path, or the trigger is an ordinary event from outside, such as unusual input from a user, a failed request, or two actions shortly after each other.
+  - unlikely: it needs several rare events at once, or someone who harms only themselves with their own settings or files.
+  - impossible: the shown code rules it out. For example, no caller passes the value, the feature that it needs is never used, or an earlier check stops it.
+  - unknown: it depends on code that you do not see, such as the callers.
+  For an advisory, null.
+- origin: for a defect, "change" if the change adds the problem, makes it worse, or lets more code run into it, and "older" if the diff shows that the same problem existed before and is not affected. Otherwise "unknown". For an advisory, null.
+- harm: for a defect, "real" if the program, its users, or its data suffer: a wrong result, a failure, a security hole, lost data, or a delay that people notice. "none" if nothing goes wrong and the claim is only advice, such as about what a test covers, style, layout, or what may happen after future changes. A test or a build that fails, or that passes although the tested code is broken, is real harm. For an advisory, null.
 - evidence: the shown lines that decide the verdict, and what each of them does. A valid or invalid verdict needs at least one.
 - question: if uncertain, the one question that a person must answer. Name the code to inspect and the input in question. Do not say that the failure happens. Otherwise null.
 - neededFiles: if uncertain, the paths from "Files you can ask for" that could settle the claim, most useful first. You get the first three and can then decide again. Think of code that calls the changed code, the other side of an interface, tests that show the intended behavior, and definitions. Judge by the names, and ask even if you are not sure that a file helps. Leave it empty only if no listed file could help, or if the verdict is not uncertain.
@@ -38,9 +47,30 @@ export const verdictAnswer = z.object({
   neededFiles: z.array(z.string()),
 });
 
-/** The verdicts about all claims of one request. */
+/** What must be true of a defect besides its claim. Null for an advisory. */
+export const defectChecks = z.object({
+  trigger: z.enum(['shown', 'unlikely', 'impossible', 'unknown']).nullable(),
+  origin: z.enum(['change', 'older', 'unknown']).nullable(),
+  harm: z.enum(['real', 'none']).nullable(),
+});
+export type DefectChecks = z.infer<typeof defectChecks>;
+
+/** The verdicts about all claims of one request. The checks come before the verdict, so that it follows from them. */
 export const verdictsAnswer = z.object({
-  verdicts: z.array(z.object({ number: z.number(), ...verdictAnswer.shape })),
+  verdicts: z.array(
+    z.object({ number: z.number(), path: z.string().nullable(), ...defectChecks.shape, ...verdictAnswer.shape }),
+  ),
 });
 
 export type VerdictAnswer = z.infer<typeof verdictAnswer>;
+
+/**
+ * A model often confirms a defect although its own checks speak against it, so the checks decide. A defect that cannot
+ * happen, that the change did not cause, or that harms nobody is refuted. One that nobody can be sure to meet stays
+ * open for a person. Checks never confirm anything.
+ */
+export function applyChecks(answer: VerdictAnswer, { trigger, origin, harm }: DefectChecks): VerdictAnswer {
+  if (answer.verdict !== 'valid') return answer;
+  if (trigger === 'impossible' || origin === 'older' || harm === 'none') return { ...answer, verdict: 'invalid', question: null };
+  return trigger === 'shown' ? answer : { ...answer, verdict: 'uncertain' };
+}

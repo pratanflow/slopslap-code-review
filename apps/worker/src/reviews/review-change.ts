@@ -8,6 +8,7 @@ import {
   UnusableAnswerError,
 } from '../inference/inference-client.js';
 import { findCandidates } from '../pipeline/find-candidates.js';
+import { findDuplicates } from '../pipeline/find-duplicates.js';
 import { runAll } from '../pipeline/run-all.js';
 import { verifyCandidates } from '../pipeline/verify-candidates.js';
 import type { ReviewCheckpoints } from './review-checkpoints.js';
@@ -25,6 +26,8 @@ export type ReviewSteps = Pick<
   | 'saveFirstVerdict'
   | 'saveVerification'
   | 'saveFindingFailure'
+  | 'findReported'
+  | 'saveDuplicates'
 >;
 
 /**
@@ -42,6 +45,28 @@ export async function reviewChange(
   return runAll(input.bundles, CONCURRENT_BUNDLES, signal, (bundle) =>
     reviewBundle(bundle, input, model, client, checkpoints, signal),
   );
+}
+
+/**
+ * Bundles are reviewed apart from each other, so two of them can report the same problem. Show it only once. A finding
+ * that repeats a dismissed one counts as dismissed, too. Returns the failures that may pass.
+ */
+export async function joinDuplicates(
+  model: string,
+  client: Pick<InferenceClient, 'ask'>,
+  checkpoints: ReviewSteps,
+  signal: AbortSignal,
+): Promise<TransientInferenceError[]> {
+  const claims = await checkpoints.findReported();
+  try {
+    const duplicates = await findDuplicates(claims, model, checkpoints.meter(client, 'deduplication'), signal);
+    if (duplicates.length > 0) await checkpoints.saveDuplicates(duplicates);
+  } catch (error) {
+    if (error instanceof TransientInferenceError) return [error];
+    // Without an answer, the report shows both.
+    if (!(error instanceof InferenceError)) throw error;
+  }
+  return [];
 }
 
 async function reviewBundle(

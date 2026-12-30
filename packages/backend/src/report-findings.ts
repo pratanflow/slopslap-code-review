@@ -11,13 +11,15 @@ export interface ReportGroups<T> {
 
 /**
  * Choose what a report shows. The GitHub summary and the dashboard both use this, so their counts agree
- * (FR-REPORT-001). Refuted claims are left out, and so are claims whose checks did not finish, which the coverage
- * discloses.
+ * (FR-REPORT-001). Refuted claims are left out, and so are claims that repeat another one, and claims whose checks did not
+ * finish, which the coverage discloses.
  */
-export function groupFindings<T extends Pick<Finding, 'kind' | 'outcome'> & { dismissal: object | null }>(
+export function groupFindings<T extends Pick<Finding, 'kind' | 'outcome' | 'duplicateOfId'> & { dismissal: object | null }>(
   findings: T[],
 ): ReportGroups<T> {
-  const shown = findings.filter(({ outcome }) => outcome === 'valid' || outcome === 'unresolved');
+  const shown = findings.filter(
+    ({ outcome, duplicateOfId }) => duplicateOfId === null && (outcome === 'valid' || outcome === 'unresolved'),
+  );
   const active = shown.filter(({ dismissal }) => dismissal === null);
   const valid = active.filter(({ outcome }) => outcome === 'valid');
   return {

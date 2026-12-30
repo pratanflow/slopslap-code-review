@@ -26,6 +26,7 @@ import {
   defectCandidate,
 } from '../pipeline/candidate-prompt.js';
 import type { Candidates } from '../pipeline/find-candidates.js';
+import { DUPLICATE_PROMPT_VERSION, type Duplicate, type ReportedClaim } from '../pipeline/find-duplicates.js';
 import { MATCH_PROMPT_VERSION } from '../pipeline/match-claim.js';
 import { CHANGE_PROMPT_VERSION } from '../recordings/change-prompt.js';
 import type { Recorded } from '../recordings/recorder.js';
@@ -37,6 +38,7 @@ import { type Coverage, measureCoverage } from './coverage.js';
 const PROMPT_VERSIONS: Record<InferenceStage, string> = {
   candidates: CANDIDATE_PROMPT_VERSION,
   verification: VERDICT_PROMPT_VERSION,
+  deduplication: DUPLICATE_PROMPT_VERSION,
   comparison: MATCH_PROMPT_VERSION,
   recording: RECORDING_PROMPT_VERSION,
   demonstration: CHANGE_PROMPT_VERSION,
@@ -211,13 +213,38 @@ export class ReviewCheckpoints {
   }
 
   async saveVerification(findingId: string, verification: Verification): Promise<void> {
-    const { evidence, question, ...result } = verification;
+    const { evidence, question, checks: _, ...result } = verification;
     await this.save((tx) =>
       tx.finding.update({
         where: { id: findingId },
         data: { ...result, evidence: storable(evidence), question: question && clean(question) },
       }),
     );
+  }
+
+  /** Find what the report would show, including what a person dismissed, in the order of the review. */
+  async findReported(): Promise<ReportedClaim[]> {
+    const findings = await this.prisma.finding.findMany({
+      where: { ...REPORTED, bundle: { reviewId: this.attempt.id } },
+      include: { dismissal: true },
+      orderBy: [{ bundle: { createdAt: 'asc' } }, { position: 'asc' }],
+    });
+    return findings.map((finding) => ({
+      id: finding.id,
+      outcome: finding.outcome as ReportedClaim['outcome'],
+      candidate: readFinding(finding).candidate,
+      isDismissed: finding.dismissal !== null,
+    }));
+  }
+
+  async saveDuplicates(duplicates: Duplicate[]): Promise<void> {
+    await this.save(async (tx) => {
+      for (const { id, duplicateOfId } of duplicates) {
+        await tx.finding.update({ where: { id }, data: { duplicateOfId } });
+        // A retry can find that the shown one repeats another one, too.
+        await tx.finding.updateMany({ where: { duplicateOfId: id }, data: { duplicateOfId } });
+      }
+    });
   }
 
   /**
@@ -240,8 +267,8 @@ export class ReviewCheckpoints {
   /** Find what this review would report as active. */
   findActive(input: ReviewInput): Promise<FindingInContext[]> {
     return this.findInContext(input, {
+      ...REPORTED,
       dismissal: { is: null },
-      outcome: { in: ['valid', 'unresolved'] },
       bundle: { reviewId: this.attempt.id },
     });
   }
@@ -252,6 +279,7 @@ export class ReviewCheckpoints {
       where: {
         kind: 'defect',
         outcome: 'valid',
+        duplicateOfId: null,
         dismissal: { is: null },
         recording: { is: null },
         bundle: { reviewId: this.attempt.id },
@@ -358,6 +386,12 @@ export function keyOf({ files }: Bundle, baseSha: string): string {
   return createHash('sha256').update(names).digest('hex');
 }
 
+/** What a report shows, as in groupFindings. */
+const REPORTED = {
+  outcome: { in: ['valid', 'unresolved'] },
+  duplicateOfId: null,
+} satisfies Prisma.FindingWhereInput;
+
 const pathsOf = ({ files }: Bundle) => files.map(({ path }) => path);
 
 /** Copy a claim without its failure, so that it is checked again. */
@@ -367,8 +401,11 @@ type FindingWithFeedback = Finding & {
   recording: FindingRecording | null;
 };
 
-/** Keep the ratings, the dismissal, and the recording, because they are about the same claim. */
-function copyFinding({ id, bundleId, failure, ratings, dismissal, recording, ...finding }: FindingWithFeedback) {
+/**
+ * Keep the ratings, the dismissal, and the recording, because they are about the same claim. The review looks for
+ * duplicates again, because the other finding gets a new ID or may be missing.
+ */
+function copyFinding({ id, bundleId, failure, duplicateOfId, ratings, dismissal, recording, ...finding }: FindingWithFeedback) {
   return {
     ...finding,
     candidate: finding.candidate as Prisma.InputJsonValue,

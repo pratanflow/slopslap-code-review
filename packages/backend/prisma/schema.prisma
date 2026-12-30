@@ -182,6 +182,10 @@ model Finding {
   failure         InferenceFailure?
   // The code that decided the outcome.
   evidence        Json?
+  // Another finding of the review reports the same problem, so only that one is shown. The outcome stays the same.
+  duplicateOf     Finding?          @relation("Duplicates", fields: [duplicateOfId], references: [id], onDelete: SetNull)
+  duplicateOfId   String?
+  duplicates      Finding[]         @relation("Duplicates")
   // GitHub's ID of the inline comment that shows it. Null if it has none.
   inlineCommentId String?
   // What a person must find out. Only if unresolved.
@@ -193,6 +197,7 @@ model Finding {
   recording FindingRecording?
 
   @@unique([bundleId, position])
+  @@index([duplicateOfId])
 }
 
 // What happened when a script used the code of a confirmed defect (FR-VERIFY-003). It never changes the outcome.
@@ -362,6 +367,8 @@ model InferenceUsage {
 enum InferenceStage {
   candidates
   verification
+  // Finds findings of the same review that report the same problem.
+  deduplication
   // Compares a finding with dismissed ones.
   comparison
   // Writes the script that shows a defect.
@@ -482,6 +489,7 @@ enum TraceOperation {
   // One question to a model each.
   candidates
   verification
+  deduplication
   comparison
   recording
   demonstration

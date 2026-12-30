@@ -17,7 +17,7 @@ import type { ReviewInput } from '../src/context/review-input.js';
 import { ClaudeCodeClient } from '../src/inference/claude-code-client.js';
 import { InferenceClient } from '../src/inference/inference-client.js';
 import { carryDismissals } from '../src/reviews/carry-dismissals.js';
-import { reviewChange } from '../src/reviews/review-change.js';
+import { joinDuplicates, reviewChange } from '../src/reviews/review-change.js';
 import { ReviewCheckpoints } from '../src/reviews/review-checkpoints.js';
 import { ReviewRunner } from '../src/reviews/review-runner.js';
 import { AiSetup } from '../src/setup/ai-setup.js';
@@ -264,6 +264,7 @@ describe('what the operator saved', () => {
     vi.spyOn(ReviewCheckpoints.prototype, 'measure').mockResolvedValue({} as never);
     vi.mocked(reviewChange).mockResolvedValue([]);
     vi.mocked(carryDismissals).mockResolvedValue([]);
+    vi.mocked(joinDuplicates).mockResolvedValue([]);
     const runner = new ReviewRunner(addGitHubApp(config, app), prisma);
     const run = () => runner.run({ id: 'r', attempts: 1 } as Review, {} as ReviewInput, new AbortController().signal);
     await expect(run()).rejects.toThrow('No AI is chosen yet.');

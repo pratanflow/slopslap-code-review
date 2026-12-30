@@ -10,7 +10,14 @@ import { type BundleDescription, describeBundle, quote } from './describe-bundle
 import { type Evidence, wasShown } from './line-range.js';
 import { describeOffer, offeredFiles, pickOffered, readMore } from './more-files.js';
 import { runAll } from './run-all.js';
-import { VERDICT_INSTRUCTIONS, VERDICT_PROMPT_VERSION, type VerdictAnswer, verdictsAnswer } from './verdict-prompt.js';
+import {
+  applyChecks,
+  type DefectChecks,
+  VERDICT_INSTRUCTIONS,
+  VERDICT_PROMPT_VERSION,
+  type VerdictAnswer,
+  verdictsAnswer,
+} from './verdict-prompt.js';
 
 /** The code is most of a request, so one request checks several claims about it. With more, a model judges less carefully. */
 const MAX_GROUP_CLAIMS = 8;
@@ -34,6 +41,8 @@ export interface Verification {
   /** How many assessments were started. At most two per review (FR-VERIFY-002). */
   assessments: 1 | 2;
   promptVersion: string;
+  /** Why a defect counts or not. Null for an advisory, and if an earlier attempt decided. */
+  checks: DefectChecks | null;
 }
 
 /** A claim whose checks are not finished. */
@@ -52,10 +61,12 @@ export interface VerificationSteps {
   saveFailure(id: string, error: unknown): Promise<void>;
 }
 
+type Checked = VerdictAnswer & { checks: DefectChecks | null };
+
 /** An uncertain claim, and the further files that could settle it. */
 interface Unsettled {
   claim: OpenClaim;
-  first: VerdictAnswer;
+  first: Checked;
   needed: string[];
 }
 
@@ -98,10 +109,13 @@ export async function verifyCandidates(
       },
       signal,
     );
-    const verdicts = new Map<OpenClaim, VerdictAnswer>();
-    for (const { number, ...verdict } of answer.verdicts) {
+    const verdicts = new Map<OpenClaim, Checked>();
+    for (const { number, path: _, trigger, origin, harm, ...verdict } of answer.verdicts) {
       const claim = group[number - 1];
-      if (claim && !verdicts.has(claim)) verdicts.set(claim, requireEvidence(verdict, description));
+      if (!claim || verdicts.has(claim)) continue;
+      const checks = 'severity' in claim.candidate ? { trigger, origin, harm } : null;
+      const checked = checks ? applyChecks(verdict, checks) : verdict;
+      verdicts.set(claim, { ...requireEvidence(checked, description), checks });
     }
     if (verdicts.size === 0) throw new UnusableAnswerError(usage);
     return verdicts;
@@ -112,9 +126,9 @@ export async function verifyCandidates(
     group: OpenClaim[],
     description: BundleDescription,
     files: string[],
-    settle: (claim: OpenClaim, result: VerdictAnswer | { error: unknown }) => Promise<void>,
+    settle: (claim: OpenClaim, result: Checked | { error: unknown }) => Promise<void>,
   ): Promise<void> {
-    let verdicts = new Map<OpenClaim, VerdictAnswer>();
+    let verdicts = new Map<OpenClaim, Checked>();
     try {
       verdicts = await assess(group, description, files);
     } catch (error) {
@@ -131,18 +145,19 @@ export async function verifyCandidates(
 
   const unsettled: Unsettled[] = [];
   /** Finish a claim after its first assessment, or note which files it needs. */
-  async function continueWith(claim: OpenClaim, first: VerdictAnswer): Promise<void> {
+  async function continueWith(claim: OpenClaim, first: Checked): Promise<void> {
     const needed = first.verdict === 'uncertain' ? pickOffered(first.neededFiles, offered, MAX_EXTRA_FILES) : [];
     if (needed.length > 0) unsettled.push({ claim, first, needed });
     else await steps.saveResult(claim.id, conclude(claim, first, 1));
   }
 
-  for (const claim of claims) if (claim.first) await continueWith(claim, claim.first);
+  for (const claim of claims) if (claim.first) await continueWith(claim, { ...claim.first, checks: null });
   const groups = groupByNumber(claims.filter(({ first }) => !first));
   const assessFirst = async (group: OpenClaim[]) => {
     await assessAll(group, base, offered, async (claim, result) => {
       if ('error' in result) return steps.saveFailure(claim.id, result.error);
-      if (result.verdict === 'uncertain') await steps.saveFirst(claim.id, result);
+      const { checks: _, ...answer } = result;
+      if (answer.verdict === 'uncertain') await steps.saveFirst(claim.id, answer);
       await continueWith(claim, result);
     });
     return [];
@@ -201,14 +216,17 @@ function groupBySize(claims: Unsettled[], { sources }: ReviewInput): Unsettled[]
   return groups;
 }
 
-function conclude({ candidate }: OpenClaim, { verdict, evidence, question }: VerdictAnswer, assessments: 1 | 2): Verification {
+function conclude({ candidate }: OpenClaim, { verdict, evidence, question, checks }: Checked, assessments: 1 | 2): Verification {
   const isOpen = verdict === 'uncertain';
+  const isRare = checks?.trigger === 'unlikely' && 'trigger' in candidate;
+  const fallback = isRare ? `Is this likely enough to matter? ${candidate.trigger}` : `Is this true? ${candidate.claim}`;
   return {
     outcome: isOpen ? 'unresolved' : verdict,
     evidence,
-    question: isOpen ? question || candidate.openQuestion || `Is this true? ${candidate.claim}` : null,
+    question: isOpen ? question || candidate.openQuestion || fallback : null,
     assessments,
     promptVersion: VERDICT_PROMPT_VERSION,
+    checks,
   };
 }
 

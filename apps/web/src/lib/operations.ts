@@ -9,13 +9,14 @@ export type Operation =
   | 'context'
   | 'candidates'
   | 'verification'
+  | 'deduplication'
   | 'comparison'
   | 'recording'
   | 'demonstration'
   | 'summary'
   | 'inlineComments'
   | 'attempt';
-type Stage = 'candidates' | 'verification' | 'comparison' | 'recording' | 'demonstration';
+type Stage = 'candidates' | 'verification' | 'deduplication' | 'comparison' | 'recording' | 'demonstration';
 export type Category =
   | 'githubUnavailable'
   | 'githubRejected'
@@ -238,6 +239,7 @@ export const OPERATIONS: Record<Operation, string> = {
   context: 'Read the code',
   candidates: 'Find problems',
   verification: 'Check a finding',
+  deduplication: 'Find repeated findings',
   comparison: 'Compare with dismissed findings',
   recording: 'Record a defect',
   demonstration: 'Record the change',

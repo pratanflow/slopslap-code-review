@@ -27,7 +27,7 @@ export class InlinePublisher {
           orderBy: { createdAt: 'asc' },
           include: {
             findings: {
-              where: { kind: 'defect', outcome: 'valid' },
+              where: { kind: 'defect', outcome: 'valid', duplicateOfId: null },
               orderBy: { position: 'asc' },
               include: { dismissal: true, recording: RECORDING_RESULT },
             },

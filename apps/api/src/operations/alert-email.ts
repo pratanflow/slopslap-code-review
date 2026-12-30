@@ -26,6 +26,7 @@ const KINDS: Record<Alert['kind'], { title: string; advice: string }> = {
 const OPERATIONS: Partial<Record<Alert['operation'], string>> = {
   candidates: 'Find problems',
   verification: 'Check a finding',
+  deduplication: 'Find repeated findings',
   comparison: 'Compare with dismissed findings',
   recording: 'Record a defect',
   demonstration: 'Record the change',

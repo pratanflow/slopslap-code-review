@@ -149,9 +149,9 @@ export function scoreRun(
   };
 }
 
-/** Advisories and open questions are no reports of a defect (NFR-AI-003). */
-export function isReported({ kind, outcome }: RecordedFinding): boolean {
-  return kind === 'defect' && (outcome === 'unverified' || outcome === 'valid');
+/** Advisories, open questions, and claims that repeat another one are no reports of a defect (NFR-AI-003). */
+export function isReported({ kind, outcome, duplicateOf }: RecordedFinding): boolean {
+  return kind === 'defect' && duplicateOf === null && (outcome === 'unverified' || outcome === 'valid');
 }
 
 function computeScores(results: CaseResult[], labels: Map<string, Labels>, decisions: Map<string, Decision>): Scores {

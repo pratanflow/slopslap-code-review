@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { Usage } from '../inference/inference-client.js';
 import { advisoryCandidate, defectCandidate } from '../pipeline/candidate-prompt.js';
 import { evidence } from '../pipeline/line-range.js';
+import { defectChecks } from '../pipeline/verdict-prompt.js';
 import { judgeAnswer } from './judge-prompt.js';
 import { EvaluationError, PARTITIONS, parseJson, readLines, readText } from './dataset.js';
 
@@ -72,7 +73,7 @@ const answerUsage = z.strictObject({
   cost: z.number().nullable(),
   durationMs: z.number(),
 }) satisfies z.ZodType<Usage>;
-const usage = answerUsage.extend({ stage: z.enum(['candidates', 'verification', 'comparison']) });
+const usage = answerUsage.extend({ stage: z.enum(['candidates', 'verification', 'deduplication', 'comparison']) });
 
 const finding = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('defect'), candidate: defectCandidate, ...common() }),
@@ -88,6 +89,10 @@ function common() {
     evidence: z.array(evidence),
     question: z.string().nullable(),
     assessments: z.number(),
+    /** Why a defect counts or not. Runs before `verdict-5` do not have it. */
+    checks: defectChecks.nullable().default(null),
+    /** The claim that a report shows in place of this one. */
+    duplicateOf: z.string().nullable().default(null),
   };
 }
 export type RecordedFinding = z.infer<typeof finding>;

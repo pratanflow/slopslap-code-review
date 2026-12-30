@@ -93,7 +93,7 @@ flowchart TB
     A[Diff of one revision] --> B[Group related files and add related code]
     B --> E[Propose defects]
     E --> F{Verify each claim}
-    F -->|Confirmed| G[Report]
+    F -->|Confirmed| G[Report each problem once]
     F -->|Refuted| H[Drop]
     F -->|Uncertain| I[Read more files,<br/>check once more]
     I -->|Confirmed| G

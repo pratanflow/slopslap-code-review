@@ -1,4 +1,4 @@
-import { cancelReviews, type PrismaClient, PrismaService, type Review } from '@slopslap/backend';
+import { cancelReviews, groupFindings, type PrismaClient, PrismaService, type Review } from '@slopslap/backend';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ReviewInput } from '../src/context/review-input.js';
 import {
@@ -11,7 +11,7 @@ import {
   type Usage,
 } from '../src/inference/inference-client.js';
 import { loadConfig } from '../src/config/config.js';
-import { reviewChange } from '../src/reviews/review-change.js';
+import { joinDuplicates, reviewChange } from '../src/reviews/review-change.js';
 import { ReviewCheckpoints } from '../src/reviews/review-checkpoints.js';
 import { answerClaims, isCheck, isSecondLook, isSelection, readClaims } from './fixtures/scripted-model.js';
 
@@ -547,4 +547,70 @@ it('FR-REPO-004: deletes findings and usage together with the repository', async
   await prisma.repository.deleteMany();
 
   expect([await prisma.finding.count(), await prisma.inferenceUsage.count()]).toEqual([0, 0]);
+});
+
+describe('FR-VERIFY-001: report each problem of a pull request once', () => {
+  const groups = (...numbers: number[]) => ({ groups: [{ numbers, correction: 'Fix it.', isCertain: true }] });
+  const checkpoints = (attempts = 1) => new ReviewCheckpoints(prisma, { ...review, attempts });
+  const join = (answer: object | Error) =>
+    joinDuplicates(
+      'lab/model',
+      {
+        ask: async (question) => {
+          if (answer instanceof Error) throw answer;
+          return { answer: question.answer.parse(answer) as any, usage: usageOf(`${review.id}-join`) };
+        },
+      },
+      checkpoints(),
+      new AbortController().signal,
+    );
+  const input = inputOf(['a.ts', 'b.ts']);
+  const shown = async () => (await checkpoints().findReported()).map(({ candidate }) => candidate.claim);
+
+  beforeEach(async () => {
+    answers = {
+      'find a.ts': { defects: [defect('a.ts', 'A')], advisories: [] },
+      'find b.ts': { defects: [{ ...defect('b.ts', 'B'), severity: 'low' }], advisories: [] },
+      'check A': verdict('a.ts', 'valid'),
+      'check B': verdict('b.ts', 'valid'),
+    };
+    await start(input);
+  });
+
+  it('shows only one of two bundles that report the same problem, and keeps the outcome of the other', async () => {
+    expect(await join(groups(1, 2))).toEqual([]);
+
+    const saved = await findings();
+    const byClaim = (claim: string) => saved.find(({ candidate }) => (candidate as { claim: string }).claim === claim)!;
+    expect(byClaim('B')).toMatchObject({ outcome: 'valid', duplicateOfId: byClaim('A').id });
+    expect(byClaim('A').duplicateOfId).toBeNull();
+    expect(await shown()).toEqual(['A']);
+    expect(await checkpoints().findActive(input)).toHaveLength(1);
+    expect(await checkpoints().findUnrecorded()).toHaveLength(1);
+    expect(groupFindings(saved.map((one) => ({ ...one, dismissal: null }))).defects).toHaveLength(1);
+    expect(await prisma.inferenceUsage.count({ where: { stage: 'deduplication' } })).toBe(1);
+  });
+
+  it('shows both if the model gives no usable answer, and reports a failure that may pass', async () => {
+    expect(await join(new UnusableAnswerError(usageOf(`${review.id}-unusable`)))).toEqual([]);
+    const failure = new TransientInferenceError('Busy.');
+    expect(await join(failure)).toEqual([failure]);
+    expect(await shown()).toHaveLength(2);
+  });
+
+  it('looks for duplicates again in a recovery, and keeps a repeated finding dismissed', async () => {
+    await join(groups(1, 2));
+    const [kept] = (await findings()).filter(({ duplicateOfId }) => duplicateOfId === null);
+    await prisma.findingDismissal.create({ data: { findingId: kept!.id, originId: kept!.id } });
+    const { id: recoversId, pullRequestId } = review;
+    review = await prisma.review.create({
+      data: { pullRequestId, headSha: 'head', status: 'running', attempts: 1, recoversId },
+    });
+    await checkpoints().reuse(recoversId, input);
+    expect((await shown()).sort()).toEqual(['A', 'B']);
+
+    await join(groups(1, 2));
+    expect(await shown()).toEqual(['A']);
+    expect(await checkpoints().findActive(input)).toEqual([]);
+  });
 });

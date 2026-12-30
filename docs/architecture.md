@@ -357,7 +357,7 @@ flowchart TD
     context --> choose["Let the model choose up to five more files"]
     choose --> review["Generate candidate defects and advisories"]
     review --> verify{"Assess each candidate"}
-    verify -->|Valid| report["Keep original category"]
+    verify -->|Valid| report["Join repeated findings, keep original category"]
     verify -->|Invalid| suppress["Suppress"]
     verify -->|Uncertain| extra{"New evidence and budget available?"}
     extra -->|No| human["Needs Human Verification"]
@@ -382,6 +382,26 @@ If the first answer about code contains a claim, the worker asks once more with 
 ### Answers that are too long
 
 The token limit of an answer includes the tokens that a model uses to think, so a large bundle can reach it before the findings are complete. The worker then asks once more about each half of the files. The other half stays in the message as context if it fits. This happens once per bundle, so a cut-off answer adds at most two requests, and a second look at each half. If one half fails again, the review keeps the findings of the other half and names the files that were not reviewed. A recovery reviews the whole bundle again.
+
+### What a confirmed defect needs
+
+For every defect, the model first writes down how the trigger reaches the faulty line, and then answers three questions before it gives a verdict. The worker applies the answers itself, because a model often confirms a claim that its own answers speak against. They can only weaken a verdict of valid, never confirm anything.
+
+| Question | Answer | Result of a valid verdict |
+| --- | --- | --- |
+| Can the trigger happen in this project? | `shown` | Stays valid |
+| | `unlikely`, `unknown`, or no answer | Uncertain, so further files or a person decide |
+| | `impossible` | Invalid |
+| Did the change cause it? | `older` | Invalid |
+| Does anything go wrong? | `none` | Invalid |
+
+Advisories have no trigger, so this does not apply to them. The answers are not saved in the database, but the evaluation records them.
+
+### Findings that repeat each other
+
+Bundles are reviewed apart from each other, so two of them can report the same problem. After all claims are checked and dismissals are carried over, one request compares all findings of the review that would be shown. It contains the claims but no code. Findings are joined only if one correction in one place solves all of them, and the model is certain.
+
+The report shows one finding of each group: a dismissed one first, then a defect before an advisory, a confirmed one before an open one, and the most severe one. The others stay in the database with their own outcome and `duplicateOfId`, and appear in no report, count, or comment. An open finding never hides a confirmed one. Without a usable answer, all findings are shown. A recovery compares them again.
 
 ### Several claims in one request
 
@@ -470,7 +490,7 @@ Correlate request, review, and attempt identifiers from acceptance through publi
 | `dispatch` | The review may be queued. A retry waits before this. | Redis has the job |
 | `queue` | Redis has the job | A worker takes it |
 | `context` | The worker reads the change and related files | Everything is read |
-| `candidates`, `verification`, `comparison` | A question goes to a model | Its answer arrives. Each question is a separate step. |
+| `candidates`, `verification`, `deduplication`, `comparison` | A question goes to a model | Its answer arrives. Each question is a separate step. |
 | `summary`, `inlineComments` | Publication starts | GitHub has accepted it |
 | `attempt` | A worker takes the review | The attempt ends, also if its worker stopped |
 

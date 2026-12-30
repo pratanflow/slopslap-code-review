@@ -97,8 +97,8 @@ describe('smoke benchmark: verification of the same candidates', () => {
     const second = await evaluate('run', SMOKE, '--experiment', 'EXP-002', ...options, '--candidates', baseline.runId);
     const candidate = JSON.parse(second.text) as Run;
     expect(second.status).toBe(0);
-    // One question for each claim. None of them asks for candidates.
-    expect(model.asked).toHaveLength(10 + 4);
+    // One question for each bundle with claims, and one about the repeated claims of the orders. None asks for candidates.
+    expect(model.asked).toHaveLength(10 + 4 + 1);
     expect(candidate).toMatchObject({ candidatesFrom: baseline.runId, configuration: { verification: 'llm' } });
 
     const claims = (runId: string) =>
@@ -140,16 +140,18 @@ describe('smoke benchmark: verification of the same candidates', () => {
     });
     expect(after.report.scores).toMatchObject({
       ...{ detected: 3, refuted: 0, missed: 2 },
-      precision: { count: 4, of: 4, value: 1 },
+      // The report shows only one of the two claims about the owner of an order.
+      precision: { count: 3, of: 3, value: 1 },
+      duplicates: { count: 0, of: 3 },
       recall: { value: 0.6 },
       unresolved: { count: 1, of: 8 },
       outcomes: { defect: { valid: 4, invalid: 2, unresolved: 1 }, advisory: { valid: 1 } },
     });
     // The verified pipeline also pays for the candidates.
-    expect(after.report.resources).toMatchObject({ requests: 14, inputTokens: 1400 });
-    expect(after.report.resources.cost).toBeCloseTo(0.14);
-    expect(after.report.resources.costPerPullRequest).toBeCloseTo(0.028);
-    expect(after.report.resources.costPerValidFinding).toBeCloseTo(0.035);
+    expect(after.report.resources).toMatchObject({ requests: 15, inputTokens: 1500 });
+    expect(after.report.resources.cost).toBeCloseTo(0.15);
+    expect(after.report.resources.costPerPullRequest).toBeCloseTo(0.03);
+    expect(after.report.resources.costPerValidFinding).toBeCloseTo(0.05);
     expect(after.report.byLanguage.python).toMatchObject({
       references: 1,
       precision: { value: null },
@@ -488,7 +490,7 @@ function scored(
   }));
   const findings = Array.from({ length: matched + refuted }, (_, i) => ({
     ...{ kind: 'defect', findingId: `f${i}`, bundle: 'b', outcome: 'unverified', evidence: [], question: null },
-    ...{ assessments: 0, candidate: defect('a.ts', 1, 'high', `Claim ${i}`) },
+    ...{ assessments: 0, checks: null, duplicateOf: null, candidate: defect('a.ts', 1, 'high', `Claim ${i}`) },
   })) as RecordedFinding[];
   const decisions = findings.map(({ findingId }, i): Decision => {
     const common = { findingId, decidedBy: 'human', rationale: 'Fixture.', hasSupportingEvidence: true } as const;

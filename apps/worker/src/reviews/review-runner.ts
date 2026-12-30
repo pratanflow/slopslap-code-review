@@ -14,7 +14,7 @@ import { recordDefects } from '../recordings/record-defects.js';
 import { Recorder } from '../recordings/recorder.js';
 import { carryDismissals } from './carry-dismissals.js';
 import type { Coverage } from './coverage.js';
-import { reviewChange } from './review-change.js';
+import { joinDuplicates, reviewChange } from './review-change.js';
 import { ReviewCheckpoints } from './review-checkpoints.js';
 
 /** A failure that may pass by itself, such as a timeout. Any other error fails the review at once. */
@@ -40,13 +40,15 @@ export class ReviewRunner {
     const checkpoints = new ReviewCheckpoints(this.prisma, review);
     if (review.recoversId) await checkpoints.reuse(review.recoversId, input);
     const ai = await readAi(this.config, this.prisma);
-    const work = [input, ai.reviewModel, connectAi(ai), checkpoints, signal] as const;
+    const client = connectAi(ai);
+    const work = [input, ai.reviewModel, client, checkpoints, signal] as const;
     retryIfUseful(review, await reviewChange(...work));
-    // Last, so that it also sees what people dismissed while the review ran.
+    // Late, so that it also sees what people dismissed while the review ran.
     retryIfUseful(review, await carryDismissals(...work));
+    retryIfUseful(review, await joinDuplicates(ai.reviewModel, client, checkpoints, signal));
     const { recorderImage } = this.config;
     // After the dismissals, because nobody needs to see those. It never fails the review.
-    if (recorderImage) await recordDefects(input, ai.reviewModel, connectAi(ai), checkpoints, new Recorder(recorderImage), signal);
+    if (recorderImage) await recordDefects(input, ai.reviewModel, client, checkpoints, new Recorder(recorderImage), signal);
     return checkpoints.measure(input);
   }
 }

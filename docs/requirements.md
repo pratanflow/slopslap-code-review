@@ -418,6 +418,8 @@ A pull request is eligible for automatic review while its repository is connecte
 
 - A valid advisory remains optional. A valid defect appears in the defect category.
 - An invalid candidate appears in neither the review report nor pull request comments.
+- A defect is confirmed only if its trigger can happen in the project, the change causes, worsens, or exposes it, and something goes wrong as a result. If the shown code cannot settle the first point, FR-VERIFY-002 applies.
+- If several confirmed or unresolved findings of a pull request report the same problem, the report shows and counts one of them. A confirmed finding is never hidden behind an unresolved one. In doubt, all of them are shown.
 - Missing context alone cannot establish that a candidate is invalid. No unverified candidate appears as a confirmed finding.
 
 #### FR-VERIFY-002 — Resolve uncertainty with one additional round

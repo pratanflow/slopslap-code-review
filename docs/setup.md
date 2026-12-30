@@ -699,7 +699,9 @@ The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/action
 | Two of three failures in a 17-of-20 review are recovered, which gives 19 of 20 | `review-change.spec.ts` |
 | A user retries only the failed files, and the original result stays | `review-change.spec.ts`, `apps/api/test/manual-reviews.spec.ts` |
 | Usage is recorded once per answer, and missing values stay unknown | `review-change.spec.ts`, `inference.spec.ts` |
-| A changed prompt needs a new version | `find-candidates.spec.ts`, `verify-candidates.spec.ts` |
+| A defect that cannot happen, is older than the change, or harms nobody is not confirmed | `verify-candidates.spec.ts` |
+| Findings of one pull request that repeat each other are shown once | `find-duplicates.spec.ts`, `review-change.spec.ts` |
+| A changed prompt needs a new version | `find-candidates.spec.ts`, `verify-candidates.spec.ts`, `find-duplicates.spec.ts` |
 
 ### Checks with a real model
 
