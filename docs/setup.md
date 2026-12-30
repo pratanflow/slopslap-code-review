@@ -370,6 +370,24 @@ To record something by hand, create a folder with `scenario.json` and the code i
 
 Set `RECORDINGS` to a folder to keep the videos of either check. On 2026-12-29, `anthropic/claude-haiku-5.5` showed all three defects in three runs, 9 of 9. Each took one question, 1,800–3,700 tokens and at most $0.0012. We improved the prompt with these same three defects, so expect less for other code. The model has not been measured with real pull requests.
 
+### Record a change
+
+The same image records what a pull request does when somebody presses the button in its report ([ADR 0026](adr/0026-record-a-change-on-request.md)). `apps/recorder/toolkit/stand-ins` holds replacements for common packages. If you add one, also add its name to `STAND_INS` in `apps/worker/src/recordings/recording-prompt.ts`. In a file name, `__` stands for `/`.
+
+```sh
+pnpm --filter @slopslap/worker check:live live/change.live.ts
+```
+
+This lets the model in `REVIEW_MODEL` show three synthetic features, and one change that does not do what its description promises. Set `RUNS` to repeat each one, and `RECORDINGS` to keep the videos. On 2026-12-29, `anthropic/claude-haiku-5.5` needed one question each time, 2,900–4,900 tokens and at most $0.0014:
+
+| Change | As it should be |
+| --- | --- |
+| Two features that we used to improve the prompt and the recorder | 12 of 12 |
+| A feature that was only tried afterwards | 5 of 5 |
+| A broken change, tried afterwards. The video must show the mistake. | 5 of 5 |
+
+Expect less for real pull requests, which have not been measured. They are larger and need more replacements.
+
 ### Check the installed AI tools
 
 This check starts the real Claude Code and Codex with a simulated model that obeys hostile code. It fails if the model can read a file or run a command, if a hook or an MCP server of the user starts, or if the code stays on the disk. It costs nothing and uses no account, but both tools must be installed. It is not part of `pnpm test` or CI. Run it before you use a new version of a tool.

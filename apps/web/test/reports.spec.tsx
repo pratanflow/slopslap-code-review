@@ -12,6 +12,7 @@ import {
   type ListedReview,
   matchesFilter,
   type Report,
+  isChanging,
   type ReviewDetails,
 } from '../src/lib/reports.js';
 import { AccessError, RequestError, SignedOutError } from '../src/lib/request.js';
@@ -50,7 +51,7 @@ const finding: Finding = {
   dismissal: null,
   recording: null,
 };
-const report: Report = { filesTotal: 2, filesReviewed: 2, gaps: [], defects: [], advisories: [], unresolved: [], dismissed: [] };
+const report: Report = { filesTotal: 2, filesReviewed: 2, gaps: [], defects: [], advisories: [], unresolved: [], dismissed: [], recording: null };
 
 const renderReport = (review: Partial<ReviewDetails> = {}, changes: Partial<Report> | null = {}) =>
   renderToStaticMarkup(
@@ -58,6 +59,15 @@ const renderReport = (review: Partial<ReviewDetails> = {}, changes: Partial<Repo
       apiUrl={api}
       repositoryId="r1"
       review={{ ...base, repository: { owner: 'acme', name: 'shop', permission: 'read' }, report: changes && { ...report, ...changes }, ...review }}
+    />,
+  );
+const renderForWriter = (changes: Partial<Report>) =>
+  renderToStaticMarkup(
+    <ReportView
+      apiUrl={api}
+      repositoryId="r1"
+      review={{ ...base, repository: { owner: 'acme', name: 'shop', permission: 'write' }, report: { ...report, ...changes } }}
+      target={{ apiUrl: api, repositoryId: 'r1', onChanged: () => {} }}
     />,
   );
 const renderRow = (changes: Partial<ListedReview>) =>
@@ -297,5 +307,60 @@ describe('FR-FEEDBACK-002: dismissed findings', () => {
     expect(show({ dismissed }, true)).toContain('Restore finding');
     expect(show({ defects: [finding] }, true)).toContain('Is this intended behavior?');
     expect(show({ defects: [finding] }, false)).not.toContain('Is this intended behavior?');
+  });
+});
+
+describe('FR-VERIFY-004: video of what a pull request does', () => {
+  const finished = {
+    status: 'finished' as const,
+    finishedAt: '2027-01-01T10:05:00.000Z',
+    title: 'A coupon lowers the total.',
+    checks: [
+      { label: 'Lowers the total', expected: '45', actual: '45', isMet: true, startMs: 0 },
+      { label: 'Refuses a wrong code', expected: 'an error', actual: 'nothing', isMet: false, startMs: 5_430 },
+    ],
+    notShown: ['Works in the mobile app'],
+    script: "await click('Apply');",
+    stubs: [{ specifier: 'sonner', code: 'export {}' }],
+    isReused: false,
+  };
+
+  it('offers a button only to people who may press it', () => {
+    expect(textOf(renderForWriter({}))).toContain('Record this change');
+    expect(textOf(renderReport())).not.toContain('See the change work');
+    expect(textOf(renderReport({}, { recording: finished }))).toContain('A coupon lowers the total.');
+  });
+
+  it('shows the video with its checks, and what it does not show', () => {
+    const html = renderForWriter({ recording: finished });
+    expect(html).toContain('src="http://api.test/repositories/r1/reviews/v1/recording/video.webm?v=2027-01-01T10%3A05%3A00.000Z"');
+    for (const part of [
+      '1 of 2 as expected, at commit abcdef1 .',
+      'Not as expected: Refuses a wrong code Expected an error, observed nothing',
+      '5.4 s',
+      'Works in the mobile app Not shown in the video',
+      'Record again',
+      'Instead of sonner',
+    ]) {
+      expect(textOf(html)).toContain(part);
+    }
+    // Another video of the same code would show the same.
+    const allMet = { ...finished, checks: finished.checks.slice(0, 1), isReused: true };
+    expect(textOf(renderForWriter({ recording: allMet }))).not.toContain('Record again');
+    expect(textOf(renderForWriter({ recording: allMet }))).toContain('no AI was asked');
+  });
+
+  it('explains why there is no video', () => {
+    const show = (failure: 'off' | 'impossible', reason: string | null) => textOf(renderForWriter({ recording: { status: 'failed', failure, reason } }));
+    expect(show('off', null)).toContain('slopslap recordings on');
+    expect(show('impossible', 'Only a build.')).toContain('Its reason: Only a build.');
+    expect(show('impossible', null)).toContain('Try again');
+  });
+
+  it('refreshes the page while the video is being made', () => {
+    const review = (recording: Report['recording']): ReviewDetails =>
+      ({ ...base, repository: { owner: 'acme', name: 'shop', permission: 'write' }, report: { ...report, recording } });
+    expect([null, { status: 'waiting' as const }, { status: 'running' as const }, finished].map((one) => isChanging(review(one)))).toEqual([false, true, true, false]);
+    expect(textOf(renderForWriter({ recording: { status: 'running' } }))).toContain('You can leave this page.');
   });
 });

@@ -8,14 +8,16 @@
  * @github: https://github.com/kokonut-labs/kokonutui
  *
  * Local changes: plays a real video in place of a simulated clip. The trimming and the transcript are gone. Slows down
- * instead of speeding up, and has a full screen.
+ * instead of speeding up, and has a full screen. Another part of the page can start it at any moment.
  */
 
 import { Maximize, Pause, Play } from "lucide-react";
 import {
   type KeyboardEvent,
   type PointerEvent,
+  type Ref,
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
 } from "react";
@@ -30,7 +32,12 @@ function formatTime(seconds: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+export interface VideoPlayerHandle {
+  playFrom: (seconds: number) => void;
+}
+
 interface VideoPlayerProps {
+  ref?: Ref<VideoPlayerHandle>;
   src: string;
   /** Shown until the video starts. */
   poster: string;
@@ -39,7 +46,7 @@ interface VideoPlayerProps {
 }
 
 /** A video without sound. Its controls are below the picture, so that they hide nothing. */
-export default function VideoPlayer({ src, poster, label }: VideoPlayerProps) {
+export default function VideoPlayer({ ref, src, poster, label }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -74,6 +81,17 @@ export default function VideoPlayer({ src, poster, label }: VideoPlayerProps) {
     document.addEventListener("fullscreenchange", update);
     return () => document.removeEventListener("fullscreenchange", update);
   }, []);
+
+  useImperativeHandle(ref, () => ({
+    playFrom(seconds) {
+      const video = videoRef.current;
+      if (!video) {
+        return;
+      }
+      video.currentTime = seconds;
+      video.play().catch(() => {});
+    },
+  }));
 
   const togglePlay = () => {
     const video = videoRef.current;

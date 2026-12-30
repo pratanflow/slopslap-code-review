@@ -83,7 +83,28 @@ export interface Report {
   unresolved: Finding[];
   /** Findings of any kind that no longer count, because they describe intended behavior. */
   dismissed: Finding[];
+  /** What the change does. Null if nobody asked for a video. */
+  recording: ChangeRecording | null;
 }
+
+export type ChangeRecordingFailure = 'off' | 'nothing' | 'impossible' | 'script' | 'ai' | 'unavailable';
+
+/** A video of what a pull request does. The picture and the video have an address of their own. */
+export type ChangeRecording =
+  | { status: 'waiting' | 'running' }
+  | { status: 'failed'; failure: ChangeRecordingFailure; reason: string | null }
+  | {
+      status: 'finished';
+      finishedAt: string;
+      title: string;
+      checks: { label: string; expected: string; actual: string; isMet: boolean; startMs: number }[];
+      /** What the author promises, but the video does not show. */
+      notShown: string[];
+      script: string;
+      stubs: { specifier: string; code: string }[];
+      /** The script of an earlier revision, so no AI was asked. */
+      isReused: boolean;
+    };
 
 export interface ReviewDetails extends Review {
   repository: ReviewHistory['repository'];
@@ -110,6 +131,27 @@ export async function fetchReview(apiUrl: string, repositoryId: string, reviewId
 export function linkToRecording(apiUrl: string, repositoryId: string, findingId: string) {
   const folder = `${apiUrl}/repositories/${encodeURIComponent(repositoryId)}/findings/${encodeURIComponent(findingId)}/recording`;
   return { image: `${folder}/image.png`, video: `${folder}/video.webm` };
+}
+
+/** Ask for a video of what the reviewed change does. */
+export async function requestChangeRecording(apiUrl: string, repositoryId: string, reviewId: string): Promise<void> {
+  const path = `repositories/${encodeURIComponent(repositoryId)}/reviews/${encodeURIComponent(reviewId)}/recording`;
+  const response = await send(`${apiUrl}/${path}`, { method: 'POST' });
+  if (response.status === 404) throw new RequestError('You can no longer record this pull request.');
+  if (!response.ok) throw new RequestError('The recording could not be requested. Try again later.');
+}
+
+/** The time in the address makes the browser load a video that replaced another one. */
+export function linkToChangeRecording(apiUrl: string, repositoryId: string, reviewId: string, finishedAt: string) {
+  const folder = `${apiUrl}/repositories/${encodeURIComponent(repositoryId)}/reviews/${encodeURIComponent(reviewId)}/recording`;
+  const version = encodeURIComponent(finishedAt);
+  return { image: `${folder}/image.png?v=${version}`, video: `${folder}/video.webm?v=${version}` };
+}
+
+/** Whether the page of a review can change soon by itself. */
+export function isChanging(review: ReviewDetails): boolean {
+  const recording = review.report?.recording?.status;
+  return isActive(review) || recording === 'waiting' || recording === 'running';
 }
 
 export function isActive({ status }: { status: ReviewStatus }): boolean {

@@ -113,6 +113,19 @@ const tools = [
 ];
 
 describe.each(tools)('$command', ({ command, client, answers, expected }) => {
+  it('thinks less only if the question says so', async () => {
+    install(command, print(answers));
+    const readEffort = () => {
+      const { args, env } = readCall();
+      return env.CLAUDE_CODE_EFFORT_LEVEL ?? args.find((one) => one.startsWith('model_reasoning_effort'));
+    };
+    vi.stubEnv('CLAUDE_CODE_EFFORT_LEVEL', undefined);
+    await client.ask(question, signal);
+    expect(readEffort()).toBeUndefined();
+    await client.ask({ ...question, effort: 'low' }, signal);
+    expect(readEffort()).toContain('low');
+  });
+
   it('returns the answer and what it used, without a cost', async () => {
     install(command, `console.log('A warning.'); ${print([{ type: 'something.new' }, ...answers])}`);
 

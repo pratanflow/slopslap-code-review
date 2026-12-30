@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
 import { stubRepositoryAccess } from './fake-github.js';
-import { alice, readCookies, signIn } from './sign-in.js';
+import { alice, readCookies, signIn, WEB_URL } from './sign-in.js';
 
 let app: INestApplication;
 let prisma: PrismaService;
@@ -223,6 +223,7 @@ describe('FR-DASH-002: one report', () => {
       advisories: [{ ...shared, kind: 'advisory', severity: null, claim: 'Advice.', trigger: null, question: null }],
       unresolved: [{ ...shared, kind: 'defect', severity: 'low', claim: 'Open.', trigger: 'count is 0.', question: 'Who calls this?' }],
       dismissed: [],
+      recording: null,
     });
   });
 
@@ -352,5 +353,67 @@ describe('FR-VERIFY-003: recording of a defect', () => {
     expect((await getFile(own.id, 'video.webm', repositoryId, { Cookie: '' })).status).toBe(401);
     stubRepositoryAccess({});
     expect((await getFile(own.id, 'video.webm')).status).toBe(404);
+  });
+});
+
+describe('FR-VERIFY-004: video of what a pull request does', () => {
+  const checks = [{ label: 'Lowers the total', expected: '45', actual: '45', isMet: true, startMs: 1200 }];
+  const finished = { title: 'A coupon.', checks, notShown: ['mobile app'], script: 'await check()', stubs: [] };
+  const url = (id: string, repository = repositoryId) => `/repositories/${repository}/reviews/${id}/recording`;
+  const press = (id: string, repository = repositoryId, origin = WEB_URL) =>
+    request(app.getHttpServer()).post(url(id, repository)).set({ Cookie: cookies, Origin: origin });
+  const save = (reviewId: string, more: object) =>
+    prisma.changeRecording.update({
+      where: { reviewId },
+      data: { startedAt: new Date(), finishedAt: new Date(), ...more } as never,
+    });
+
+  it('waits for a worker, and keeps a video in which everything is as expected', async () => {
+    stubRepositoryAccess({ direct: true, effective: 'write' });
+    const id = await saveReview('b', 'completed');
+    const first = await press(id);
+    expect([first.status, first.body]).toEqual([202, { recording: { status: 'waiting' } }]);
+    await prisma.changeRecording.update({ where: { reviewId: id }, data: { startedAt: new Date() } });
+    expect((await press(id)).body).toEqual({ recording: { status: 'running' } });
+
+    await save(id, { ...finished, basis: 'secret-basis', image: Buffer.from('picture'), video: Buffer.from('0123456789') });
+    const shown = { status: 'finished', finishedAt: expect.any(String), ...finished, isReused: false };
+    expect((await press(id)).body).toEqual({ recording: shown });
+    expect((await get(`/${id}`)).body.report.recording).toEqual(shown);
+
+    const video = await request(app.getHttpServer()).get(`${url(id)}/video.webm`).set({ Cookie: cookies, Range: 'bytes=2-4' });
+    expect([video.status, video.body.toString()]).toEqual([206, '234']);
+    const image = await request(app.getHttpServer()).get(`${url(id)}/image.png`).set('Cookie', cookies);
+    expect(image.body.toString()).toBe('picture');
+  });
+
+  it('makes a new video after a failure, or if something was not as expected', async () => {
+    stubRepositoryAccess({ direct: true, effective: 'write' });
+    const id = await saveReview('b', 'completed');
+    await press(id);
+    await save(id, { failure: 'impossible', reason: 'Only a build.' });
+    expect((await get(`/${id}`)).body.report.recording).toEqual({ status: 'failed', failure: 'impossible', reason: 'Only a build.' });
+    expect((await press(id)).body).toEqual({ recording: { status: 'waiting' } });
+
+    await save(id, { ...finished, checks: [{ ...checks[0], isMet: false }], video: Buffer.from('old') });
+    // Two people press at once.
+    await Promise.all([press(id), press(id)]);
+    expect(await prisma.changeRecording.findMany()).toMatchObject([{ startedAt: null, finishedAt: null, video: null }]);
+  });
+
+  it('NFR-SEC-002: is only for people with write access to this repository', async () => {
+    stubRepositoryAccess({ direct: true, effective: 'read' });
+    const id = await saveReview('b', 'completed');
+    expect((await press(id)).status).toBe(404);
+
+    stubRepositoryAccess({ direct: true, effective: 'write' });
+    const running = await saveReview('c', 'running');
+    const foreign = await saveReview('d', 'completed', {}, [], await connect('2'));
+    for (const other of [running, foreign, 'missing']) expect((await press(other)).status).toBe(404);
+    expect((await press(id, repositoryId, 'http://evil.test')).status).toBe(403);
+    expect(await prisma.changeRecording.count()).toBe(0);
+
+    await prisma.changeRecording.create({ data: { reviewId: foreign, video: Buffer.from('x') } });
+    expect((await request(app.getHttpServer()).get(`${url(foreign)}/video.webm`).set('Cookie', cookies)).status).toBe(404);
   });
 });

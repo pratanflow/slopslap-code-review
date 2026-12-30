@@ -5,6 +5,8 @@ import { AccessModule } from '../access/access.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import type { Config } from '../config/config.js';
 import { CONFIG } from '../config/config.module.js';
+import { ChangeRecordingController } from './change-recording.controller.js';
+import { ChangeRecordings } from './change-recordings.js';
 import { DismissalController } from './dismissal.controller.js';
 import { Dismissals } from './dismissals.js';
 import { DueReviews } from './due-reviews.js';
@@ -39,8 +41,8 @@ import { ReviewSchedule } from './review-schedule.js';
       }),
     }),
   ],
-  controllers: [ReviewController, ReportController, RatingController, DismissalController, RecordingController, OverviewController],
-  providers: [ReviewSchedule, PullRequestChecks, DueReviews, ManualReviews, ReviewRecovery, ReviewOutbox, ReviewLoop, Reports, Ratings, Dismissals, Overview],
+  controllers: [ReviewController, ReportController, RatingController, DismissalController, RecordingController, ChangeRecordingController, OverviewController],
+  providers: [ReviewSchedule, PullRequestChecks, DueReviews, ManualReviews, ReviewRecovery, ReviewOutbox, ReviewLoop, Reports, Ratings, Dismissals, ChangeRecordings, Overview],
   exports: [ReviewSchedule],
 })
 export class ReviewModule {}

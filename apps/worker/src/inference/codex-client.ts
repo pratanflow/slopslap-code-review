@@ -40,7 +40,7 @@ const event = z.discriminatedUnion('type', [
 export class CodexClient implements Pick<InferenceClient, 'ask'> {
   /** Codex has no limit for the length of an answer, so `maxTokens` has no effect. */
   async ask<T>(question: Question<T>, signal: AbortSignal): Promise<{ answer: T; usage: Usage }> {
-    const { model, instructions, content, answer } = question;
+    const { model, instructions, content, answer, effort } = question;
     const version = await readVersion(CODEX, signal);
     const start = performance.now();
     const { output } = await runTool(
@@ -61,6 +61,7 @@ export class CodexClient implements Pick<InferenceClient, 'ask'> {
           ...setting('include_environment_context', false),
           ...setting('include_permissions_instructions', false),
           ...setting('skills.include_instructions', false),
+          ...(effort ? setting('model_reasoning_effort', effort) : []),
           '-',
         ],
         input: content,

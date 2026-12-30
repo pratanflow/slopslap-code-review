@@ -32,7 +32,7 @@ Usage: slopslap <command>
   restart              Apply changes in $settings, and look for the AI tools again
   update               Install the newest version
   domain [<name>|off]  Show the domain, open the dashboard at another one, or stop using it
-  recordings on|off    Record confirmed defects on video. This runs code under review in a sandbox.
+  recordings on|off    Record defects and changes on video. This runs code under review in a sandbox.
   backup               Save an encrypted backup
   restore <file>       Go back to a backup
   uninstall            Remove Slopslap, but keep its data. Add --delete-data to delete everything.
@@ -637,7 +637,7 @@ run_worker() {
   exec ../node dist/main.js
 }
 
-# Record confirmed defects, or stop doing so: recordings on|off
+# Allow recordings of defects and changes, or stop doing so: recordings on|off
 recordings() {
   version=$(installed_version)
   case ${1:-} in

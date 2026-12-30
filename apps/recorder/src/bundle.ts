@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { build, type BuildFailure, type BuildResult, type Plugin } from 'esbuild';
 
 const TOOLKIT = fileURLToPath(new URL('../toolkit/recorder.ts', import.meta.url));
+const STAND_INS = fileURLToPath(new URL('../toolkit/stand-ins/', import.meta.url));
 const PACKAGES = fileURLToPath(new URL('../node_modules', import.meta.url));
-const EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '.mts', '.mjs', '/index.ts', '/index.tsx', '/index.js', '/index.jsx'];
+const EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '.mts', '.mjs', '.cjs', '/index.ts', '/index.tsx', '/index.js', '/index.jsx'];
 /** Styles and pictures of the repository are not needed to show how it behaves. */
 const ASSETS = /\.(?:css|s[ac]ss|less|svg|png|jpe?g|gif|webp|avif|ico|woff2?)$/;
 
@@ -42,9 +43,9 @@ export async function bundle({ browser, script, stubs }: Scenario, repository: s
         if (path.startsWith('/repo/')) return locate([join(repository, path.slice('/repo/'.length))]);
         // By convention, "@/" and "~/" stand for the source folder of the nearest project.
         if (alias) return locate(parentsOf(dirname(importer), repository).flatMap((folder) => [join(folder, 'src', alias), join(folder, alias)]));
-        return undefined;
+        return findStandIn(path);
       });
-      setup.onLoad({ filter: /.*/, namespace: 'scenario' }, () => ({ contents: script, loader: 'tsx', resolveDir: PACKAGES }));
+      setup.onLoad({ filter: /.*/, namespace: 'scenario' }, () => ({ contents: repair(script), loader: 'tsx', resolveDir: PACKAGES }));
       setup.onLoad({ filter: /.*/, namespace: 'stub' }, ({ path }) => ({ contents: known.get(path)!, loader: 'tsx', resolveDir: PACKAGES }));
       setup.onLoad({ filter: /.*/, namespace: 'asset' }, () => ({ contents: 'export default ""', loader: 'js' }));
     },
@@ -83,6 +84,23 @@ export async function bundle({ browser, script, stubs }: Scenario, repository: s
   }
 }
 
+const FUNCTIONS = ['calls', 'check', 'click', 'crashes', 'note', 'race', 'render', 'run', 'server', 'settle', 'type', 'wait'];
+
+/**
+ * Models sometimes forget an import from the toolkit, or to wait for a step. This is cheaper than asking them again.
+ * It only changes the script, because the same mistake in the code of the repository is a defect that must show.
+ */
+function repair(script: string): string {
+  const imported = [...script.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]recorder['"]/g)].map((match) => match[1]).join();
+  const forgotten = FUNCTIONS.filter((name) => {
+    const isKnown = new RegExp(`\\b${name}\\b`).test(imported) || new RegExp(`\\b(?:const|let|var|function)\\s+${name}\\b`).test(script);
+    return !isKnown && new RegExp(`(?<![.\\w])${name}\\(`).test(script);
+  });
+  const missing = forgotten.length > 0 ? `import { ${forgotten.join(', ')} } from 'recorder'; ` : '';
+  // Only at the start of a line, where the code is not inside a function.
+  return missing + script.replace(/^(?=(?:check|click|race|render|run|type|wait)\()/gm, 'await ');
+}
+
 /** Loads the script late, so that its errors can be reported, too. */
 const ENTRY = `
 import { describe, noteCrash } from 'recorder';
@@ -101,6 +119,12 @@ try {
   await host('fail', { message: describe(error) });
 }
 `;
+
+/** Common packages come with the recorder, so that nobody has to write them again. The names of the files are fixed. */
+async function findStandIn(name: string) {
+  if (!/^[a-z][a-z/-]*$/.test(name)) return undefined;
+  return locate([join(STAND_INS, name.replaceAll('/', '__'))]);
+}
 
 async function locate(paths: string[]) {
   for (const path of paths.flatMap((one) => EXTENSIONS.map((extension) => one + extension))) {

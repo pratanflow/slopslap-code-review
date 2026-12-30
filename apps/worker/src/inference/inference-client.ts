@@ -69,6 +69,8 @@ export interface Question<T> {
   /** The form of the answer. */
   answer: z.ZodType<T>;
   maxTokens: number;
+  /** Think only a little before the answer, if the model lets us choose. Often, thinking uses most of the tokens. */
+  effort?: 'low';
 }
 
 /** Asks a model through OpenRouter, with its privacy rules (ADR 0002). */
@@ -106,7 +108,7 @@ export class InferenceClient {
   }
 
   private async send(question: Question<unknown>, signal: AbortSignal): Promise<ChatResult> {
-    const { model, instructions, content, answer, maxTokens } = question;
+    const { model, instructions, content, answer, maxTokens, effort } = question;
     const only = await this.findEndpoints(model, signal);
     if (only.length === 0) throw new NoPrivateRouteError('No provider of the model meets the privacy rules.');
     return this.openRouter.chat.send(
@@ -120,6 +122,8 @@ export class InferenceClient {
             { role: 'user', content },
           ],
           maxTokens,
+          // Every parameter is required, so a model that does not know this one would not get the question.
+          ...(effort && (await this.endpoints.supports(model, 'reasoning_effort', only, signal)) && { reasoning: { effort } }),
           responseFormat: {
             type: 'json_schema',
             jsonSchema: { name: 'answer', strict: true, schema: z.toJSONSchema(answer) },

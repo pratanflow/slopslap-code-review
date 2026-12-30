@@ -1,18 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  type AiChoice,
   type CategorizedError,
   CONFIG,
-  ConfigError,
   MAX_ATTEMPTS,
   PrismaService,
-  readAiChoice,
-  readInstallation,
   type Review,
 } from '@slopslap/backend';
 import type { WorkerConfig } from '../config/config.js';
 import type { ReviewInput } from '../context/review-input.js';
-import { connectAi } from '../inference/connect-ai.js';
+import { connectAi, readAi } from '../inference/connect-ai.js';
 import type { TransientInferenceError } from '../inference/inference-client.js';
 import { recordDefects } from '../recordings/record-defects.js';
 import { Recorder } from '../recordings/recorder.js';
@@ -43,7 +39,7 @@ export class ReviewRunner {
   async run(review: Review, input: ReviewInput, signal: AbortSignal): Promise<Coverage> {
     const checkpoints = new ReviewCheckpoints(this.prisma, review);
     if (review.recoversId) await checkpoints.reuse(review.recoversId, input);
-    const ai = await this.readAi();
+    const ai = await readAi(this.config, this.prisma);
     const work = [input, ai.reviewModel, connectAi(ai), checkpoints, signal] as const;
     retryIfUseful(review, await reviewChange(...work));
     // Last, so that it also sees what people dismissed while the review ran.
@@ -52,14 +48,6 @@ export class ReviewRunner {
     // After the dismissals, because nobody needs to see those. It never fails the review.
     if (recorderImage) await recordDefects(input, ai.reviewModel, connectAi(ai), checkpoints, new Recorder(recorderImage), signal);
     return checkpoints.measure(input);
-  }
-
-  /** The operator can change the AI at any time. A running review keeps the one that it started with. */
-  private async readAi(): Promise<AiChoice> {
-    const { ai, installationKey } = this.config;
-    const choice = ai ?? (installationKey && readAiChoice(await readInstallation(this.prisma), installationKey));
-    if (!choice) throw new ConfigError('No AI is chosen yet.');
-    return choice;
   }
 }
 

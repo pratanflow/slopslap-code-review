@@ -40,6 +40,8 @@ export async function record(
     const size = { width: WIDTH, height: HEIGHT };
     const context = await browser.newContext({ viewport: size, recordVideo: { dir: work, size } });
     const page = await context.newPage();
+    // The video starts with the page.
+    const start = performance.now();
     // An address of its own, because code can need storage or cookies. Nothing is sent.
     await page.route('**/*', (route) =>
       route.request().url() === 'http://app.test/'
@@ -54,7 +56,7 @@ export async function record(
     const draw = () => page.evaluate((next) => (window as unknown as Stage).__stage.draw(next), state);
     await draw();
     const finished = Promise.withResolvers<void>();
-    const handle = createHandler(page, state, draw, finished);
+    const handle = createHandler(page, state, draw, finished, () => Math.round(performance.now() - start));
     let stop = () => {};
     // An endless loop in the page would also block the picture, so nothing is recorded then.
     const timer = setTimeout(() => finished.reject(new ScenarioError(`The script did not end within ${timeoutMs / 1000} seconds.`)), timeoutMs);
@@ -92,7 +94,9 @@ function createHandler(
   state: StageState,
   draw: () => Promise<void>,
   finished: Pick<PromiseWithResolvers<void>, 'resolve' | 'reject'>,
+  readTime: () => number,
 ) {
+  let partStart = 0;
   let position = { x: 0, y: 0 };
   const cut = (text: unknown, length = 300) => String(text).slice(0, length);
   return async (name: string, value: Message): Promise<void> => {
@@ -114,7 +118,9 @@ function createHandler(
       case 'check': {
         const [label, expected, actual] = [cut(value.label), cut(value.expected), cut(value.actual)];
         // Compare the whole values, because only the end can differ.
-        if (state.checks.length < MAX_CHECKS) state.checks.push({ label, expected, actual, isMet: value.expected === value.actual });
+        if (state.checks.length < MAX_CHECKS) state.checks.push({ label, expected, actual, isMet: value.expected === value.actual, startMs: partStart });
+        // The next part starts here, so that its first step is in it.
+        partStart = readTime();
         return draw();
       }
       case 'point':
@@ -130,6 +136,7 @@ function createHandler(
         ]);
         return;
       case 'type':
+        await page.keyboard.press('ControlOrMeta+A');
         return page.keyboard.type(String(value.text), { delay: 40 });
       case 'finish':
         return finished.resolve();
@@ -145,11 +152,41 @@ async function locate(page: Page, target: string, isField: boolean) {
   const byName = isField
     ? app.getByLabel(target).or(app.getByPlaceholder(target))
     : app.getByRole('button', { name: target }).or(app.getByRole('link', { name: target })).or(app.getByText(target));
-  const element = (/^[#.[]/.test(target) ? app.locator(target) : byName).first();
+  let element = (/^[#.[]/.test(target) ? app.locator(target) : byName).first();
   await element.waitFor({ timeout: 2000 }).catch(() => {});
-  const box = await element.boundingBox({ timeout: 100 }).catch(() => null);
-  if (!box) throw new Error(`Nothing in the page is called "${target}".`);
+  let box = await element.boundingBox({ timeout: 100 }).catch(() => null);
+  if (!box) {
+    const names = await listNames(page, isField);
+    // A small difference, such as "Pay now!" for "Pay now", is not worth another question to the model.
+    const similar = names.flatMap((name, index) => (isSimilar(name, target) ? [index] : []));
+    if (similar.length === 1) {
+      element = page.locator(isField ? FIELDS : CONTROLS).nth(similar[0]!);
+      box = await element.boundingBox({ timeout: 100 }).catch(() => null);
+    }
+    const known = names.filter(Boolean).slice(0, 20).map((name) => JSON.stringify(name.slice(0, 60)));
+    if (!box) throw new Error(`Nothing in the page is called "${target}". It has: ${known.join(', ') || 'nothing'}.`);
+  }
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+const CONTROLS = 'button, a, [role=button], [role=tab], [role=checkbox], [role=switch], [role=menuitem], summary, label';
+const FIELDS = 'input, textarea, select, [contenteditable=true]';
+
+function listNames(page: Page, isField: boolean): Promise<string[]> {
+  return page.locator(isField ? FIELDS : CONTROLS).evaluateAll((elements) =>
+    elements.map((element) => {
+      const label = (element as HTMLInputElement).labels?.[0]?.textContent;
+      const name = element.getAttribute('aria-label') ?? label ?? element.getAttribute('placeholder') ?? element.textContent;
+      return (name || element.getAttribute('name') || '').replace(/\s+/g, ' ').trim();
+    }),
+  );
+}
+
+/** Whether one name has all the words of the other. */
+function isSimilar(name: string, target: string): boolean {
+  const [a, b] = [name, target].map((text) => new Set(text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)));
+  const isPart = (one: Set<string>, other: Set<string>) => one.size > 0 && [...one].every((word) => other.has(word));
+  return isPart(a!, b!) || isPart(b!, a!);
 }
 
 /** Run a bundled script in its own process, so that a crash or an endless loop does not stop the recording. */

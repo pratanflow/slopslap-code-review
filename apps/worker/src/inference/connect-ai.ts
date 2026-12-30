@@ -1,4 +1,13 @@
-import { type AiChoice, ConfigError, requireValue, type ReviewAi } from '@slopslap/backend';
+import {
+  type AiChoice,
+  ConfigError,
+  type PrismaClient,
+  readAiChoice,
+  readInstallation,
+  requireValue,
+  type ReviewAi,
+} from '@slopslap/backend';
+import type { WorkerConfig } from '../config/config.js';
 import { ClaudeCodeClient } from './claude-code-client.js';
 import { CodexClient } from './codex-client.js';
 import { InferenceClient } from './inference-client.js';
@@ -14,6 +23,16 @@ export function readAiSettings(env: NodeJS.ProcessEnv): AiSettings {
   if (!reviewAi) throw new ConfigError(`REVIEW_AI must be one of ${Object.keys(NAMES).join(', ')}.`);
   const usesKey = reviewAi === 'openrouter';
   return { reviewAi, openRouterApiKey: usesKey ? requireValue('OPENROUTER_API_KEY', env.OPENROUTER_API_KEY) : null };
+}
+
+/** The operator can change the AI at any time. Work that has started keeps the one that it started with. */
+export async function readAi(
+  { ai, installationKey }: Pick<WorkerConfig, 'ai' | 'installationKey'>,
+  prisma: PrismaClient,
+): Promise<AiChoice> {
+  const choice = ai ?? (installationKey && readAiChoice(await readInstallation(prisma), installationKey));
+  if (!choice) throw new ConfigError('No AI is chosen yet.');
+  return choice;
 }
 
 /** Every request that contains code goes through the returned client (ADR 0021). */

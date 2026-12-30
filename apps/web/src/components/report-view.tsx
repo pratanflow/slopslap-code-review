@@ -5,6 +5,7 @@ import { Panel, StatusMark, Ticks, type Tone } from '@/components/kokonutui/ai-t
 import InlineAlert from '@/components/kokonutui/inline-alert';
 import Loader from '@/components/kokonutui/loader';
 import { Metric, MetricGroup } from '@/components/kokonutui/metric-card';
+import { ChangeRecording } from '@/components/change-recording';
 import { FindingDismissal } from '@/components/finding-dismissal';
 import { FindingFeedback } from '@/components/finding-feedback';
 import { FindingRecording } from '@/components/finding-recording';
@@ -32,7 +33,7 @@ interface Props {
   apiUrl: string;
   repositoryId: string;
   review: ReviewDetails;
-  /** Set if the user may rate and dismiss findings. */
+  /** Set if the user may rate and dismiss findings, and record the change. */
   target?: FindingTarget;
 }
 
@@ -152,6 +153,7 @@ function ReportBody({ apiUrl, repositoryId, review, report, target }: Props & { 
           </MetricGroup>
         </aside>
         <div className="flex min-w-0 flex-col gap-8">
+          <ChangeRecording {...{ apiUrl, repositoryId, review, target }} recording={report.recording} />
           <Section id="defects" title="Confirmed defects">
             {defects.length > 0 ? defects.map(show) : <NoDefects review={review} report={report} />}
           </Section>

@@ -102,15 +102,20 @@ Slopslap saves a backup before each update. For daily ones, choose an hour under
 
 To move to another machine, copy `config` to `~/.slopslap/config` there, install Slopslap, and restore a backup. This was not tested.
 
-### Recordings of defects
+### Recordings
 
-Slopslap can show a confirmed defect in a short video, for example how a double click pays twice. This runs code of your pull requests, in a container without a network and without access to your files. It is off until you switch it on:
+Slopslap can show a confirmed defect in a short video, for example how a double click pays twice. It can also show what a pull request does, if you press **Record this change** in its report. This runs code of your pull requests, in a container without a network and without access to your files. It is off until you switch it on:
 
 ```sh
 slopslap recordings on
 ```
 
-This builds another Docker image, which needs about 1.3 GB. Your user must be able to use Docker without `sudo`. Only defects in JavaScript and TypeScript can be recorded, and at most three for each review. Each needs one or two more questions to the AI, and the review takes longer. The report shows the video next to the finding, and the script that it ran. Do not use this if you review pull requests of people whom you do not trust, because a container is no perfect boundary.
+This builds another Docker image, which needs about 1.3 GB. Your user must be able to use Docker without `sudo`. Only JavaScript and TypeScript can be recorded, and pages only with React. Each video needs one or two more questions to the AI, and the report also shows the script that it ran.
+
+- **Defects** are recorded during the review, at most three each time, so the review takes longer.
+- **A change** is recorded only when somebody with write access presses the button. The AI also gets the title and the description of the pull request. The video replaces servers and databases, so it does not show that the whole application works.
+
+Do not use this if you review pull requests of people whom you do not trust, because a container is no perfect boundary.
 
 `slopslap recordings off` stops it and deletes the image. Existing videos stay.
 

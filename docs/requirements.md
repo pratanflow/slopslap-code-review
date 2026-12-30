@@ -466,6 +466,32 @@ A pull request is eligible for automatic review while its repository is connecte
 - If the defect does not happen in the recording, the dashboard says so, and GitHub does not call it reproduced.
 - Only people who may read the report can open the video and the picture.
 
+#### FR-VERIFY-004 — Show what a pull request does in a recording
+
+**Status** — Built, and off by default. See [ADR 0026](adr/0026-record-a-change-on-request.md).
+
+**Description** — Let people see a new feature work before they merge it, instead of only reading about defects (PP-03, PP-04).
+
+**Preconditions** — The review has a report, the user has write access to the repository, and the operator switched recordings on.
+
+**Main flow**
+
+1. The user presses a button in the report. The worker records in the background, so the user can leave the page.
+2. A program collects the changed code and what it needs. The model gets the title and description of the pull request with this code, and writes one script with two or three checks.
+3. Run the script under NFR-SEC-010, and save a video with the result of each check.
+4. Show the video at the revision that it belongs to, with the checks, and with what the author promises but the video does not show. A click on a check plays its part of the video.
+
+**Alternative flows** — If the script does not work, let the model correct it once. If nothing can be recorded, tell the user why. If an earlier script of the same pull request still works for the new revision, use it without asking the model.
+
+**Acceptance criteria**
+
+- Nothing is recorded, and no model is asked, before somebody presses the button.
+- A second press while a recording is made, or after one in which everything was as expected, costs nothing.
+- A check that is not as expected never leads to another question, because the model could hide the problem.
+- A recording is only saved if changed code was part of what ran. It never changes a finding or the status of a review.
+- Users with read access can watch the recording. Only users with write access can ask for one.
+- The tokens and the cost are recorded like those of every other question.
+
 ### 3.6 Review Reporting
 
 **Publication policy** — Approved. Maintain one Slopslap summary comment per pull request. Reserve inline comments for verified Critical and High defects.
@@ -1064,7 +1090,7 @@ See [OWASP Logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat
 
 #### NFR-SEC-010 — Isolate code that is recorded
 
-**Status** — Built. See [ADR 0024](adr/0024-record-confirmed-defects.md).
+**Status** — Built. See [ADR 0024](adr/0024-record-confirmed-defects.md) and [ADR 0026](adr/0026-record-a-change-on-request.md).
 
 **Acceptance criteria**
 

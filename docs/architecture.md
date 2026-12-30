@@ -627,6 +627,7 @@ The decision records explain the alternatives considered and when to revisit eac
 | Updates | A systemd service installs the newest GitHub release when the operator asks for it in the dashboard. | [0023](adr/0023-update-from-the-dashboard.md) |
 | Settings of the machine | The same service changes the domain and saves backups. Caddy serves the domain with HTTPS. | [0025](adr/0025-settings-of-the-machine.md) |
 | Recordings | The model writes a short script. A fixed program runs it with the real code in a container without a network. Off by default. | [0024](adr/0024-record-confirmed-defects.md) |
+| Recordings of a change | Only when somebody presses a button. A program collects the code, so that the model gets one short question. | [0026](adr/0026-record-a-change-on-request.md) |
 | GitHub events | Ask GitHub regularly, with webhooks as an option. One GitHub App for each installation. | [0022](adr/0022-ask-github-for-changes.md) |
 | Sign-in and sessions | Use Better Auth with GitHub sign-in and PostgreSQL sessions. | [0014](adr/0014-use-better-auth-for-sign-in.md) |
 | Live review retrieval | Read the diff and selected files by commit through the GitHub API. Keep them in memory. | [0015](adr/0015-selective-retrieval-for-live-reviews.md) |

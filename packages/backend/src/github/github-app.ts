@@ -75,6 +75,13 @@ export interface OpenPullRequests {
   remaining: number;
 }
 
+/** What a pull request promises, in the words of its author. */
+export interface PullRequestDescription {
+  title: string;
+  body: string;
+  baseSha: string;
+}
+
 /** A file as GitHub describes it in a comparison. */
 export interface ComparedFile {
   filename: string;
@@ -268,6 +275,15 @@ export class GitHubApp {
       baseSha: found.base.sha,
       isEligible: found.state === 'open' && !found.draft,
     };
+  }
+
+  /** Read what the author says about a pull request. Return null if the App can no longer see it. */
+  async readDescription(repository: RepositoryIdentity, number: number): Promise<PullRequestDescription | null> {
+    const client = await this.reuseRepository(repository);
+    const found = await client?.get<{ title: string; body: string | null; base: { sha: string } }>(
+      `/repositories/${repository.githubId}/pulls/${number}`,
+    );
+    return found ? { title: found.title, body: found.body ?? '', baseSha: found.base.sha } : null;
   }
 
   /**

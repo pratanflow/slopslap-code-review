@@ -12,10 +12,15 @@ const now = () => Math.round(performance.now() - start);
 let lastId = 0;
 const failures: string[] = [];
 const requests: string[] = [];
+/** Requests without an answer, and when the last one ended. */
+let pending = 0;
+let settledAt = 0;
 
 export function describe(value: unknown): string {
   if (value instanceof Error) return `${value.name}: ${value.message}`;
   if (typeof value === 'string') return value;
+  // React adds references to an element that JSON cannot show.
+  if (typeof Element !== 'undefined' && value instanceof Element) return value.textContent ?? '';
   return JSON.stringify(value, (_, part: unknown) => (typeof part === 'bigint' ? String(part) : part)) ?? String(value);
 }
 
@@ -70,10 +75,12 @@ type Route = Reply | ((body: unknown) => Reply | Promise<Reply>);
 export function server(routes: Record<string, Route>): void {
   globalThis.fetch = async (input, init) => {
     const request = new Request(new URL(input instanceof Request ? input.url : input, 'http://app.test'), input instanceof Request ? input : init);
-    const name = `${request.method} ${new URL(request.url).pathname}`;
+    const { pathname } = new URL(request.url);
+    const name = `${request.method} ${pathname}`;
     requests.push(name);
+    pending++;
     return span('request', name, async () => {
-      const route = routes[name];
+      const route = routes[name] ?? routes[pathname];
       const text = await request.text();
       let body: unknown = text;
       try {
@@ -84,6 +91,9 @@ export function server(routes: Record<string, Route>): void {
       const reply: Reply = typeof route === 'function' ? await route(body) : (route ?? { status: 404 });
       await wait(reply.delay ?? 0);
       return Response.json(reply.body ?? null, { status: reply.status ?? 200 });
+    }).finally(() => {
+      pending--;
+      settledAt = now();
     });
   };
 }
@@ -113,7 +123,7 @@ export async function click(target: string, times = 1, gap = 120): Promise<void>
   }
 }
 
-/** Type into a field by its label or placeholder, or by a CSS selector. */
+/** Replace the text of a field, found by its label or placeholder, or by a CSS selector. */
 export async function type(target: string, text: string): Promise<void> {
   await host('point', { target, isField: true });
   await host('click', {});
@@ -121,7 +131,38 @@ export async function type(target: string, text: string): Promise<void> {
   await host('type', { text });
 }
 
-/** Compare what should be true with what is. The defect is shown if they differ. */
-export async function check(label: string, expected: unknown, actual: unknown): Promise<void> {
+/** How long nothing may happen before the result counts, and how long to wait for that. */
+const QUIET_MS = 300;
+const MAX_WAIT_MS = 3000;
+
+/** Wait until all requests are answered and the page had time to show it. */
+export async function settle(): Promise<void> {
+  const start = now();
+  const isBusy = () => pending > 0 || now() - Math.max(start, settledAt) < QUIET_MS;
+  while (isBusy() && now() - start < MAX_WAIT_MS) await wait(50);
+}
+
+/**
+ * Compare what should be true with what is. The defect is shown if they differ. A function is read after the last
+ * request was answered, so that a script does not have to guess how long to wait.
+ */
+export async function check(label: string, expected: unknown, given: unknown): Promise<void> {
+  let actual = given;
+  if (typeof given === 'function') {
+    const start = now();
+    await settle();
+    const read = async () => {
+      try {
+        return await given();
+      } catch (error) {
+        return error;
+      }
+    };
+    actual = await read();
+    while (describe(actual) !== describe(expected) && now() - start < MAX_WAIT_MS) {
+      await wait(100);
+      actual = await read();
+    }
+  }
   await host('check', { label, expected: describe(expected), actual: describe(actual) });
 }

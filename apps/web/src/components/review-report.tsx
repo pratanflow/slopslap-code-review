@@ -5,7 +5,7 @@ import { LoadStatus } from '@/components/load-status';
 import { ReportView } from '@/components/report-view';
 import { ReportSkeleton } from '@/components/skeletons';
 import { usePolled } from '@/hooks/use-polled';
-import { fetchReview, isActive } from '@/lib/reports';
+import { fetchReview, isChanging } from '@/lib/reports';
 
 interface Props {
   apiUrl: string;
@@ -16,7 +16,7 @@ interface Props {
 /** Shows one review, and its report as soon as there is one. */
 export function ReviewReport({ apiUrl, repositoryId, reviewId }: Props) {
   const load = useCallback(() => fetchReview(apiUrl, repositoryId, reviewId), [apiUrl, repositoryId, reviewId]);
-  const { data, error, refresh } = usePolled(load, isActive);
+  const { data, error, refresh } = usePolled(load, isChanging);
   const canWrite = data !== undefined && data.repository.permission !== 'read';
   const target = useMemo(() => ({ apiUrl, repositoryId, onChanged: refresh }), [apiUrl, repositoryId, refresh]);
   return (
