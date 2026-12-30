@@ -520,12 +520,34 @@ The outcomes are those before findings are joined. The share of real defects lea
 - **Fewer wrong claims get through.** On average 17 of 27 stay confirmed, against 24 before. The ranges of the three runs do not overlap.
 - **Most wrong claims still pass.** For nearly all of them, the model answers that the trigger is shown, the change caused it, and the harm is real. The questions help only when the model notices the problem.
 - **Some real defects need a person.** On average 30 of 33 stay confirmed, against 32 before. The others became unresolved. None was refuted, and each was confirmed in at least one run.
-- **Missing answers cost real defects.** Sometimes the model leaves all three answers empty for a defect, and the worker then treats a valid verdict as uncertain. This is why three of the four real defects of run 2 were not confirmed.
+- **Missing answers cost real defects.** Sometimes the model leaves all three answers empty for a defect, and the worker then treats a valid verdict as uncertain. This is why none of the four missing real defects of run 2 was confirmed.
 - **Joining is cheap and changes little.** It joined three or four pairs per run for $0.005. On reading, all of them report the same problem. Only run 3 hid confirmed defects: two, of which one repeats a wrong claim and one a real one.
 - **It costs about a fifth more.** More claims get a second assessment, and the answers are longer.
 - **The verdicts vary more.** 75 of the 110 claims got the same verdict in all three runs, against 92 before.
 
-After these runs, the worker was changed to ask once more if the answers about a confirmed defect are missing. The prompt stayed the same. This is not measured yet.
+#### Asking again about missing answers
+
+**Status** — Three complete runs. Provisional.
+
+After these runs, the worker was changed to ask once more if the answers about a confirmed defect are missing. The prompt stayed the same. `2026-12-30T07-33-59-a73ba5`, `2026-12-30T07-46-01-ea5d28`, and `2026-12-30T07-57-38-19506f` check the same candidates with this change.
+
+| Measure | Before, three runs | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- | --- |
+| Confirmed, of 92 defects | 60, 59, 59 | 54 | 56 | 59 |
+| Unresolved | 26, 27, 27 | 29 | 26 | 25 |
+| Refuted | 6, 6, 6 | 9 | 10 | 8 |
+| Still confirmed, of 33 real defects | 30, 29, 32 | 30 | 32 | 30 |
+| Still confirmed, of 27 wrong or unhelpful claims | 18, 17, 16 | 16 | 14 | 18 |
+| Real, of the confirmed defects with a decision | 63%, 63%, 67% | 65% | 70% | 63% |
+| Requests | 54, 48, 53 | 54 | 52 | 52 |
+| Cost | $0.29, $0.23, $0.29 | $0.30 | $0.27 | $0.30 |
+
+- **The change does what it should.** No real defect lost its confirmation because of missing answers. Before, this happened four times, all in run 2.
+- **The totals did not clearly change.** On average 31 of 33 real defects and 16 of 27 wrong claims stay confirmed, against 30 and 17 before. That is less than the difference between two runs of the same code.
+- **Compared with `verdict-4`, the effect holds.** In all six runs of `verdict-5`, fewer wrong claims are confirmed than in any run of `verdict-4`.
+- **The remaining losses come from the answers themselves.** Seven times in three runs, a real defect became unresolved, three times because the model called its trigger unlikely. None was refuted.
+- **One joined pair is doubtful.** Runs 1 and 3 join `apilix/151aa929/6` with `apilix/334aad61/5`. Both blame a local server that accepts requests from any origin, but only the second one says that a request can choose any folder to write to. In run 3, the report shows only the first one, so a known defect is hidden.
+- **The verdicts vary a little less.** 83 of the 110 claims got the same verdict in all three runs, against 75 before.
 
 ### Documentation progress
 
