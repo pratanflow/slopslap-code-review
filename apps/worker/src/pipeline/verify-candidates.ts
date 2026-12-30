@@ -78,8 +78,8 @@ interface Unsettled {
  * Compare the claims about one bundle with its code, several at a time, and those that stay uncertain once more with
  * further files. Every claim gets its own verdict. Returns the failures that may pass.
  *
- * If there is a second model, it makes the second assessment, also of confirmed defects that sound serious. It sees
- * only the code that the claims cite, because it usually costs many times as much.
+ * If there is a second model, it assesses each critical or high defect again that the first assessment did not refute.
+ * It sees only the code that the claims cite, because it usually costs many times as much.
  */
 export async function verifyCandidates(
   claims: OpenClaim[],
@@ -166,8 +166,9 @@ export async function verifyCandidates(
   const unsettled: Unsettled[] = [];
   const needsSecondModel = ({ candidate }: OpenClaim, { verdict }: Checked) =>
     checkModel !== null &&
+    verdict !== 'invalid' &&
     'severity' in candidate &&
-    (verdict === 'uncertain' || (verdict === 'valid' && ['critical', 'high'].includes(candidate.severity)));
+    (candidate.severity === 'critical' || candidate.severity === 'high');
   /** Finish a claim after its first assessment, or note which files it needs. */
   async function continueWith(claim: OpenClaim, first: Checked): Promise<void> {
     const needed = first.verdict === 'uncertain' ? pickOffered(first.neededFiles, offered, MAX_EXTRA_FILES) : [];
@@ -193,18 +194,19 @@ export async function verifyCandidates(
   ];
   if (unsettled.length === 0) return failures;
 
-  /** Show only the files that the claims of a group are about. */
+  /** Show only the files that the claims of a group are about, and long ones as excerpts. */
   function describeCited(group: Unsettled[], requested: string[]): BundleDescription {
     const ranges = group.flatMap(({ claim: { candidate }, first }) => [candidate.location, ...candidate.evidence, ...first.evidence]);
     const paths = new Set(ranges.map(({ path }) => path));
     const isCited = (path: string) => paths.has(path);
     const files = bundle.files.filter(({ path }) => isCited(path));
-    const others = bundle.files.map(({ path }) => path).filter((path) => !isCited(path) && requested.includes(path));
     const narrow = {
-      ...{ ...bundle, files, project: bundle.project.filter(isCited), callers: bundle.callers },
-      related: [...bundle.related.filter(isCited), ...others],
+      ...{ ...bundle, files, project: bundle.project.filter(isCited) },
+      related: bundle.related.filter((path) => isCited(path) && !requested.includes(path)),
     };
-    return describeBundle(narrow, extended, { selected: cited.filter(isCited), requested, cited: ranges });
+    const isOther = (path: string) => !files.some((file) => file.path === path);
+    const selected = [...new Set([...cited.filter(isCited), ...requested])].filter(isOther);
+    return describeBundle(narrow, extended, { selected, cited: ranges });
   }
 
   const extended = await readMore(known, [...new Set(unsettled.flatMap(({ needed }) => needed))], signal);

@@ -42,7 +42,7 @@ const USAGE = `Usage:
   evaluate run <dataset> --partition <name> --experiment <id> --model <name> [--criteria <file>]
       [--candidates <run> [--check-model <name>]]
       Review every case. With --candidates, verify the claims of that run. With --check-model, let this model check
-      serious and open claims again. This costs money.
+      critical and high defects again. This costs money.
   evaluate judge <dataset> <run> [--model <name>]
       Ask a model which reports describe which known defects. This costs money. Without --model, only list the pairs.
   evaluate decide <dataset> <run>

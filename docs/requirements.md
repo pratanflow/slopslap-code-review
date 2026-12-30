@@ -428,7 +428,7 @@ A pull request is eligible for automatic review while its repository is connecte
 
 **Actors** — Developer, reviewer, OpenRouter and downstream inference providers.
 
-**Preconditions** — FR-VERIFY-001 classified the candidate as Uncertain, or the operator chose a second model and the candidate is a confirmed Critical or High defect.
+**Preconditions** — FR-VERIFY-001 classified the candidate as Uncertain. If the operator chose a second model, it also covers every Critical or High defect that is Valid.
 
 **Main flow**
 

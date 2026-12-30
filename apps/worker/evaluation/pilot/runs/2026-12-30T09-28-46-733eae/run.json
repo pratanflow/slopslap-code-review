@@ -1,9 +1,9 @@
 {
   "runId": "2026-12-30T09-28-46-733eae",
   "experimentId": "EXP-001",
-  "status": "running",
+  "status": "complete",
   "startedAt": "2026-12-30T09:28:46.388Z",
-  "finishedAt": null,
+  "finishedAt": "2026-12-30T09:40:53.188Z",
   "candidatesFrom": null,
   "dataset": {
     "version": "pilot-2",

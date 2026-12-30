@@ -451,9 +451,9 @@ The code is most of a verification request, so one request checks up to eight cl
 
 The code comes first in a request, and what differs comes last. A provider can then keep the start for a few minutes, and charge less when it reads it again. For Anthropic models, the worker marks where the shared part ends. This happens for the three looks at a bundle that contains code, and for the checks of its claims. The first check of a bundle finishes before the others start, because a provider can only reuse what it has already read. A session ID, which is a hash of the instructions and the shared text, asks OpenRouter to use the same provider again. The privacy rules for providers stay the same. `InferenceUsage.cachedInputTokens` records how much was read this way.
 
-### A second model for serious and open claims
+### A second model for serious defects
 
-The operator can name a second model of the same AI in `REVIEW_CHECK_MODEL`. It makes the second assessment of defects that stay uncertain, and of confirmed ones that the search called critical or high. Its verdict counts, and no claim gets a third one. It does not learn the first verdict. Because such a model usually costs many times as much, its message holds only the changed files that the claims cite, excerpts of the other cited files, callers, and files that the first model asked for. If it fails, the first verdict stands. Without the setting, nothing changes.
+The operator can name a second model of the same AI in `REVIEW_CHECK_MODEL`. It assesses each defect again that the search called critical or high, unless the first assessment refuted it. Other uncertain claims get their second assessment from the first model. Its verdict counts, and no claim gets a third one. It does not learn the first verdict. Because such a model usually costs many times as much, its message holds only the changed files that the claims cite, and excerpts of the other cited files, of callers, and of files that the first model asked for. If it fails, the first verdict stands. Without the setting, nothing changes.
 
 ### Results that a push did not affect
 

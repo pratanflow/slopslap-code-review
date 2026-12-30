@@ -591,11 +591,12 @@ describe('NFR-SEC-007: treat the claim as untrusted', () => {
   });
 });
 
-describe('FR-VERIFY-002: let a second model decide about serious and open claims', () => {
+describe('FR-VERIFY-002: let a second model decide about serious defects', () => {
   const claims = [
     { id: 'high', candidate: { ...defect, severity: 'high' as const, claim: 'High.' }, first: null },
     { id: 'low', candidate: { ...defect, severity: 'low' as const, claim: 'Low.' }, first: null },
-    { id: 'open', candidate: { ...defect, severity: 'low' as const, claim: 'Open.' }, first: null },
+    { id: 'open', candidate: { ...defect, claim: 'Open.' }, first: null },
+    { id: 'vague', candidate: { ...defect, severity: 'low' as const, claim: 'Vague.' }, first: null },
     { id: 'advice', candidate: { ...advisory, claim: 'Advice.' }, first: null },
   ];
   const open = { ...uncertain, trigger: 'unknown', neededFiles: [] };
@@ -614,16 +615,16 @@ describe('FR-VERIFY-002: let a second model decide about serious and open claims
     const outcomes = Object.fromEntries(Object.entries(results).map(([id, { outcome, assessments }]) => [id, [outcome, assessments]]));
     return { outcomes, questions, saveFirst };
   }
-  const first = { 'High.': valid, 'Low.': valid, 'Open.': open, 'Advice.': valid };
+  const first = { 'High.': valid, 'Low.': valid, 'Open.': open, 'Vague.': open, 'Advice.': valid };
 
-  it('asks it only about confirmed serious defects and open defects, and uses its verdict', async () => {
+  it('asks it only about serious defects that were not refuted, and uses its verdict', async () => {
     const { outcomes, questions, saveFirst } = await check({ 'lab/model': first, 'lab/better': { 'High.': { ...valid, trigger: 'impossible' }, 'Open.': valid } });
 
-    expect(outcomes).toEqual({ high: ['invalid', 2], low: ['valid', 1], open: ['valid', 2], advice: ['valid', 1] });
+    expect(outcomes).toEqual({ high: ['invalid', 2], low: ['valid', 1], open: ['valid', 2], vague: ['unresolved', 1], advice: ['valid', 1] });
     expect(questions.map(({ model }) => model)).toEqual(['lab/model', 'lab/better']);
     expect(readClaims(questions[1]!.content).map(({ claim }) => claim)).toEqual(['High.', 'Open.']);
     // A retry does not repeat the first assessment.
-    expect(saveFirst.mock.calls.map(([id]: any[]) => id).sort()).toEqual(['high', 'open']);
+    expect(saveFirst.mock.calls.map(([id]: any[]) => id).sort()).toEqual(['high', 'open', 'vague']);
   });
 
   it('does not tell it the first verdict, and shows only the code that the claims cite', async () => {
@@ -651,7 +652,7 @@ describe('FR-VERIFY-002: let a second model decide about serious and open claims
   it('asks nobody again without a second model', async () => {
     const { outcomes, questions } = await check({ 'lab/model': first }, null);
 
-    expect(outcomes).toEqual({ high: ['valid', 1], low: ['valid', 1], open: ['unresolved', 1], advice: ['valid', 1] });
+    expect(outcomes).toEqual({ high: ['valid', 1], low: ['valid', 1], open: ['unresolved', 1], vague: ['unresolved', 1], advice: ['valid', 1] });
     expect(questions).toHaveLength(1);
   });
 });

@@ -48,7 +48,7 @@ const PROMPT_VERSIONS: Record<InferenceStage, string> = {
 /** Who answers the questions of a review. */
 export interface ReviewModels {
   model: string;
-  /** Checks serious and open claims again. Null if nobody does. */
+  /** Checks critical and high defects again. Null if nobody does. */
   checkModel: string | null;
 }
 

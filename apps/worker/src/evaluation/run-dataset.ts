@@ -13,7 +13,7 @@ export interface RunRequest {
   partition: Partition;
   experimentId: string;
   model: string;
-  /** Checks serious and open claims again. Only with candidatesFrom. */
+  /** Checks critical and high defects again. Only with candidatesFrom. */
   checkModel?: string | null;
   client: Pick<InferenceClient, 'ask'>;
   criteria: Criteria | null;

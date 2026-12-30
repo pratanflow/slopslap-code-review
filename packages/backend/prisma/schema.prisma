@@ -149,7 +149,7 @@ model ReviewedBundle {
   // How many claims were dropped because they cite code that the model did not see.
   unsupported   Int
   promptVersion String
-  // The model that reviewed it, and the one that checked its serious or open claims again. Null for older bundles.
+  // The model that reviewed it, and the one that checked its serious defects again. Null for older bundles.
   model         String?
   checkModel    String?
   // Identifies the code that the claims depend on. Null if a change of it could go unnoticed (FR-FEEDBACK-002).

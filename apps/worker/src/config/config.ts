@@ -32,7 +32,7 @@ export interface WorkerBaseConfig {
   /** The Docker image that records defects. It runs code under review, so it is null unless the operator wants that. */
   recorderImage: string | null;
   /**
-   * A second, usually better model of the same AI. It checks only serious and open claims again, because it costs more.
+   * A second, usually better model of the same AI. It checks only critical and high defects again, because it costs more.
    * Null if the operator does not want that.
    */
   checkModel: string | null;
