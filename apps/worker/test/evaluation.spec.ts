@@ -150,8 +150,8 @@ describe('smoke benchmark: verification of the same candidates', () => {
     // The verified pipeline also pays for the candidates.
     expect(after.report.resources).toMatchObject({ requests: 21, inputTokens: 2100 });
     expect(after.report.resources.cost).toBeCloseTo(0.21);
-    expect(after.report.resources.costPerPullRequest).toBeCloseTo(0.03);
-    expect(after.report.resources.costPerValidFinding).toBeCloseTo(0.05);
+    expect(after.report.resources.costPerPullRequest).toBeCloseTo(0.042);
+    expect(after.report.resources.costPerValidFinding).toBeCloseTo(0.07);
     expect(after.report.byLanguage.python).toMatchObject({
       references: 1,
       precision: { value: null },

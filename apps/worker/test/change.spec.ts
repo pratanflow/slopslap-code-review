@@ -18,7 +18,8 @@ describe('FR-REVIEW-001: disclose what the review cannot see', () => {
       describeFiles([
         file('src/pay.ts', { patch: PATCH }),
         file('src/new-name.ts', { status: 'renamed', changes: 0, previous_filename: 'src/old-name.ts' }),
-        file('package-lock.json', { changes: 41_563 }),
+        file('data.json', { changes: 41_563 }),
+        file('yarn.lock', { patch: PATCH }),
         file('logo.png', { status: 'added', changes: 0 }),
       ]),
     ).toEqual({
@@ -28,8 +29,10 @@ describe('FR-REVIEW-001: disclose what the review cannot see', () => {
         { path: 'src/pay.ts', status: 'modified', patch: PATCH },
         { path: 'src/new-name.ts', previousPath: 'src/old-name.ts', status: 'renamed', patch: '' },
       ],
+      skipped: [{ path: 'yarn.lock', patch: PATCH }],
       gaps: [
-        { reason: 'diff-too-large', path: 'package-lock.json' },
+        { reason: 'diff-too-large', path: 'data.json' },
+        { reason: 'generated-file', path: 'yarn.lock' },
         { reason: 'no-text-diff', path: 'logo.png' },
       ],
     });

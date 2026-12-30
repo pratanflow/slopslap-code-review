@@ -240,7 +240,7 @@ describe('NFR-SEC-006: keep credentials out of the review', () => {
 
   it('leaves out a sensitive file that was renamed', async () => {
     const file = { path: 'config.txt', previousPath: '.env', status: 'renamed', patch: '+A=SYNTHETIC-MARKER' };
-    const change = { baseSha: 'base', headSha: 'a', files: [file], gaps: [] };
+    const change = { baseSha: 'base', headSha: 'a', files: [file], skipped: [], gaps: [] };
     const revision = openFixture({ files: { 'config.txt': 'A=SYNTHETIC-MARKER' } });
     const input = await collectInput(change, revision, new AbortController().signal);
 

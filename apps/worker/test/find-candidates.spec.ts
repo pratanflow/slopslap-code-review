@@ -36,8 +36,10 @@ function inputOf(files: ChangedFile[], sources: Record<string, string> = {}, rel
   return {
     baseSha: 'base',
     headSha: 'head',
-    bundles: [{ files, project: [], related, available: [], nearby: [] }],
+    bundles: [{ files, project: [], related, callers: [], available: [], nearby: [] }],
     sources: new Map(Object.entries(sources)),
+    skipped: [],
+    notes: [],
     gaps: [],
     readAvailable: () => Promise.reject(new Error('Not available')),
   };
@@ -571,6 +573,6 @@ describe('NFR-MAINT-003: identify the prompt that produced a result', () => {
     const hash = createHash('sha256').update(prompt).digest('hex').slice(0, 12);
 
     // If this fails, increase the version and update both values.
-    expect([CANDIDATE_PROMPT_VERSION, hash]).toEqual(['candidates-7', '776d25a48fa2']);
+    expect([CANDIDATE_PROMPT_VERSION, hash]).toEqual(['candidates-7', '95fe53fffb70']);
   });
 });

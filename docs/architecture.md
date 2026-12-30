@@ -353,7 +353,7 @@ The worker and evaluation CLI share the following decision path. Production uses
 ```mermaid
 flowchart TD
     diff["Revision-scoped diff"] --> bundle["Group related changes"]
-    bundle --> context["Retrieve relevant code and requirements"]
+    bundle --> context["Retrieve relevant code, callers, and requirements"]
     context --> choose["Let the model choose up to five more files"]
     choose --> review["Generate candidate defects and advisories"]
     review --> verify{"Assess each candidate"}
@@ -385,9 +385,21 @@ One answer rarely covers everything, so the worker asks about code three times w
 
 The second and third question list the claims found so far. They are asked even if there are none. A claim at the same lines with the same category counts once. If one of these two answers is unusable, the others stand and the files count as reviewed. A document gets only the first question. The idea of another look comes from Alibaba OpenCodeReview. An earlier version [had one second look without a focus](experiments.md#smaller-groups-and-a-second-look).
 
+### Who uses the changed code
+
+A change can break code that it does not touch. The worker looks for this code without a model. It reads up to 40 of the closest files of a bundle, and up to 60 for a review, follows their imports, and keeps the files that import a changed file and also use a name that the change defines, changes, or removes. Up to four of these callers go into every request about the bundle, as excerpts, and the worker forgets the others. New files have no callers outside of the change, so nothing is read for them.
+
+This follows imports and names, not types. It misses a caller that is far away in the folder tree, that gets the code through another file, or whose language is not supported. The model can still ask for such a file by its name. On the nine pilot cases, four of 37 bundles have such callers.
+
+### Files that a tool writes
+
+Lock files, minified files, source maps, and files with a name such as `client.generated.ts` or `order_pb2.py` are not reviewed. The report names them, and they do not make a review partial. Only the name counts, because a comment in the reviewed code must not turn the review off. If a changed file imports one, it still appears as context.
+
+If a `package.json` changes, the worker compares its dependencies with the lock file of npm and adds each difference as a note to the request. A note is a hint for the model and never a finding by itself. Lock files of other package managers are not compared.
+
 ### Excerpts of long files
 
-The search shows files as a whole, because nobody knows yet which lines matter. With excerpts there too, it [found fewer known defects](experiments.md#excerpts-instead-of-full-files). The checks need less, because each claim names its lines. They show a long file as an excerpt, whether it is changed, imported, or chosen. The worker picks these lines without a model:
+The search shows files as a whole, because nobody knows yet which lines matter. If they do not fit, it shortens the unchanged files, and then the changed ones too, before it leaves out a file. Callers are always excerpts. With excerpts there too, it [found fewer known defects](experiments.md#excerpts-instead-of-full-files). The checks need less, because each claim names its lines. They show a long file as an excerpt, whether it is changed, imported, or chosen. The worker picks these lines without a model:
 
 - The functions or classes around the changed lines, and around the lines that a claim cites. One of more than 100 lines is shown only near those lines.
 - Definitions that the changed code uses, and up to three places per file that use a name that the change defines or removes. This is how callers and tests in those files appear.

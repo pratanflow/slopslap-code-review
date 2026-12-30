@@ -22,12 +22,14 @@ const UNSEEN: CoverageGap['reason'][] = [
  */
 export function hashContext(
   bundle: Bundle,
-  { baseSha, bundles, gaps }: Pick<ReviewInput, 'baseSha' | 'bundles' | 'gaps'>,
+  { baseSha, bundles, skipped, gaps }: Pick<ReviewInput, 'baseSha' | 'bundles' | 'skipped' | 'gaps'>,
 ): string | null {
-  if (gaps.some(({ reason }) => UNSEEN.includes(reason))) return null;
+  if (gaps.some(({ reason }) => UNSEEN.includes(reason)) || skipped.some(({ patch }) => patch === undefined)) return null;
   const files = bundles.filter((other) => isLinked(bundle, other)).flatMap((other) => other.files);
   const parts = files
     .map(({ path, previousPath, status, patch }) => JSON.stringify([path, previousPath ?? null, status, patch]))
+    // A lock file decides which version of a package the code gets.
+    .concat(skipped.map(({ path, patch }) => JSON.stringify([path, patch])))
     .sort();
   return createHash('sha256').update(JSON.stringify([baseSha, ...parts])).digest('hex');
 }

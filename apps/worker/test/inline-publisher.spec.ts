@@ -84,7 +84,7 @@ async function startReview(findings: object[], headSha = 'head'): Promise<Attemp
 const publish = (attempt: Attempt, diff = patch, during = signal) =>
   new InlinePublisher(prisma, new GitHubApp(config)).publish(
     attempt,
-    { bundles: [{ files: [{ path: 'src/pay.ts', status: 'modified', patch: diff }], project: [], related: [], available: [], nearby: [] }] },
+    { bundles: [{ files: [{ path: 'src/pay.ts', status: 'modified', patch: diff }], project: [], related: [], callers: [], available: [], nearby: [] }] },
     during,
   );
 const review = async (findings: object[], diff = patch) => publish(await startReview(findings), diff);

@@ -1,6 +1,10 @@
+import { posix } from 'node:path';
 import type { CoverageGap, RevisionFiles } from '@slopslap/backend';
-import type { Change, ChangedFile } from './change.js';
+import { findCallers } from './callers.js';
+import type { Change, ChangedFile, SkippedFile } from './change.js';
+import { isGenerated } from './generated.js';
 import { findImports, isCode, isUnsupportedCode } from './imports.js';
+import { compareWithLock, locateLockFile } from './lock-file.js';
 import { sortByCloseness } from './nearby.js';
 import { findProjectFiles } from './project-files.js';
 import { isSensitiveFile, redactSecrets } from './secrets.js';
@@ -8,6 +12,8 @@ import { isSensitiveFile, redactSecrets } from './secrets.js';
 /** Limits the requests to GitHub and the memory that one review uses. */
 const MAX_FILES = 100;
 const MAX_FILE_BYTES = 200_000;
+/** A lock file is only compared, so it never gets into a request. */
+const MAX_LOCK_FILE_BYTES = 5_000_000;
 const CONCURRENT_READS = 10;
 /** Limits what the list of names adds to every check. */
 const MAX_NEARBY = 300;
@@ -22,13 +28,22 @@ export interface Bundle {
   project: string[];
   /** Files that they import. If related changes were split, also the changed files that import them. */
   related: string[];
+  /** Unchanged files that import them and use what they change, as far as the worker found them. */
+  callers: string[];
   /** Files that the related files import. They are read only if a check asks for them. */
   available: string[];
   /**
-   * Other code of the repository, the most likely useful first. A caller, a test, or the other side of an interface is
-   * not imported by the change, so only the names are known here. They are read only if a check asks for them.
+   * Other code of the repository, the most likely useful first. Only the names are known here. They are read only if a
+   * model asks for them.
    */
   nearby: string[];
+}
+
+/** What a program found in a changed file. It is a hint, not a claim about a defect. */
+export interface ToolNote {
+  path: string;
+  line: number;
+  message: string;
 }
 
 /** Everything that a review may look at. Keep it in memory only (ADR 0015). */
@@ -36,8 +51,11 @@ export interface ReviewInput {
   baseSha: string;
   headSha: string;
   bundles: Bundle[];
-  /** The content of changed, project, and related files at the reviewed revision, by path. Without credentials. */
+  /** The content of changed, project, and related files, and of callers, at the reviewed revision, by path. Without credentials. */
   sources: Map<string, string>;
+  /** Changed files that no model sees, because a tool writes them. */
+  skipped: SkippedFile[];
+  notes: ToolNote[];
   gaps: CoverageGap[];
   /** Read an available file of any bundle at the reviewed revision, without credentials. */
   readAvailable(path: string): Promise<string>;
@@ -104,11 +122,11 @@ export async function collectInput(change: Change, revision: RevisionFiles, sign
   await read([...new Set([...imported.values()].flatMap((targets) => [...targets]))].filter((path) => isRelated(path) && !sources.has(path)));
 
   const canOffer = (path: string) =>
-    isCode(path) && !isSensitiveFile(path) && revision.sizes.get(path)! <= MAX_FILE_BYTES;
+    isCode(path) && !isSensitiveFile(path) && !isGenerated(path) && revision.sizes.get(path)! <= MAX_FILE_BYTES;
   const offerable = [...revision.sizes.keys()].filter(canOffer);
 
   const groups = groupByImport(files, imported).flatMap((group) => splitGroup(group, imported));
-  const bundles = groups.map((group) => {
+  const parts = groups.map((group) => {
     const own = group.map(({ path }) => path);
     const targets = new Set(own.flatMap((path) => [...(imported.get(path) ?? [])]));
     // Linked changes come first, because a defect often lies between two changed files.
@@ -126,6 +144,16 @@ export async function collectInput(change: Change, revision: RevisionFiles, sign
     const nearby = sortByCloseness(others, own, changed).slice(0, MAX_NEARBY);
     return { files: group, project, related, available, nearby };
   });
+  const found = await findCallers(parts, sources, revision, signal);
+  const bundles: Bundle[] = [];
+  for (const [i, part] of parts.entries()) {
+    const callers = found[i]!;
+    for (const [path, text] of callers) if (!sources.has(path)) sources.set(path, await redact(path, text));
+    const isOther = (path: string) => !callers.has(path);
+    bundles.push({ ...part, callers: [...callers.keys()], available: part.available.filter(isOther), nearby: part.nearby.filter(isOther) });
+  }
+  const notes = await compareLockFiles(changedPaths, sources, revision, redact);
+  signal.throwIfAborted();
   const allAvailable = new Set(bundles.flatMap(({ available, nearby }) => [...available, ...nearby]));
   for (const path of withSecrets) gaps.push({ reason: 'secret-hidden', path });
   return {
@@ -133,6 +161,8 @@ export async function collectInput(change: Change, revision: RevisionFiles, sign
     headSha: change.headSha,
     bundles,
     sources,
+    skipped: change.skipped,
+    notes,
     gaps,
     async readAvailable(path) {
       // The path can come from a model that read untrusted code, so allow nothing else (NFR-SEC-007).
@@ -140,6 +170,26 @@ export async function collectInput(change: Change, revision: RevisionFiles, sign
       return sources.get(path) ?? redactSecrets(path, await revision.read(path));
     },
   };
+}
+
+/** Check whether the changed package.json files match the lock files of npm. */
+async function compareLockFiles(
+  changed: string[],
+  sources: Map<string, string>,
+  revision: RevisionFiles,
+  redact: (path: string, text: string) => Promise<string>,
+): Promise<ToolNote[]> {
+  const notes: ToolNote[] = [];
+  for (const path of changed) {
+    const source = sources.get(path);
+    const found = posix.basename(path) === 'package.json' && source ? locateLockFile(path, (name) => revision.sizes.has(name)) : undefined;
+    if (!found || revision.sizes.get(found.lock)! > MAX_LOCK_FILE_BYTES) continue;
+    for (const { line, message } of compareWithLock(source!, await revision.read(found.lock), found.key)) {
+      // The address of a package can contain a token.
+      notes.push({ path, line, message: await redact(path, message) });
+    }
+  }
+  return notes;
 }
 
 /** Find the files of this revision that a file imports, and the imports that lead nowhere. */

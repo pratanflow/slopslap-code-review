@@ -11,18 +11,23 @@ const MAX_CHARACTERS = 180_000;
 /** Leaves room for the code. */
 const MAX_PROJECT_CHARACTERS = 30_000;
 const MAX_SELECTED_CHARACTERS = 60_000;
+const MAX_CALLER_CHARACTERS = 30_000;
 /** Kept for files that a check asked for, because a large bundle fills the limit above alone. */
 const MAX_REQUESTED_CHARACTERS = 100_000;
+
+const MAX_NOTES = 30;
 
 /** Explains the text of a bundle to a model. */
 export const READING_GUIDE = `How to read the message:
 - A section starts with "===". Every line of code has a prefix that ends with "|".
 - In a diff, "+" marks an added line, "-" a removed line, and a space an unchanged line. The numbers count the lines of the new version. Removed lines have no number.
 - "Not available" lists what is missing. "[REDACTED]" replaces a credential that was hidden on purpose. Neither is a defect.
+- "Notes from tools" lists what programs found in the changed files, one JSON object per line. The programs saw code that you may not see, such as a lock file. A note is a hint about its line, and often not a defect.
 - Files that are not shown may exist. Do not assume what they contain.`;
 
 /** Follows the guide above wherever a message can hold excerpts. */
-export const EXCERPT_GUIDE = `- An "Excerpt" shows the parts of a long file that are most likely to matter. "..." stands for lines that were left out. Leaving them out is not a defect. Do not assume what they contain.`;
+export const EXCERPT_GUIDE = `- An "Excerpt" shows the parts of a long file that are most likely to matter. "..." stands for lines that were left out. Leaving them out is not a defect. Do not assume what they contain.
+- A "Caller" is an unchanged file that imports the changed code and uses its names. It shows which values the code gets and what others expect from it. More callers may exist.`;
 
 /** One bundle as text for a model. */
 export interface BundleDescription {
@@ -34,7 +39,7 @@ export interface BundleDescription {
   /** The files of which the text shows only an excerpt. */
   shortened: string[];
   /** What did not fit. */
-  gaps: CoverageGap[];
+  gaps: Extract<CoverageGap, { path: string }>[];
 }
 
 export interface DescriptionOptions {
@@ -44,7 +49,9 @@ export interface DescriptionOptions {
   requested?: string[];
   /** Lines that an excerpt must show, because claims cite them. */
   cited?: LineRange[];
-  /** Show long files as a whole. A search needs that, because nobody knows yet which lines matter. */
+  /**
+   * Show long files as a whole, as far as they fit. A search needs that, because nobody knows yet which lines matter.
+   */
   isWhole?: boolean;
 }
 
@@ -52,20 +59,37 @@ export interface DescriptionOptions {
  * Describe a bundle, with the diffs first in case not everything fits. Paths are quoted and every line of code
  * starts with a prefix, so code cannot imitate the start of another section (NFR-SEC-007).
  */
-export function describeBundle(
-  { files, project, related }: Bundle,
-  { sources, gaps: known, bundles }: ReviewInput,
-  { selected = [], requested = [], cited = [], isWhole = false }: DescriptionOptions = {},
+export function describeBundle(bundle: Bundle, input: ReviewInput, options: DescriptionOptions = {}): BundleDescription {
+  const describe = (whole: Whole) => describeWith(bundle, input, options, whole);
+  if (!options.isWhole) return describe('none');
+  const all = describe('all');
+  if (all.gaps.length === 0) return all;
+  // An excerpt of every file says more than some whole files without the rest. The changed files matter most.
+  const changed = describe('changed');
+  return changed.gaps.some(({ path }) => bundle.files.some((file) => file.path === path)) ? describe('none') : changed;
+}
+
+/** Which files are shown without a look at their length. */
+type Whole = 'all' | 'changed' | 'none';
+
+function describeWith(
+  { files, project, related, callers }: Bundle,
+  { sources, gaps: known, bundles, skipped, notes }: ReviewInput,
+  { selected = [], requested = [], cited = [] }: DescriptionOptions,
+  whole: Whole,
 ): BundleDescription {
   const sections: string[] = [];
   const changed = new Set<string>();
   const shown = new Map<string, Set<number>>();
   const shortened = new Set<string>();
-  const gaps: CoverageGap[] = [];
+  const gaps: BundleDescription['gaps'] = [];
 
-  const paths = new Set([...files.map(({ path }) => path), ...project, ...selected, ...related, ...requested]);
+  const paths = new Set([...files.map(({ path }) => path), ...project, ...selected, ...related, ...callers, ...requested]);
   const missing = known.filter((gap) => !('path' in gap) || paths.has(gap.path));
   if (missing.length > 0) sections.push(`=== Not available ===\n${missing.map(quote).join('\n')}`);
+  const own = new Set(files.map(({ path }) => path));
+  const hints = notes.filter(({ path }) => own.has(path)).slice(0, MAX_NOTES);
+  if (hints.length > 0) sections.push(`=== Notes from tools ===\n${hints.map(quote).join('\n')}`);
   let size = sections.join().length;
   let limit = MAX_CHARACTERS;
 
@@ -85,7 +109,7 @@ export function describeBundle(
 
   const names = findNames(files, sources);
   const patches = new Map(files.map(({ path, patch }) => [path, patch]));
-  const addSource = (path: string, title: string, isFull = isWhole) => {
+  const addSource = (path: string, title: string, isFull: boolean) => {
     const source = sources.get(path);
     if (source === undefined) return;
     const options = {
@@ -100,8 +124,11 @@ export function describeBundle(
     } else if (lines) shortened.add(path);
   };
   const changedAnywhere = new Set(bundles.flatMap((bundle) => bundle.files.map(({ path }) => path)));
-  const addContext = (path: string, title: string, isFull = isWhole) =>
-    addSource(path, changedAnywhere.has(path) ? 'Changed file, reviewed separately' : title, isFull);
+  const notReviewed = new Set(skipped.map(({ path }) => path));
+  const addContext = (path: string, title: string, isFull = whole === 'all') => {
+    const isChanged = changedAnywhere.has(path) ? 'Changed file, reviewed separately' : undefined;
+    addSource(path, isChanged ?? (notReviewed.has(path) ? 'Generated file, changed too' : title), isFull);
+  };
 
   // Without a change to review, nothing needs context.
   if (changed.size === 0) return { text: sections.join('\n\n'), changed, shown, shortened: [], gaps };
@@ -110,10 +137,13 @@ export function describeBundle(
   for (const path of project) addContext(path, 'Project file', true);
   limit = Math.min(MAX_CHARACTERS, size + MAX_SELECTED_CHARACTERS);
   for (const path of selected) addContext(path, 'Requested file');
+  limit = Math.min(MAX_CHARACTERS, size + MAX_CALLER_CHARACTERS);
+  // Most of a caller has nothing to do with the change, also for a search.
+  for (const path of callers) addContext(path, 'Caller', false);
   limit = MAX_CHARACTERS;
   for (const { path, status } of files) {
     // The diff of a new file already shows all of it.
-    if (changed.has(path) && status !== 'added') addSource(path, 'Changed file');
+    if (changed.has(path) && status !== 'added') addSource(path, 'Changed file', whole !== 'none');
   }
   for (const path of related) addContext(path, 'Unchanged file');
   limit = Math.max(MAX_CHARACTERS, size + MAX_REQUESTED_CHARACTERS);

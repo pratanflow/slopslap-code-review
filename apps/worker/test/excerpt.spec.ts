@@ -152,8 +152,8 @@ describe('FR-REVIEW-001: show the code that matters to a change', () => {
 
 describe('FR-REVIEW-001: tell the model what an excerpt leaves out', () => {
   const input = (sources: Record<string, string>): ReviewInput => ({
-    ...{ baseSha: 'base', headSha: 'head', gaps: [], readAvailable: async () => '' },
-    bundles: [{ files: [changed], project: [], related: [], available: [], nearby: [] }],
+    ...{ baseSha: 'base', headSha: 'head', skipped: [], notes: [], gaps: [], readAvailable: async () => '' },
+    bundles: [{ files: [changed], project: [], related: [], callers: [], available: [], nearby: [] }],
     sources: new Map(Object.entries(sources)),
   });
 
@@ -169,5 +169,21 @@ describe('FR-REVIEW-001: tell the model what an excerpt leaves out', () => {
     expect(excerpt.shown.get('src/pay.ts')!.has(hidden)).toBe(false);
     expect(whole.text.startsWith(excerpt.text)).toBe(true);
     expect(whole.shown.get('src/pay.ts')!.has(hidden)).toBe(true);
+  });
+
+  it('shows whole files to a search, and shortens the other files first if not everything fits', () => {
+    const describeWith = (length: number, own = PAY) => {
+      const related = ['src/a.ts', 'src/b.ts'];
+      const long = `export function first() {\n${`  work(); // ${'-'.repeat(60)}\n`.repeat(length)}}\n`;
+      const review = input({ 'src/pay.ts': own, 'src/a.ts': long, 'src/b.ts': long });
+      const { text, shortened, gaps } = describeBundle({ ...review.bundles[0]!, related }, review, { isWhole: true });
+      expect(text.length).toBeLessThanOrEqual(180_000);
+      return { shortened, gaps };
+    };
+
+    expect(describeWith(100)).toEqual({ shortened: [], gaps: [] });
+    expect(describeWith(1_200)).toEqual({ shortened: ['src/a.ts', 'src/b.ts'], gaps: [] });
+    const huge = PAY + Array.from({ length: 60 }, (_, i) => filler(`more${i}`)).join('');
+    expect(describeWith(1_200, huge)).toEqual({ shortened: ['src/pay.ts', 'src/a.ts', 'src/b.ts'], gaps: [] });
   });
 });

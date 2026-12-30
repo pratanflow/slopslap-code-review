@@ -48,10 +48,13 @@ function inputOf(paths: string[], baseSha = 'base', available: string[] = []): R
       files: [{ path, status: 'added', patch: `@@ -0,0 +1 @@\n+${path}` }],
       project: [],
       related: [],
+      callers: [],
       available,
       nearby: [],
     })),
     sources: new Map(),
+    skipped: [],
+    notes: [],
     gaps: [],
     readAvailable: async () => 'more();\n',
   };

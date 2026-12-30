@@ -6,6 +6,8 @@ export type CoverageGap =
   | { reason: 'diff-too-large'; path: string }
   /** Usually a binary file. */
   | { reason: 'no-text-diff'; path: string }
+  /** A tool writes the file, such as a lock file, so nobody would correct it by hand. */
+  | { reason: 'generated-file'; path: string }
   /** There may be more files than GitHub lists. */
   | { reason: 'file-limit' }
   /** The repository has more files than GitHub lists, so imported files may be missing. */
@@ -32,6 +34,7 @@ const GAP_TEXTS: Record<Exclude<CoverageGap['reason'], 'review-failed'>, string>
   'change-not-reviewed': 'The change is too large for one request',
   'file-limit': 'The change has more files than GitHub lists, so some files may be missing here',
   'no-text-diff': 'No text to review, such as an image',
+  'generated-file': 'Not reviewed, because a tool writes the file',
   'sensitive-file': 'Not read, because the file is meant for credentials',
   'secret-hidden': 'Credentials in the file were hidden from the review',
   'file-too-large': 'Only the changed lines were read, because the file is too large',
@@ -53,6 +56,7 @@ const NOT_REVIEWED: CoverageGap['reason'][] = [
   'review-failed',
   'file-limit',
   'no-text-diff',
+  'generated-file',
   'sensitive-file',
 ];
 

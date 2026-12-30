@@ -14,11 +14,13 @@ const path = 'src/pay.ts';
 const input: ReviewInput = {
   baseSha: 'base',
   headSha: 'head',
-  bundles: [{ files: [{ path, status: 'added', patch: '' }], project: [], related: ['src/check.ts'], available: ['src/rules.ts'], nearby: [] }],
+  bundles: [{ files: [{ path, status: 'added', patch: '' }], project: [], related: ['src/check.ts'], callers: [], available: ['src/rules.ts'], nearby: [] }],
   sources: new Map([
     [path, 'export const pay = 1;'],
     ['src/check.ts', 'export const check = 2;'],
   ]),
+  skipped: [],
+  notes: [],
   gaps: [],
   readAvailable: async () => "import { z } from 'zod'; import { useState } from 'react'; export const rule = 3;",
 };
