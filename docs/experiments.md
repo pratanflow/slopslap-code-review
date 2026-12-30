@@ -525,7 +525,7 @@ The outcomes are those before findings are joined. The share of real defects lea
 - **It costs about a fifth more.** More claims get a second assessment, and the answers are longer.
 - **The verdicts vary more.** 75 of the 110 claims got the same verdict in all three runs, against 92 before.
 
-**Next.** Ask again if the answers about a defect are missing, instead of treating it as uncertain.
+After these runs, the worker was changed to ask once more if the answers about a confirmed defect are missing. The prompt stayed the same. This is not measured yet.
 
 ### Documentation progress
 

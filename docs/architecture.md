@@ -390,10 +390,12 @@ For every defect, the model first writes down how the trigger reaches the faulty
 | Question | Answer | Result of a valid verdict |
 | --- | --- | --- |
 | Can the trigger happen in this project? | `shown` | Stays valid |
-| | `unlikely`, `unknown`, or no answer | Uncertain, so further files or a person decide |
+| | `unlikely` or `unknown` | Uncertain, so further files or a person decide |
 | | `impossible` | Invalid |
 | Did the change cause it? | `older` | Invalid |
 | Does anything go wrong? | `none` | Invalid |
+
+If the model confirms a defect but leaves out one of the answers, the worker asks about this claim alone, once. If the trigger is missing again, the claim counts as uncertain.
 
 Advisories have no trigger, so this does not apply to them. The answers are not saved in the database, but the evaluation records them.
 

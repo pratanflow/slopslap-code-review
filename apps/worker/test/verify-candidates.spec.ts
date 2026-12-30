@@ -492,13 +492,50 @@ describe('FR-VERIFY-001: a confirmed defect must be able to happen', () => {
     ['nothing goes wrong', { harm: 'none' }, 'invalid'],
     ['it needs several rare events', { trigger: 'unlikely' }, 'unresolved'],
     ['its callers are not shown', { trigger: 'unknown' }, 'unresolved'],
-    ['nothing was said about the trigger', { trigger: null }, 'unresolved'],
     ['nothing was said about its age', { origin: 'unknown' }, 'valid'],
   ])('does not simply trust the verdict if %s', async (_, checks, outcome) => {
     const { result } = await verify([{ ...valid, ...checks }]);
 
     expect(result).toMatchObject({ outcome, evidence: valid.evidence, checks });
     expect(result.question !== null).toBe(outcome === 'unresolved');
+  });
+
+  const blank = { path: null, trigger: null, origin: null, harm: null };
+
+  it.each(['trigger', 'origin', 'harm'])('asks once more if the answer leaves out the %s', async (name) => {
+    const { result, contents } = await verify([{ ...valid, [name]: null }, valid]);
+
+    expect(contents).toHaveLength(2);
+    expect(contents[1]).toBe(contents[0]);
+    expect(result).toMatchObject({ outcome: 'valid', assessments: 1 });
+  });
+
+  it('leaves the decision to a person if the next answer is just as incomplete or unusable', async () => {
+    for (const next of [{ ...valid, ...blank }, new UnusableAnswerError(usageOf('gen'))]) {
+      const { result, contents } = await verify([{ ...valid, ...blank }, next]);
+      expect(contents).toHaveLength(2);
+      expect(result).toMatchObject({ outcome: 'unresolved', assessments: 1 });
+    }
+  });
+
+  it('does not ask again if the claim is refuted or uncertain anyway', async () => {
+    expect((await verify([{ ...invalid, ...blank }], { fixture: guardInAnotherFile })).result.outcome).toBe('invalid');
+    expect((await verify([{ ...uncertain, ...blank, neededFiles: [] }])).result.outcome).toBe('unresolved');
+  });
+
+  it('asks alone about a claim with missing answers, and keeps the other verdicts', async () => {
+    const questions: string[][] = [];
+    const ask = async (question: Question<any>) => {
+      const names = readClaims(question.content).map(({ claim }) => claim);
+      questions.push(names);
+      const answer = answerClaims(question.content, (claim) => ({ ...valid, ...(names.length > 1 && claim === 'B' && blank) }));
+      return { answer: question.answer.parse(answer), usage: usageOf(`gen-${questions.length}`) };
+    };
+    const claims = ['A', 'B', 'C'].map((claim) => ({ id: claim, candidate: { ...defect, claim }, first: null }));
+    const { results } = await verifyAll(claims, await read(distantGuard), ask);
+
+    expect(questions).toEqual([['A', 'B', 'C'], ['B']]);
+    expect(Object.values(results).map(({ outcome }) => outcome)).toEqual(['valid', 'valid', 'valid']);
   });
 
   it('reads the callers before it leaves the decision to a person', async () => {

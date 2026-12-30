@@ -61,7 +61,11 @@ export interface VerificationSteps {
   saveFailure(id: string, error: unknown): Promise<void>;
 }
 
-type Checked = VerdictAnswer & { checks: DefectChecks | null };
+type Checked = VerdictAnswer & {
+  checks: DefectChecks | null;
+  /** The model confirmed a defect but left out why, so the verdict cannot be trusted yet. */
+  isIncomplete?: boolean;
+};
 
 /** An uncertain claim, and the further files that could settle it. */
 interface Unsettled {
@@ -115,31 +119,39 @@ export async function verifyCandidates(
       if (!claim || verdicts.has(claim)) continue;
       const checks = 'severity' in claim.candidate ? { trigger, origin, harm } : null;
       const checked = checks ? applyChecks(verdict, checks) : verdict;
-      verdicts.set(claim, { ...requireEvidence(checked, description), checks });
+      const isIncomplete = verdict.verdict === 'valid' && checks !== null && Object.values(checks).includes(null);
+      verdicts.set(claim, { ...requireEvidence(checked, description), checks, isIncomplete });
     }
     if (verdicts.size === 0) throw new UnusableAnswerError(usage);
     return verdicts;
   }
 
-  /** Assess a group. Ask alone about each claim that got no usable verdict, so that it does not suffer from the others. */
+  /**
+   * Assess a group. Ask alone about each claim that got no usable or only an incomplete verdict, so that it does not
+   * suffer from the others. This happens once. An incomplete verdict counts if the next answer is no better.
+   */
   async function assessAll(
     group: OpenClaim[],
     description: BundleDescription,
     files: string[],
     settle: (claim: OpenClaim, result: Checked | { error: unknown }) => Promise<void>,
+    incomplete?: Checked,
   ): Promise<void> {
     let verdicts = new Map<OpenClaim, Checked>();
     try {
       verdicts = await assess(group, description, files);
     } catch (error) {
+      if (error instanceof UnusableAnswerError && incomplete) return settle(group[0]!, incomplete);
       if (!(error instanceof UnusableAnswerError) || group.length === 1) {
         for (const claim of group) await settle(claim, { error });
         return;
       }
     }
-    for (const [claim, verdict] of verdicts) await settle(claim, verdict);
+    const isDone = (verdict?: Checked) => verdict !== undefined && (!verdict.isIncomplete || incomplete !== undefined);
+    for (const [claim, verdict] of verdicts) if (isDone(verdict)) await settle(claim, verdict);
     for (const claim of group) {
-      if (!verdicts.has(claim)) await assessAll([claim], description, files, settle);
+      const verdict = verdicts.get(claim);
+      if (!isDone(verdict)) await assessAll([claim], description, files, settle, verdict);
     }
   }
 
@@ -156,7 +168,7 @@ export async function verifyCandidates(
   const assessFirst = async (group: OpenClaim[]) => {
     await assessAll(group, base, offered, async (claim, result) => {
       if ('error' in result) return steps.saveFailure(claim.id, result.error);
-      const { checks: _, ...answer } = result;
+      const { checks: _, isIncomplete: __, ...answer } = result;
       if (answer.verdict === 'uncertain') await steps.saveFirst(claim.id, answer);
       await continueWith(claim, result);
     });
