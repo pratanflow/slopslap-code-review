@@ -673,9 +673,9 @@ Limits: a correct finding that is not on Martian's list counts as wrong, for eve
 
 #### A check that looks up names
 
-`verdict-8` changes the check because of the result above. **Its effect is not measured yet**, because a run costs money.
+`verdict-8` changes the check because of the result above. It found more real defects at the same precision.
 
-To find out why the check loses real defects, we read its answers on 25 of the 50 pull requests, together with the expected findings. The other 25 stay unread, so that a later run on them is a fair test. In the 25, the check left 120 defects open, and 20 of them match an expected finding. What we saw:
+To find out why the check loses real defects, we read its answers on 25 of the 50 pull requests, together with the expected findings. The other 25 stayed unread, so that a run on them was a fair test. In the 25, the check left 120 defects open, and 20 of them match an expected finding. What we saw:
 
 - **The answer was often elsewhere in the code.** Many open questions ask what a function returns or who calls it. The check could only choose files by their names, and in Java, Go, and Ruby it was offered none. There, 39 of 44 open claims ended after one assessment.
 - **It asked about things that nobody has to look up**, such as whether a behavior was intended or how a known library works.
@@ -683,7 +683,27 @@ To find out why the check loses real defects, we read its answers on 25 of the 5
 
 Now an uncertain check can [name functions and classes](architecture.md#names-that-a-check-looks-up), which the worker looks up, and files in all languages can be chosen. The prompt says when a claim is not uncertain, and asks for the old line before it accepts that a defect is older.
 
-A test without a model took the names in the saved questions and looked them up. It found new code for 89 of the 120 open defects, and for 15 of the 20 that match an expected finding. This says that the check gets more to read, not that it judges better. The change can also confirm more wrong claims, and more claims get a second assessment, so it costs somewhat more.
+A test without a model took the names in the saved questions and looked them up. It found new code for 89 of the 120 open defects, and for 15 of the 20 that match an expected finding. This says that the check gets more to read, not that it judges better.
+
+**Result on the other 25 pull requests.** On 2026-12-30, `verdict-8` checked the same 233 claims that `verdict-7` had checked. It is one run. Claude Haiku 5.5 had already compared every claim with the expected findings, so both checks are scored by the same judgments.
+
+| Confirmed defects | `verdict-7` | `verdict-8` |
+| --- | --- | --- |
+| Precision | 36.9% | 37.1% |
+| Recall | 30.0% | 41.2% |
+| F1 | 33.1 | 39.1 |
+| Expected findings reported, of 80 | 24 | 33 |
+| Wrong reports | 41 | 56 |
+| Defects left open, and how many match an expected finding | 123 (25) | 68 (15) |
+| Defects refuted, and how many match an expected finding | 20 (3) | 52 (5) |
+| Claims with a second assessment | 38 | 102 |
+| Input and output tokens of the check | 3.7 and 0.26 million | 7.4 and 0.61 million |
+
+- **The gain is probably real, but its size is uncertain.** Drawing the 25 pull requests again at random gives a difference in F1 between 1 and 12 in 95% of the cases.
+- **The precision did not improve.** The check confirms more, and right as often as before.
+- **It uses twice as many tokens.** At list prices without caching, that is about two cents more for each pull request.
+
+Limits: `verdict-7` ran through OpenRouter and `verdict-8` through Claude Code 2.1.358 with the same model, because no credit was left. Different defaults, such as how long the model thinks, may explain a part of the difference. The scores do not come from a judge that also scored the other tools, so they give no new rank.
 
 ### Documentation progress
 
