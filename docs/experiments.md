@@ -494,15 +494,38 @@ The last two rows cover the 60 defects that `verdict-3` confirmed, so its own nu
 - **The verdicts vary a little.** 92 of the 110 claims got the same verdict in all three runs. `verdict-3` ran only once, so its own variation is unknown.
 - **OpenRouter answers 402 without credit.** `2026-12-30T06-22-06-fbf091` and `2026-12-30T06-28-58-6f13fc` stopped in the third case for this reason, and are not counted. The worker records `rejected` and does not say why. The unexplained failure of `2026-12-28T14-06-19-b33d38` may have had the same cause, because OpenRouter also sends this answer while too many requests are running for the credit that is left.
 
-**Next.** Compare the stricter check with these three runs.
-
 #### Stricter checks and joined findings
 
-**Status** — Implemented. Not measured yet.
+**Status** — Three complete runs. Provisional.
 
 A model read the 27 wrong or unhelpful claims that `verdict-3` confirmed. In most of them, nothing in the project can trigger the problem. Others are only advice, older than the change, intended, or need several rare failures at once. `verdict-5` therefore asks for the path of the trigger, its likelihood, the origin of the problem, and its harm, and [the worker applies the answers](architecture.md#what-a-confirmed-defect-needs). `duplicates-1` joins findings that [repeat each other](architecture.md#findings-that-repeat-each-other).
 
 A run records the outcome of each claim apart from the claim that it repeats, so one run shows the effect of both. The rules were written after reading the same claims that will measure them, so a better result here does not show that they work on other pull requests.
+
+`2026-12-30T06-59-37-fc6cc1`, `2026-12-30T07-10-55-6e154c`, and `2026-12-30T07-22-14-a9be55` check the same 110 candidates as the three runs above.
+
+| Measure | `verdict-4`, three runs | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- | --- |
+| Confirmed, of 92 defects | 66, 70, 67 | 60 | 59 | 59 |
+| Unresolved | 23, 20, 21 | 26 | 27 | 27 |
+| Refuted | 3, 2, 4 | 6 | 6 | 6 |
+| Still confirmed, of 33 real defects | 32, 32, 31 | 30 | 29 | 32 |
+| Still confirmed, of 27 wrong or unhelpful claims | 23, 25, 25 | 18 | 17 | 16 |
+| Real, of the confirmed defects with a decision | 58%, 56%, 55% | 63% | 63% | 67% |
+| Requests | 38, 43, 40 | 54 | 48 | 53 |
+| Cost | $0.21, $0.23, $0.23 | $0.29 | $0.23 | $0.29 |
+
+The outcomes are those before findings are joined. The share of real defects leaves out 11 to 13 confirmed defects per run that nobody decided about, so it is no precision of the whole pipeline.
+
+- **Fewer wrong claims get through.** On average 17 of 27 stay confirmed, against 24 before. The ranges of the three runs do not overlap.
+- **Most wrong claims still pass.** For nearly all of them, the model answers that the trigger is shown, the change caused it, and the harm is real. The questions help only when the model notices the problem.
+- **Some real defects need a person.** On average 30 of 33 stay confirmed, against 32 before. The others became unresolved. None was refuted, and each was confirmed in at least one run.
+- **Missing answers cost real defects.** Sometimes the model leaves all three answers empty for a defect, and the worker then treats a valid verdict as uncertain. This is why three of the four real defects of run 2 were not confirmed.
+- **Joining is cheap and changes little.** It joined three or four pairs per run for $0.005. On reading, all of them report the same problem. Only run 3 hid confirmed defects: two, of which one repeats a wrong claim and one a real one.
+- **It costs about a fifth more.** More claims get a second assessment, and the answers are longer.
+- **The verdicts vary more.** 75 of the 110 claims got the same verdict in all three runs, against 92 before.
+
+**Next.** Ask again if the answers about a defect are missing, instead of treating it as uncertain.
 
 ### Documentation progress
 
