@@ -491,6 +491,15 @@ A dataset is a folder:
 
 The files are code of other people. Do not install or run it because of this evaluation.
 
+##### Test on pull requests that nobody used before
+
+All prompts and rules were written while looking at the nine pilot cases, so results on them look better than they would elsewhere. Only new cases with labels from a person can show how good a review is. This needs a person, because labels from a model can share its mistakes.
+
+1. Choose about 20 to 30 merged pull requests of repositories that are not in `sources.jsonl`, half of them in Python. Their license must permit the use. Do not run Slopslap on them yet.
+2. Create a new folder next to `pilot`. Describe each one in its `sources.jsonl` in the same form as there, run `evaluate collect` on the folder, and copy each case with its checksum into `cases.jsonl`, with the partition `final`.
+3. Read each change, and write the defects that you find into `labels.jsonl` before you see any report. Later fixes and review comments help.
+4. Fix the goals in a file for `--criteria` before the first run ([NFR-AI-001](requirements.md#nfr-ai-001--define-quality-criteria-before-final-evaluation)). Then run and score both versions once, and do not change a prompt because of the result. Otherwise, the cases become development material.
+
 These rules come from [NFR-MAINT-001](requirements.md#nfr-maint-001--keep-requirements-and-tests-traceable) and [NFR-MAINT-002](requirements.md#nfr-maint-002--make-behavior-repeatable-without-live-services).
 
 ## 7. Troubleshooting
@@ -674,9 +683,8 @@ A local worker read a [test pull request](https://github.com/slopslap-perm-lab/p
 ### Limits
 
 - Redaction recognizes common formats and names. It cannot find every credential.
-- The review reads the files that the change imports directly, and files with the rules and packages of the project. The model can choose up to five more code files before it looks for defects, and up to three more for a check that stays uncertain. It must guess from the name, and it sees at most 300 names. A check sees only [an excerpt of a long file](architecture.md#excerpts-of-long-files), which can hide what matters. A document other than `AGENTS.md` and `CLAUDE.md` is not read unless the pull request changes it.
+- The review reads the files that the change imports directly, up to four files that [use the changed code](architecture.md#who-uses-the-changed-code), and files with the rules and packages of the project. The model can choose up to five more code files before it looks for defects, and up to three more for a check that stays uncertain. It must guess from the name, and it sees at most 300 names. A check sees only [an excerpt of a long file](architecture.md#excerpts-of-long-files), which can hide what matters. A document other than `AGENTS.md` and `CLAUDE.md` is not read unless the pull request changes it.
 - Imports are followed in TypeScript, JavaScript, and Python. Workspace packages and custom path aliases count as external.
-- Coverage gaps are not saved or shown yet.
 
 Live reviews read selected files ([ADR 0015](adr/0015-selective-retrieval-for-live-reviews.md)). Offline evaluation keeps full clones ([ADR 0011](adr/0011-full-clones-for-offline-review.md)).
 
