@@ -5,14 +5,13 @@
 #   checks      Typecheck, test, and build
 #   images      Build the images and start them
 #   installer   Install, update, and uninstall on a new machine
-#   kubernetes  Release to a local cluster
 set -eu
 
 base=$1
-checks=false images=false installer=false kubernetes=false
+checks=false images=false installer=false
 
 if [ "$base" = all ]; then
-  base='' checks=true images=true installer=true kubernetes=true
+  base='' checks=true images=true installer=true
 elif [ "$base" = none ]; then
   base=''
 else
@@ -22,13 +21,12 @@ else
   while IFS= read -r file; do
     case $file in
       '' | docs/* | *.md) ;;
-      .github/* | scripts/ci-changes.sh) all_packages=yes checks=true images=true installer=true kubernetes=true ;;
-      Dockerfile | .dockerignore) images=true installer=true kubernetes=true ;;
-      deploy/linux/* | scripts/installer-test.sh) installer=true ;;
+      .github/* | scripts/ci-changes.sh) all_packages=yes checks=true images=true installer=true ;;
+      Dockerfile | .dockerignore) images=true installer=true ;;
+      deploy/linux/* | scripts/installer-test.sh | scripts/fixtures/*) installer=true ;;
       # The installer test updates to a version with another migration.
       packages/backend/prisma/*) checks=true images=true installer=true ;;
-      deploy/kubernetes/* | scripts/kubernetes-test.sh | scripts/release.sh | scripts/restore.sh) kubernetes=true ;;
-      apps/api/bench/* | apps/api/vitest.rehearsal.config.ts) checks=true kubernetes=true ;;
+      apps/api/bench/* | apps/api/vitest.rehearsal.config.ts) checks=true ;;
       scripts/docker-smoke.sh) images=true ;;
       scripts/recorder-smoke.sh) images=true installer=true ;;
       apps/* | packages/*) checks=true images=true ;;
@@ -41,4 +39,4 @@ FILES
   [ -z "$all_packages" ] || base=''
 fi
 
-printf '%s\n' "base=$base" "checks=$checks" "images=$images" "installer=$installer" "kubernetes=$kubernetes"
+printf '%s\n' "base=$base" "checks=$checks" "images=$images" "installer=$installer"

@@ -10,7 +10,6 @@
 ![NestJS](https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-8-FF4438?logo=redis&logoColor=white)
-![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?logo=kubernetes&logoColor=white)
 
 [Features](#features) · [Install](#install) · [Architecture](#architecture) · [Tech stack](#tech-stack) · [Engineering highlights](#engineering-highlights) · [Evaluation](#evaluation) · [Development](#development)
 
@@ -130,14 +129,14 @@ The [architecture document](docs/architecture.md) covers the data model, workflo
 | **Background jobs** | Redis 8, BullMQ, Bull Board | Retries, concurrency, and queue inspection |
 | **AI** | OpenRouter, measured with Claude Haiku 5.5. Also installed Claude Code or Codex | Models can be changed. OpenRouter enforces zero-retention routing |
 | **Integrations** | GitHub App, Better Auth, Resend | Least-privilege repository access, sign-in, and alert emails |
-| **Infrastructure** | Docker Compose, systemd, Kubernetes, Kustomize, kind | One-command installation, and releases that can be rehearsed locally |
-| **Quality** | Vitest, GitHub Actions, pnpm workspaces | Tests against real PostgreSQL and Redis, and image and cluster checks in CI |
+| **Infrastructure** | Docker Compose, systemd, Caddy | One-command installation on one Linux machine, and updates that can go back |
+| **Quality** | Vitest, GitHub Actions, pnpm workspaces | Tests against real PostgreSQL and Redis, and image and installer checks in CI |
 
 ## Engineering highlights
 
 **Reliability**
 - A [transactional outbox](docs/adr/0008-redis-and-bullmq.md) saves the review and its job together, so an accepted review survives a Redis outage.
-- Workers hold leases and save checkpoints. In a [rehearsal](docs/setup.md#18-m12-evidence) that killed both workers, all 10 interrupted reviews continued after about 60 seconds, without a duplicate comment.
+- Workers hold leases and save checkpoints. [CI kills the worker](docs/setup.md#kill-the-worker) during reviews and checks that they continue, without a duplicate comment.
 - Updates save a backup and migrate the database first. If something fails, the previous version keeps running. [CI installs, breaks, restores, and removes](docs/setup.md#installer) Slopslap on a new machine.
 
 **Security and privacy**
@@ -148,7 +147,7 @@ The [architecture document](docs/architecture.md) covers the data model, workflo
 
 **Process**
 - More than 1,000 automated tests cover the API, worker, and dashboard.
-- [26 architecture decision records](docs/adr/) explain the options considered and their costs.
+- [27 architecture decision records](docs/adr/) explain the options considered and their costs.
 - [Requirements](docs/requirements.md) have IDs that link them to milestones and tests.
 
 ## Evaluation
@@ -208,7 +207,7 @@ apps/
   web/        Next.js dashboard
 packages/
   backend/    Prisma schema, migrations, shared rules, and backups
-deploy/       Installer for Linux, and Kubernetes manifests
+deploy/       Installer for Linux
 docs/         Product, architecture, decisions, and experiments
 ```
 

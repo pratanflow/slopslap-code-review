@@ -27,8 +27,6 @@ export const markerOf = (repository: number) => `confidential-${repository}-end`
 const hash = (text: string) => createHash('sha1').update(text).digest('hex');
 
 export interface SimulationOptions {
-  /** The address to listen on. */
-  host?: string;
   failureRate?: number;
   /** How many times longer the model takes. */
   slowness?: number;
@@ -68,7 +66,7 @@ export class SimulatedServices {
   }
 
   async start(): Promise<string> {
-    await new Promise<void>((resolve) => this.server.listen(0, this.options.host ?? '127.0.0.1', resolve));
+    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve));
     return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
   }
 

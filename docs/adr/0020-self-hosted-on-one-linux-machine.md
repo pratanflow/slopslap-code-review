@@ -41,7 +41,7 @@ The worker is the only part that calls a model, so only the worker has to run ou
 
 ## Consequences
 
-- This replaces ADR 0010. The hosted beta is not planned any more. The Kubernetes files stay as a tested example and are not needed for an installation.
+- This replaces ADR 0010. The hosted beta is not planned any more. The Kubernetes files stayed as a tested example until [ADR 0027](0027-remove-kubernetes.md) deleted them.
 - Each installation holds its own data. The maintainer operates nothing for users and sees none of their reviews.
 - The worker has the rights of the user. [ADR 0021](0021-use-installed-ai-tools.md) limits what the AI tools may do.
 - The user is responsible for the machine, its disk encryption, and copies of the backups.

@@ -58,10 +58,10 @@ sed 's/^CMD \["node", "dist\/main.js"\]/CMD ["false"]/' Dockerfile >"$work/Docke
 archive first
 archive failing "$migrations/29990101000000_test/migration.sql" "$work/failing.sql"
 archive broken Dockerfile "$work/Dockerfile"
-archive next "$migrations/29990101000000_test/migration.sql" deploy/kubernetes/rehearsal-next/migration.sql
-archive broken-next "$migrations/29990101000000_test/migration.sql" deploy/kubernetes/rehearsal-next/migration.sql \
+archive next "$migrations/29990101000000_test/migration.sql" scripts/fixtures/next-migration.sql
+archive broken-next "$migrations/29990101000000_test/migration.sql" scripts/fixtures/next-migration.sql \
   Dockerfile "$work/Dockerfile"
-archive last "$migrations/29990101000000_test/migration.sql" deploy/kubernetes/rehearsal-next/migration.sql
+archive last "$migrations/29990101000000_test/migration.sql" scripts/fixtures/next-migration.sql
 
 node -e "require('node:net').createServer().listen(4402, '127.0.0.1')" &
 blocker=$!

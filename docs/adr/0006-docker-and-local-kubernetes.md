@@ -1,6 +1,6 @@
 # ADR 0006 — Package applications with Docker and practice Kubernetes locally
 
-**Status** — Accepted  
+**Status** — Accepted for Docker. [ADR 0027](0027-remove-kubernetes.md) ends the local practice with Kubernetes.  
 **Date** — 2026-12-19
 
 ## Context

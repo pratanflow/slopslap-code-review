@@ -1,6 +1,6 @@
 # Slopslap Development Setup
 
-Run the dashboard, API, and worker from a clean checkout. No production credentials or Kubernetes cluster is needed.
+Run the dashboard, API, and worker from a clean checkout. No production credentials are needed.
 
 This guide is for development. To use Slopslap, read [how to install it](install.md).
 
@@ -48,8 +48,7 @@ CI only runs what a change can affect. `scripts/ci-changes.sh` has the rules.
 | Documentation | Nothing |
 | A package | The same `pnpm` commands for this package and those that depend on it, and the images |
 | `deploy/linux` or its test | The installer test |
-| `deploy/kubernetes` or its scripts | The release to Kubernetes |
-| `Dockerfile` | The images, the installer test, and the release to Kubernetes |
+| `Dockerfile` | The images and the installer test |
 | The workflow itself | Everything |
 
 After a merge, nothing runs again if a branch with exactly the same files has passed. Everything runs once a week, and with **Run workflow** on GitHub.
@@ -249,73 +248,20 @@ sh scripts/docker-smoke.sh dev
 
 The smoke test uses ports 13000 and 13001. It prints five `ok:` lines and removes its containers when it finishes. The image `slopslap-operations` migrates, backs up, and restores the database.
 
-### Try a release in Kubernetes
+### Kill the worker
 
-With [kind](https://kind.sigs.k8s.io/) and [kubectl](https://kubernetes.io/docs/tasks/tools/), the same images run in a local cluster. No account or cloud provider is needed.
-
-```sh
-sh scripts/kubernetes-test.sh
-```
-
-The script creates the cluster `slopslap-test`, releases Slopslap to it, checks the result, and deletes the cluster. If the cluster exists already, the script uses and keeps it. No other cluster is changed.
-
-To rehearse releases and failures as well, run `pnpm install` and `pnpm build`, and then:
+This starts the built API and worker with a simulated GitHub and model, kills the worker during five reviews, and starts it again. Each review must continue within 300 seconds and publish one summary. It needs the local PostgreSQL and Redis, takes about a minute and a half, and costs nothing. CI runs it after the tests.
 
 ```sh
-sh scripts/kubernetes-test.sh --rehearse
+pnpm build
+pnpm --filter @slopslap/api rehearse
 ```
-
-While simulated reviews run, this releases a version with a new migration, rolls it back, kills all workers, and restores a backup into a new database. It takes about four minutes more and costs nothing. CI runs it if the files for Kubernetes changed, and once a week.
 
 ### Publish a release
 
 Installations only offer an update after a [GitHub release](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) is published ([ADR 0023](adr/0023-update-from-the-dashboard.md)). Wait until CI has passed on `main`, and create the release from that commit with a new tag, such as `v0.2.0`. The title and the notes appear in the dashboard as plain text. Drafts and pre-releases are not offered.
 
 If a version changes the files of systemd in `deploy/linux/slopslap.sh`, say in the notes that it needs `slopslap update` in a terminal.
-
-### Deploy to Kubernetes
-
-The hosting for the beta is not chosen yet. [ADR 0019](adr/0019-kustomize-and-migration-first-releases.md) explains how releases work. Every environment is an overlay of [`deploy/kubernetes/base`](../deploy/kubernetes/base), like [`local`](../deploy/kubernetes/local), and provides:
-
-| Object | Content |
-| --- | --- |
-| Namespace | With the label `pod-security.kubernetes.io/enforce=restricted` |
-| ConfigMap `slopslap` | `API_URL`, `WEB_URL`, `GITHUB_APP_ID`, `REVIEW_MODEL`, and optionally `OPERATOR_GITHUB_IDS`, `ALERT_EMAIL_FROM`, and `ALERT_EMAIL_TO`. If they change, the next release restarts the apps. |
-| Secret `slopslap-storage` | `DATABASE_URL`, `REDIS_URL` |
-| Secret `slopslap-api` | `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`, and optionally `RESEND_API_KEY` |
-| Secret `slopslap-worker` | `OPENROUTER_API_KEY` |
-| Secret `slopslap-github-app` | The file `private-key.pem` |
-| ConfigMap `slopslap-backup` | The file `backup-public.pem` from [Back up the database](#back-up-the-database) |
-| Images | The version of each of the four images |
-
-Create the secrets with `kubectl create secret`, and never save them in the repository. After changing one, restart the apps with `kubectl rollout restart deployment`.
-
-```sh
-sh scripts/release.sh <overlay directory>
-```
-
-The command migrates the database, replaces the apps one by one, and waits until they are ready. If the migration fails, the running version stays. It changes the cluster that `kubectl` is connected to, so check `kubectl config current-context` first.
-
-Old and new containers run together during a release. The cluster needs free processors and memory for at least one more container of each app: 0.45 processors and 1 GiB. Otherwise the release waits and fails after 10 minutes.
-
-**Roll back.** Release the overlay of the earlier version. Migrations stay, so this works only if they kept the earlier version working.
-
-**Backups.** The CronJob `backup` saves an encrypted backup every day at 03:17 UTC in the volume `backups`. To save one now, for example before a release:
-
-```sh
-kubectl -n <namespace> create job backup-now --from cronjob/backup
-kubectl -n <namespace> logs -f job/backup-now
-```
-
-The log ends with the name of the file. Nobody is told if a backup fails, so check `kubectl get jobs` until monitoring exists.
-
-**Restore.** Create an empty database, and run this where you keep the private key:
-
-```sh
-DATABASE_URL=<new database> BACKUP_PASSPHRASE=<passphrase> sh scripts/restore.sh <namespace> <file name> <path>/backup-private.pem
-```
-
-The command stops the API and the worker, restores the backup, and starts them with the new database. The private key is in the cluster only during this time. Everything since the backup is lost, and everybody must sign in again.
 
 ## 6. Add a test
 
@@ -1077,11 +1023,11 @@ The 763 questions used 4.9 million input and 0.8 million output tokens and cost 
 
 ## 18. M12 evidence
 
-Results so far for [M12](roadmap.md#m12--operate-a-recoverable-kubernetes-early-beta), recorded on 2026-12-28. The milestone is open.
+Results so far for [M12](roadmap.md#m12--operate-a-recoverable-kubernetes-early-beta), recorded on 2026-12-28. The milestone was stopped, and [ADR 0027](adr/0027-remove-kubernetes.md) deleted the Kubernetes files and scripts that this section names.
 
 ### Automated checks
 
-CI releases the four images to a new kind cluster with `scripts/kubernetes-test.sh`.
+CI released the four images to a new kind cluster with `scripts/kubernetes-test.sh`.
 
 | Result | Check |
 | --- | --- |
@@ -1093,7 +1039,7 @@ CI releases the four images to a new kind cluster with `scripts/kubernetes-test.
 
 ### Rehearsal of releases and failures
 
-`scripts/kubernetes-test.sh --rehearse` uses a simulated GitHub and a slow simulated model, so reviews are active during each step. GitHub's webhooks, the API, and the dashboard were called through new connections all the time. Afterwards every pull request had exactly one completed review and one summary, and no comment appeared twice.
+`scripts/kubernetes-test.sh --rehearse` used a simulated GitHub and a slow simulated model, so reviews are active during each step. GitHub's webhooks, the API, and the dashboard were called through new connections all the time. Afterwards every pull request had exactly one completed review and one summary, and no comment appeared twice.
 
 | Step | Result |
 | --- | --- |

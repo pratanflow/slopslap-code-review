@@ -1,15 +1,8 @@
-import { defineConfig } from 'vitest/config';
+import { mergeConfig } from 'vitest/config';
 import base from './vitest.config.js';
 
-// Changes a Kubernetes cluster. Only scripts/kubernetes-test.sh starts it.
-export default defineConfig({
-  plugins: base.plugins,
-  test: {
-    include: ['bench/*.rehearsal.ts'],
-    disableConsoleIntercept: true,
-    testTimeout: 10 * 60 * 1000,
-    hookTimeout: 5 * 60 * 1000,
-    // Each step continues where the one before ended.
-    bail: 1,
-  },
-});
+// Starts the built API and worker, so build both before. CI runs it after the build.
+export default mergeConfig(
+  { ...base, test: { ...base.test, include: [] } },
+  { test: { include: ['bench/*.rehearsal.ts'], disableConsoleIntercept: true, testTimeout: 10 * 60 * 1000, hookTimeout: 60 * 1000 } },
+);
