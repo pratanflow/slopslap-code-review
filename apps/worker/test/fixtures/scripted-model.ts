@@ -79,8 +79,8 @@ export class ScriptedModel {
   }
 }
 
-/** Whether the model is asked for what its first answer missed. */
-export const isSecondLook = (content: string) => content.includes('=== Already reported ===');
+/** Whether the model is asked to look again, from one side only. */
+export const isFocusedLook = (content: string) => content.includes('=== Focus ===');
 
 /** Whether the model is asked what else it must read, before it looks for defects. */
 export const isSelection = (content: string) => content.includes('=== Files you can ask for ===') && !isCheck(content);
@@ -92,7 +92,7 @@ export const readClaims = (content: string): { number: number; claim: string }[]
   content.split('=== Claims to check ===\n')[1]!.split('\n').map((line) => JSON.parse(line));
 
 /** What a verdict says about a defect that is real. */
-export const REAL = { path: 'A user does it.', trigger: 'shown', origin: 'change', harm: 'real' };
+export const REAL = { path: 'A user does it.', before: 'It worked.', after: 'It fails.', trigger: 'shown', origin: 'change', harm: 'real' };
 
 /** Whether the model is asked which claims repeat each other. */
 export const isDeduplication = (content: string) => content.startsWith('=== Claims ===');
@@ -106,7 +106,7 @@ function answerTo(content: string): object {
   if (content.includes('=== Known defect ===')) return comparePair(content);
   if (isDeduplication(content)) return joinOwnerCheck(content);
   if (isSelection(content)) return { neededFiles: [] };
-  if (isSecondLook(content)) return { defects: [], advisories: [] };
+  if (isFocusedLook(content)) return { defects: [], advisories: [] };
   const path = Object.keys(CLAIMS).find((name) => content.includes(`Diff of "${name}"`))!;
   if (!isCheck(content)) return CLAIMS[path]!;
   const evidence = [{ path, startLine: 1, endLine: 1, observation: 'Decides it.' }];

@@ -147,6 +147,7 @@ describe('NFR-OBS-001: trace a review', () => {
       // One for each look at the change.
       'candidates succeeded',
       'candidates succeeded',
+      'candidates succeeded',
       'verification succeeded',
       'summary succeeded',
       'inlineComments succeeded',
@@ -156,9 +157,10 @@ describe('NFR-OBS-001: trace a review', () => {
     expect(waiting.finishedAt.getTime() - waiting.startedAt.getTime()).toBeGreaterThanOrEqual(4000);
     // The log has the same steps, connected to the request that started the review.
     const events = lines.map((text) => JSON.parse(text)).filter(({ reviewId: id }) => id === reviewId);
-    expect(events).toHaveLength(8);
+    expect(events).toHaveLength(9);
     const usage = await prisma.inferenceUsage.findMany({ where: { reviewId }, orderBy: { createdAt: 'asc' } });
     expect(usage.map(({ stage, promptVersion }) => [stage, promptVersion])).toEqual([
+      ['candidates', CANDIDATE_PROMPT_VERSION],
       ['candidates', CANDIDATE_PROMPT_VERSION],
       ['candidates', CANDIDATE_PROMPT_VERSION],
       ['verification', VERDICT_PROMPT_VERSION],
@@ -170,6 +172,7 @@ describe('NFR-OBS-001: trace a review', () => {
     failures = { check: Response.json({ error: { code: 503, message: 'MARKER-provider' } }, { status: 503 }) };
     await expect(execute()).rejects.toThrow();
     expect((await steps(1)).slice(2)).toEqual([
+      'candidates succeeded',
       'candidates succeeded',
       'candidates succeeded',
       'verification failed inferenceUnavailable',

@@ -98,7 +98,7 @@ export async function verifyCandidates(
   const known = await readMore(input, cited, signal);
   // An excerpt could leave out what a claim is about.
   const lines = claims.flatMap(({ candidate }) => [candidate.location, ...candidate.evidence]);
-  const base = describeBundle(bundle, known, cited, [], lines);
+  const base = describeBundle(bundle, known, { selected: cited, cited: lines });
   // A check can ask for the whole of a shortened file. That comes first, because it is known to matter.
   const offered = [...base.shortened, ...offeredFiles(bundle).filter((path) => !cited.includes(path))];
 
@@ -117,7 +117,7 @@ export async function verifyCandidates(
       signal,
     );
     const verdicts = new Map<OpenClaim, Checked>();
-    for (const { number, path: _, trigger, origin, harm, ...verdict } of answer.verdicts) {
+    for (const { number, path: _, before: __, after: ___, trigger, origin, harm, ...verdict } of answer.verdicts) {
       const claim = group[number - 1];
       if (!claim || verdicts.has(claim)) continue;
       const checks = 'severity' in claim.candidate ? { trigger, origin, harm } : null;
@@ -188,7 +188,7 @@ export async function verifyCandidates(
   const assessAgain = async (group: Unsettled[]) => {
     const needed = [...new Set(group.flatMap((one) => one.needed))];
     // The needed files come last, so they cannot push out code that the first assessment saw.
-    const description = describeBundle(bundle, extended, cited, needed, lines);
+    const description = describeBundle(bundle, extended, { selected: cited, requested: needed, cited: lines });
     const firsts = new Map(group.map(({ claim, first }) => [claim, first]));
     const countLines = ({ shown }: BundleDescription, path: string) => shown.get(path)?.size ?? 0;
     const ready: OpenClaim[] = [];

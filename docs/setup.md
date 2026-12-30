@@ -673,7 +673,7 @@ A local worker read a [test pull request](https://github.com/slopslap-perm-lab/p
 ### Limits
 
 - Redaction recognizes common formats and names. It cannot find every credential.
-- The review reads the files that the change imports directly, and files with the rules and packages of the project. The model can choose up to five more code files before it looks for defects, and up to three more for a check that stays uncertain. It must guess from the name, and it sees at most 300 names. It sees only [an excerpt of a long file](architecture.md#excerpts-of-long-files), which can hide what matters. A document other than `AGENTS.md` and `CLAUDE.md` is not read unless the pull request changes it.
+- The review reads the files that the change imports directly, and files with the rules and packages of the project. The model can choose up to five more code files before it looks for defects, and up to three more for a check that stays uncertain. It must guess from the name, and it sees at most 300 names. A check sees only [an excerpt of a long file](architecture.md#excerpts-of-long-files), which can hide what matters. A document other than `AGENTS.md` and `CLAUDE.md` is not read unless the pull request changes it.
 - Imports are followed in TypeScript, JavaScript, and Python. Workspace packages and custom path aliases count as external.
 - Coverage gaps are not saved or shown yet.
 

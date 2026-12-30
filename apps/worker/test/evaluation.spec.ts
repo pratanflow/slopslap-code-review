@@ -91,14 +91,14 @@ describe('smoke benchmark: verification of the same candidates', () => {
     const first = await evaluate('run', SMOKE, '--experiment', 'EXP-001', ...options);
     const baseline = JSON.parse(first.text) as Run;
     expect(first.status).toBe(0);
-    // Five bundles, a second look at the four with claims, and one choice of further files.
-    expect(model.asked).toHaveLength(10);
+    // Three looks at each of five bundles, and one choice of further files.
+    expect(model.asked).toHaveLength(16);
 
     const second = await evaluate('run', SMOKE, '--experiment', 'EXP-002', ...options, '--candidates', baseline.runId);
     const candidate = JSON.parse(second.text) as Run;
     expect(second.status).toBe(0);
     // One question for each bundle with claims, and one about the repeated claims of the orders. None asks for candidates.
-    expect(model.asked).toHaveLength(10 + 4 + 1);
+    expect(model.asked).toHaveLength(16 + 4 + 1);
     expect(candidate).toMatchObject({ candidatesFrom: baseline.runId, configuration: { verification: 'llm' } });
 
     const claims = (runId: string) =>
@@ -136,7 +136,7 @@ describe('smoke benchmark: verification of the same candidates', () => {
           severity: { count: 3, of: 4 },
         },
       },
-      resources: { requests: 10, inputTokens: 1000, outputTokens: 100 },
+      resources: { requests: 16, inputTokens: 1600, outputTokens: 160 },
     });
     expect(after.report.scores).toMatchObject({
       ...{ detected: 3, refuted: 0, missed: 2 },
@@ -148,8 +148,8 @@ describe('smoke benchmark: verification of the same candidates', () => {
       outcomes: { defect: { valid: 4, invalid: 2, unresolved: 1 }, advisory: { valid: 1 } },
     });
     // The verified pipeline also pays for the candidates.
-    expect(after.report.resources).toMatchObject({ requests: 15, inputTokens: 1500 });
-    expect(after.report.resources.cost).toBeCloseTo(0.15);
+    expect(after.report.resources).toMatchObject({ requests: 21, inputTokens: 2100 });
+    expect(after.report.resources.cost).toBeCloseTo(0.21);
     expect(after.report.resources.costPerPullRequest).toBeCloseTo(0.03);
     expect(after.report.resources.costPerValidFinding).toBeCloseTo(0.05);
     expect(after.report.byLanguage.python).toMatchObject({
@@ -198,10 +198,11 @@ describe('FR-EVAL-005: runs are saved', () => {
         partition: 'smoke',
         caseIds: ['average', 'orders', 'submit-confirmed', 'submit-rule-missing', 'submit-unconfirmed'],
       },
-      configuration: { model: 'lab/model', prompts: { candidates: 'candidates-6' } },
+      configuration: { model: 'lab/model', prompts: { candidates: 'candidates-7' } },
       environment: { node: process.version, revision: expect.stringMatching(/^\w{40}$/) },
     });
     expect(store.read(one.runId).results[1]!.usage).toMatchObject([
+      { model: 'lab/model-1', provider: 'Lab', cost: 0.01 },
       { model: 'lab/model-1', provider: 'Lab', cost: 0.01 },
       { model: 'lab/model-1', provider: 'Lab', cost: 0.01 },
     ]);
@@ -378,7 +379,7 @@ describe('FR-EVAL-003: decisions', () => {
     expect(status).toBe(0);
     expect(text).toContain('The labels were changed after the run.');
     expect(text).toContain('Critical recall       unavailable (0 of 0)');
-    expect(model.asked).toHaveLength(10);
+    expect(model.asked).toHaveLength(16);
   });
 
   it('does not score a run against other cases', async () => {

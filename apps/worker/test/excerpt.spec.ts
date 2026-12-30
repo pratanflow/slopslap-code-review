@@ -160,7 +160,7 @@ describe('FR-REVIEW-001: tell the model what an excerpt leaves out', () => {
   it('marks left out lines, does not count them as shown, and shows all of a requested file', () => {
     const review = input({ 'src/pay.ts': PAY });
     const excerpt = describeBundle(review.bundles[0]!, review);
-    const whole = describeBundle(review.bundles[0]!, review, [], ['src/pay.ts']);
+    const whole = describeBundle(review.bundles[0]!, review, { requested: ['src/pay.ts'] });
     const hidden = lineOf('export function after') + 20;
 
     expect(excerpt.text).toContain('=== Excerpt: Changed file "src/pay.ts" ===');

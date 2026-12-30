@@ -597,6 +597,6 @@ describe('NFR-MAINT-003: identify the prompt that produced a verdict', () => {
     const hash = createHash('sha256').update(prompt).digest('hex').slice(0, 12);
 
     // If this fails, increase the version and update both values.
-    expect([VERDICT_PROMPT_VERSION, hash]).toEqual(['verdict-6', 'cc9458ac2f09']);
+    expect([VERDICT_PROMPT_VERSION, hash]).toEqual(['verdict-7', 'fdfcef849ca2']);
   });
 });

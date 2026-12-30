@@ -3,7 +3,7 @@ import { EXCERPT_GUIDE, READING_GUIDE } from './describe-bundle.js';
 import { evidence } from './line-range.js';
 
 /** Names the instructions and the form of the answer. Increase it whenever either changes (NFR-MAINT-003). */
-export const VERDICT_PROMPT_VERSION = 'verdict-6';
+export const VERDICT_PROMPT_VERSION = 'verdict-7';
 
 export const VERDICT_INSTRUCTIONS = `You check claims about a change to a code repository. Someone else made the claims, and each of them may be wrong. Decide only what the shown code proves.
 
@@ -27,13 +27,15 @@ Apply the same standard to every claim, no matter how serious it sounds.
 Answer with exactly one verdict for every claim:
 - number: the number of the claim.
 - path: for a defect, how the trigger reaches the faulty line in this project, step by step, with the names of the functions. Say where the shown code stops showing it. For an advisory, null.
+- before: for a defect, what the code did in the situation of the trigger before the change. Follow the removed lines and the unchanged ones. Write "did not exist" if the change adds the feature, and "not shown" if you cannot tell. For an advisory, null.
+- after: for a defect, what the code does in the same situation now. For an advisory, null.
 - trigger: for a defect, whether the trigger can happen in this project:
   - shown: the shown code has a complete path, or the trigger is an ordinary event from outside, such as unusual input from a user, a failed request, or two actions shortly after each other.
   - unlikely: it needs several rare events at once, or someone who harms only themselves with their own settings or files.
   - impossible: the shown code rules it out. For example, no caller passes the value, the feature that it needs is never used, or an earlier check stops it.
   - unknown: it depends on code that you do not see, such as the callers.
   For an advisory, null.
-- origin: for a defect, "change" if the change adds the problem, makes it worse, or lets more code run into it, and "older" if the diff shows that the same problem existed before and is not affected. Otherwise "unknown". For an advisory, null.
+- origin: for a defect, compare before and after. "change" if the result is worse now, if more code runs into the problem, or if the change adds the code that has it. "older" if the shown code had the same wrong result before, and the change does not affect it. Code that only moved is older. Otherwise "unknown". For an advisory, null.
 - harm: for a defect, "real" if the program, its users, or its data suffer: a wrong result, a failure, a security hole, lost data, or a delay that people notice. "none" if nothing goes wrong and the claim is only advice, such as about what a test covers, style, layout, or what may happen after future changes. A test or a build that fails, or that passes although the tested code is broken, is real harm. For an advisory, null.
 - evidence: the shown lines that decide the verdict, and what each of them does. A valid or invalid verdict needs at least one.
 - question: if uncertain, the one question that a person must answer. Name the code to inspect and the input in question. Do not say that the failure happens. Otherwise null.
@@ -59,7 +61,14 @@ export type DefectChecks = z.infer<typeof defectChecks>;
 /** The verdicts about all claims of one request. The checks come before the verdict, so that it follows from them. */
 export const verdictsAnswer = z.object({
   verdicts: z.array(
-    z.object({ number: z.number(), path: z.string().nullable(), ...defectChecks.shape, ...verdictAnswer.shape }),
+    z.object({
+      number: z.number(),
+      path: z.string().nullable(),
+      before: z.string().nullable(),
+      after: z.string().nullable(),
+      ...defectChecks.shape,
+      ...verdictAnswer.shape,
+    }),
   ),
 });
 

@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { ReviewExecution } from '../src/reviews/review-execution.js';
 import { WorkerModule } from '../src/worker.module.js';
 import { compareFixture, missingGuard } from './fixtures/changes.js';
-import { answerClaims, isCheck, isSecondLook } from './fixtures/scripted-model.js';
+import { answerClaims, isCheck, isFocusedLook } from './fixtures/scripted-model.js';
 
 /** Which answers of GitHub to new comments get lost, although it saved the comment. */
 let losesAnswer: (path: string) => boolean;
@@ -38,7 +38,7 @@ function answerAsModel(content: string) {
   questions++;
   const answer = isCheck(content)
     ? answerClaims(content, () => ({ evidence: crash.evidence, verdict: 'valid', question: null, neededFiles: [] }))
-    : { defects: isSecondLook(content) ? [] : [crash], advisories: [] };
+    : { defects: isFocusedLook(content) ? [] : [crash], advisories: [] };
   return Response.json({
     id: `gen-recovery-${questions}`,
     object: 'chat.completion',
@@ -121,10 +121,9 @@ async function expectPublishedOnce(): Promise<void> {
   expect(summaries).toHaveLength(1);
   expect(summaries[0].body).toContain('**1 confirmed defect** (1 high)');
   expect(inlineComments).toMatchObject([{ path: 'src/latest.ts', line: 5 }]);
-  // One question to find the defect, and one to check it.
-  // Both looks for candidates, and the check.
-  expect(questions).toBe(3);
-  expect(await prisma.inferenceUsage.count()).toBe(3);
+  // The three looks for candidates, and the check.
+  expect(questions).toBe(4);
+  expect(await prisma.inferenceUsage.count()).toBe(4);
   expect(await prisma.finding.findMany()).toMatchObject([{ outcome: 'valid', inlineCommentId: '1000' }]);
   expect(await prisma.pullRequest.findFirst()).toMatchObject({ summaryCommentId: '1000' });
   expect(await review()).toMatchObject({ status: 'completed', publishedAt: expect.any(Date), filesReviewed: 1 });

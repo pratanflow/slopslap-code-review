@@ -373,15 +373,21 @@ For each claim, capture the affected location, trigger, observed code behavior, 
 
 For example, a reviewer sees a disabled Submit button after a user edits a form. If the requirement explicitly blocks submission until the user confirms an address and the code implements that rule, suppress the claim. If the requirement is unavailable and the intended behavior remains unclear, ask whether confirmation is required. If the code still blocks submission after confirmation, cite the failing condition and explain which user action it prevents.
 
-### Groups and the second look
+### Groups and the three looks
 
 Changed files that import each other are reviewed as one bundle. A bundle holds at most ten files and 40,000 characters of diff, unless one file alone is longer. A larger group is split, and files with the most imports between them stay together. Each part still shows the changed files of the other parts that it imports or that import it, but only their own part may report defects in them.
 
-If the first answer about code contains a claim, the worker asks once more with the same message and the claims found so far, and the model looks for what is missing. A claim at the same lines with the same category counts once. If the second answer is unusable, the first one stands and the files count as reviewed. A document gets no second look. Both ideas come from Alibaba OpenCodeReview. In two pilot runs, the search [found more known defects and cost more than twice as much](experiments.md#smaller-groups-and-a-second-look). After verification, provisional precision was 55%, against 74% to 77% before.
+One answer rarely covers everything, so the worker asks about code three times with the same message:
+
+1. In general.
+2. With the focus `behavior`: what did each removed or replaced line do, does the new code still do it, and what happens to a concrete value?
+3. With the focus `safety`: what if input, permissions, other systems, or the timing are not as expected?
+
+The second and third question list the claims found so far. They are asked even if there are none. A claim at the same lines with the same category counts once. If one of these two answers is unusable, the others stand and the files count as reviewed. A document gets only the first question. The idea of another look comes from Alibaba OpenCodeReview. An earlier version [had one second look without a focus](experiments.md#smaller-groups-and-a-second-look).
 
 ### Excerpts of long files
 
-A long file is shown as an excerpt, whether it is changed, imported, or chosen. The worker picks these lines without a model:
+The search shows files as a whole, because nobody knows yet which lines matter. With excerpts there too, it [found fewer known defects](experiments.md#excerpts-instead-of-full-files). The checks need less, because each claim names its lines. They show a long file as an excerpt, whether it is changed, imported, or chosen. The worker picks these lines without a model:
 
 - The functions or classes around the changed lines, and around the lines that a claim cites. One of more than 100 lines is shown only near those lines.
 - Definitions that the changed code uses, and up to three places per file that use a name that the change defines or removes. This is how callers and tests in those files appear.
@@ -391,15 +397,15 @@ If a file would still take more than 30,000 characters, the lines that were only
 
 The excerpt marks each gap with `...`, and the prompt says that a gap is no defect. A claim about a hidden line is dropped, like any claim about code that the model did not see. A check can ask for the whole file, which then follows the excerpt. Files with less than 4,000 characters stay whole, and so do project files, files of which an excerpt would show more than 75%, and chosen files in which no such name occurs.
 
-The choice follows indentation and names, not a parser. It works for many languages, but it can miss a use under another name and can show an unrelated function with the same name. On the pilot cases, the first message about each bundle gets [35% shorter](experiments.md#excerpts-instead-of-full-files). In three runs each, search and verification got cheaper, but the search [found fewer known defects](experiments.md#excerpts-instead-of-full-files).
+The choice follows indentation and names, not a parser. It works for many languages, but it can miss a use under another name and can show an unrelated function with the same name. In three runs, verification [got cheaper and judged about as well](experiments.md#excerpts-instead-of-full-files).
 
 ### Answers that are too long
 
-The token limit of an answer includes the tokens that a model uses to think, so a large bundle can reach it before the findings are complete. The worker then asks once more about each half of the files. The other half stays in the message as context if it fits. This happens once per bundle, so a cut-off answer adds at most two requests, and a second look at each half. If one half fails again, the review keeps the findings of the other half and names the files that were not reviewed. A recovery reviews the whole bundle again.
+The token limit of an answer includes the tokens that a model uses to think, so a large bundle can reach it before the findings are complete. The worker then asks once more about each half of the files. The other half stays in the message as context if it fits. This happens once per bundle, so a cut-off answer adds at most two requests, and two more looks at each half. If one half fails again, the review keeps the findings of the other half and names the files that were not reviewed. A recovery reviews the whole bundle again.
 
 ### What a confirmed defect needs
 
-For every defect, the model first writes down how the trigger reaches the faulty line, and then answers three questions before it gives a verdict. The worker applies the answers itself, because a model often confirms a claim that its own answers speak against. They can only weaken a verdict of valid, never confirm anything.
+For every defect, the model first writes down how the trigger reaches the faulty line, and what the code did in that situation before and after the change. Then it answers three questions before it gives a verdict. The worker applies the answers itself, because a model often confirms a claim that its own answers speak against. They can only weaken a verdict of valid, never confirm anything.
 
 | Question | Answer | Result of a valid verdict |
 | --- | --- | --- |
@@ -425,7 +431,7 @@ The code is most of a verification request, so one request checks up to eight cl
 
 ### Text that several requests share
 
-The code comes first in a request, and what differs comes last. A provider can then keep the start for a few minutes, and charge less when it reads it again. For Anthropic models, the worker marks where the shared part ends. This happens for the two looks at a bundle that contains code, and for the checks of its claims. The first check of a bundle finishes before the others start, because a provider can only reuse what it has already read. A session ID, which is a hash of the instructions and the shared text, asks OpenRouter to use the same provider again. The privacy rules for providers stay the same. `InferenceUsage.cachedInputTokens` records how much was read this way.
+The code comes first in a request, and what differs comes last. A provider can then keep the start for a few minutes, and charge less when it reads it again. For Anthropic models, the worker marks where the shared part ends. This happens for the three looks at a bundle that contains code, and for the checks of its claims. The first check of a bundle finishes before the others start, because a provider can only reuse what it has already read. A session ID, which is a hash of the instructions and the shared text, asks OpenRouter to use the same provider again. The privacy rules for providers stay the same. `InferenceUsage.cachedInputTokens` records how much was read this way.
 
 ### Verification limits
 

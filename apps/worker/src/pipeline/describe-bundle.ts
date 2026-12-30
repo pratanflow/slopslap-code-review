@@ -37,6 +37,17 @@ export interface BundleDescription {
   gaps: CoverageGap[];
 }
 
+export interface DescriptionOptions {
+  /** Files that a model chose before the review. They count toward the limit, and come before other context. */
+  selected?: string[];
+  /** Files that a check asked for. They are always shown as a whole. */
+  requested?: string[];
+  /** Lines that an excerpt must show, because claims cite them. */
+  cited?: LineRange[];
+  /** Show long files as a whole. A search needs that, because nobody knows yet which lines matter. */
+  isWhole?: boolean;
+}
+
 /**
  * Describe a bundle, with the diffs first in case not everything fits. Paths are quoted and every line of code
  * starts with a prefix, so code cannot imitate the start of another section (NFR-SEC-007).
@@ -44,12 +55,7 @@ export interface BundleDescription {
 export function describeBundle(
   { files, project, related }: Bundle,
   { sources, gaps: known, bundles }: ReviewInput,
-  /** Files that a model chose before the review. They count toward the limit, and come before other context. */
-  selected: string[] = [],
-  /** Files that a check asked for. They are always shown as a whole. */
-  requested: string[] = [],
-  /** Lines that an excerpt must show, because claims cite them. */
-  cited: LineRange[] = [],
+  { selected = [], requested = [], cited = [], isWhole = false }: DescriptionOptions = {},
 ): BundleDescription {
   const sections: string[] = [];
   const changed = new Set<string>();
@@ -79,7 +85,7 @@ export function describeBundle(
 
   const names = findNames(files, sources);
   const patches = new Map(files.map(({ path, patch }) => [path, patch]));
-  const addSource = (path: string, title: string, isWhole = false) => {
+  const addSource = (path: string, title: string, isFull = isWhole) => {
     const source = sources.get(path);
     if (source === undefined) return;
     const options = {
@@ -88,14 +94,14 @@ export function describeBundle(
       isCode: isCode(path) || isUnsupportedCode(path),
       needsMatch: selected.includes(path),
     };
-    const lines = isWhole ? undefined : chooseLines(source, names, options);
+    const lines = isFull ? undefined : chooseLines(source, names, options);
     if (!add(path, `${lines ? 'Excerpt: ' : ''}${title} ${quote(path)}`, numberSource(source, lines))) {
       gaps.push({ reason: 'context-limit', path });
     } else if (lines) shortened.add(path);
   };
   const changedAnywhere = new Set(bundles.flatMap((bundle) => bundle.files.map(({ path }) => path)));
-  const addContext = (path: string, title: string, isWhole = false) =>
-    addSource(path, changedAnywhere.has(path) ? 'Changed file, reviewed separately' : title, isWhole);
+  const addContext = (path: string, title: string, isFull = isWhole) =>
+    addSource(path, changedAnywhere.has(path) ? 'Changed file, reviewed separately' : title, isFull);
 
   // Without a change to review, nothing needs context.
   if (changed.size === 0) return { text: sections.join('\n\n'), changed, shown, shortened: [], gaps };

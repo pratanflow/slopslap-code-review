@@ -1,5 +1,5 @@
 import type { CoverageGap } from '@slopslap/backend';
-import { isCode } from '../context/imports.js';
+import { isCode, isUnsupportedCode } from '../context/imports.js';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
 import { CutOffAnswerError, type InferenceClient, UnusableAnswerError } from '../inference/inference-client.js';
 import {
@@ -8,6 +8,7 @@ import {
   CANDIDATE_PROMPT_VERSION,
   candidateAnswer,
   type DefectCandidate,
+  FOCUSES,
   SELECTION_INSTRUCTIONS,
   selectionAnswer,
 } from './candidate-prompt.js';
@@ -120,7 +121,10 @@ async function findInHalves(bundle: Bundle, find: (part: Bundle) => Promise<Foun
   };
 }
 
-/** Ask twice. The second question names the claims of the first, because one answer rarely covers everything. */
+/**
+ * Ask in general, and then about code once for each focus, because one answer rarely covers everything. Each question
+ * names what the earlier ones found.
+ */
 async function findInPart(
   part: Bundle,
   input: ReviewInput,
@@ -129,37 +133,36 @@ async function findInPart(
   client: Pick<InferenceClient, 'ask'>,
   signal: AbortSignal,
 ): Promise<Found> {
-  const description = describeBundle(part, input, selected);
+  const description = describeBundle(part, input, { selected, isWhole: true });
   const { gaps } = description;
   if (description.changed.size === 0) return { gaps, defects: [], advisories: [], unsupported: 0 };
 
-  // A second look at a document mostly finds remarks about its wording.
-  const canLookTwice = part.files.some(({ path }) => isCode(path));
-  const first = await findOnce(description, '', canLookTwice, model, client, signal);
-  const reported = [...first.defects, ...first.advisories];
-  if (reported.length === 0 || !canLookTwice) return { gaps, ...first };
-  try {
-    const second = await findOnce(description, `\n\n${describeReported(reported)}`, true, model, client, signal);
+  // Another look at a document mostly finds remarks about its wording.
+  const focuses = part.files.some(({ path }) => isCode(path) || isUnsupportedCode(path)) ? FOCUSES : [];
+  const found = { gaps, ...(await findOnce(description, '', focuses.length > 0, model, client, signal)) };
+  for (const focus of focuses) {
+    const reported = [...found.defects, ...found.advisories];
     const isNew = (claim: Claim) => !reported.some((other) => isSameClaim(claim, other));
-    return {
-      gaps,
-      defects: [...first.defects, ...second.defects.filter(isNew)],
-      advisories: [...first.advisories, ...second.advisories.filter(isNew)],
-      unsupported: first.unsupported + second.unsupported,
-    };
-  } catch (error) {
-    // The files were reviewed once, so there is no gap.
-    if (error instanceof UnusableAnswerError) return { gaps, ...first };
-    throw error;
+    try {
+      const next = await findOnce(description, describeFocus(focus, reported), true, model, client, signal);
+      found.defects.push(...next.defects.filter(isNew));
+      found.advisories.push(...next.advisories.filter(isNew));
+      found.unsupported += next.unsupported;
+    } catch (error) {
+      // The files were reviewed once, so there is no gap.
+      if (!(error instanceof UnusableAnswerError)) throw error;
+    }
   }
+  return found;
 }
 
 type Claim = DefectCandidate | AdvisoryCandidate;
 
 /** The claims come from a model that read untrusted code, so they are quoted like paths (NFR-SEC-007). */
-function describeReported(claims: Claim[]): string {
+function describeFocus(focus: string, claims: Claim[]): string {
   const lines = claims.slice(0, MAX_REPORTED).map(({ location, claim }) => quote({ ...location, claim }));
-  return `=== Already reported ===\n${lines.join('\n')}`;
+  const reported = lines.length > 0 ? `\n\n=== Already reported ===\n${lines.join('\n')}` : '';
+  return `${reported}\n\n=== Focus ===\n${focus}`;
 }
 
 function isSameClaim(a: Claim, b: Claim): boolean {
