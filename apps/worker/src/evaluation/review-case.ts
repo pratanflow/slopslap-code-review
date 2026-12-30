@@ -1,6 +1,7 @@
 import { setTimeout } from 'node:timers/promises';
 import type { InferenceFailure } from '@slopslap/backend';
 import { describeChange } from '../context/change.js';
+import { lintChange } from '../context/lint.js';
 import { type Bundle, collectInput, type ReviewInput } from '../context/review-input.js';
 import {
   type InferenceClient,
@@ -54,6 +55,7 @@ export async function reviewCase(
   try {
     const { files, revision } = openWorkspace(directory, caseId);
     input = await collectInput(describeChange({ baseSha, headSha, files }), revision, signal);
+    input.notes.push(...(await lintChange(input, signal)));
     for (; ; retries++) {
       const failures = await reviewChange(input, model, client, steps, signal, checkModel);
       // Without a check, the claims are only the input of a later run.

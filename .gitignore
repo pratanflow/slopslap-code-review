@@ -18,6 +18,9 @@ coverage/
 # Logs
 *.log
 
+# Data that a local Redis saves
+dump.rdb
+
 # Operating system files
 .DS_Store
 Thumbs.db

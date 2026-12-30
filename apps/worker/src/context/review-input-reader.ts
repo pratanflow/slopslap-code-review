@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { GitHubApp, type RepositoryIdentity } from '@slopslap/backend';
 import { describeChange } from './change.js';
+import { lintChange } from './lint.js';
 import { collectInput, type ReviewInput } from './review-input.js';
 
 /** Reads the code that a review needs from GitHub (ADR 0015). */
@@ -20,6 +21,8 @@ export class ReviewInputReader {
       this.github.listFiles(repository, headSha),
     ]);
     if (!comparison || !revision) throw new Error('The revision no longer exists.');
-    return collectInput(describeChange(comparison), revision, signal);
+    const input = await collectInput(describeChange(comparison), revision, signal);
+    input.notes.push(...(await lintChange(input, signal)));
+    return input;
   }
 }

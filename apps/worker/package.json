@@ -17,6 +17,9 @@
     "check:github": "node --env-file-if-exists=.env node_modules/vitest/vitest.mjs run --config vitest.github.config.ts"
   },
   "dependencies": {
+    "@astral-sh/ruff-wasm-nodejs": "0.17.8",
+    "@biomejs/js-api": "6.1.0",
+    "@biomejs/wasm-nodejs": "2.6.12",
     "@nestjs/bullmq": "12.0.2",
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",

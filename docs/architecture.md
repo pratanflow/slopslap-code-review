@@ -397,6 +397,12 @@ Lock files, minified files, source maps, and files with a name such as `client.g
 
 If a `package.json` changes, the worker compares its dependencies with the lock file of npm and adds each difference as a note to the request. A note is a hint for the model and never a finding by itself. Lock files of other package managers are not compared.
 
+### Notes from linters
+
+[Ruff](https://docs.astral.sh/ruff/) and [Biome](https://biomejs.dev) read the changed Python, JavaScript, and TypeScript files. What they say about added lines becomes a note too, at most five per file. The worker chose only rules about code that fails or does nothing, such as an unknown name or a comparison with `NaN`, and none about style.
+
+Both run as WebAssembly in a separate thread without the environment variables of the worker. They never run the reviewed code. They get no settings, plugins, or packages of the reviewed project, because those are code that somebody else wrote. If they fail or need more than 20 seconds, the review goes on without their notes. There is no type checker, because it would need the installed packages of the project.
+
 ### Excerpts of long files
 
 The search shows files as a whole, because nobody knows yet which lines matter. If they do not fit, it shortens the unchanged files, and then the changed ones too, before it leaves out a file. Callers are always excerpts. With excerpts there too, it [found fewer known defects](experiments.md#excerpts-instead-of-full-files). The checks need less, because each claim names its lines. They show a long file as an excerpt, whether it is changed, imported, or chosen. The worker picks these lines without a model:
