@@ -147,7 +147,7 @@ The [architecture document](docs/architecture.md) covers the data model, workflo
 
 **Process**
 - More than 1,000 automated tests cover the API, worker, and dashboard.
-- [28 architecture decision records](docs/adr/) explain the options considered and their costs.
+- [29 architecture decision records](docs/adr/) explain the options considered and their costs.
 - [Requirements](docs/requirements.md) have IDs that link them to milestones and tests.
 
 ## Evaluation
@@ -162,6 +162,8 @@ A command-line tool runs the same pipeline on a labeled set of real open-source 
 | Cost per pull request | **$0.04** | $0.13 |
 
 The current design reviews smaller groups of files and searches twice. It finds more real defects, but also reports more that are wrong or not worth reading. Raising the precision again is the next step for the quality.
+
+Later changes brought the cost down to about $0.06 per pull request. In the last run, the check kept all 33 known real defects, and let 14 of the 27 wrong claims pass that the check in the table had confirmed. Precision and recall of the whole pipeline were not measured again, because nobody has judged the new reports yet.
 
 **These results are provisional.** The table shows one run of each design with Claude Haiku 5.5 through OpenRouter. A model drafted the labels and judged the matches, no person has checked them yet, and the sample is small. The [experiment log](docs/experiments.md#63-first-pilot-runs) also records what did not work.
 

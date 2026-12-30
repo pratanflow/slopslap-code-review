@@ -592,6 +592,51 @@ The search ran in `2026-12-30T08-17-37-6ec7d6`, `2026-12-30T08-31-53-c4fa44`, an
 
 The six runs cost $1.43.
 
+#### Three looks, callers, notes, and before and after
+
+**Status** — One complete run of the search, and one of the verification that is complete but for one claim. Provisional.
+
+`candidates-7` shows whole files again, and [looks at each part three times](architecture.md#10-ai-review-pipeline). `verdict-7` asks what the code did before the change and what it does now. Both also see [callers](architecture.md#who-uses-the-changed-code) and notes from tools, and [files that a tool writes](architecture.md#files-that-a-tool-writes) are left out. All of this changed together, so the runs cannot show which part matters. To save money, each was measured once, and a single run says little.
+
+`2026-12-30T09-28-46-733eae` searched. A model compared its claims with the labels in one list with those of two older runs, without the name of the run. It counted `2026-12-30T08-31-53-c4fa44` as 17 labels, two more than before, so this comparison may be slightly generous.
+
+| Search | `candidates-5`, two runs | `candidates-6`, three runs | `candidates-7`, one run |
+| --- | --- | --- | --- |
+| Labels found, without those that the first pilot run added | 19 and 22 of 37 | 17, 15, and 21 of 37 | 22 of 37 |
+| High labels found | 8 and 9 of 12 | 7, 7, and 7 of 12 | 8 of 12 |
+| Defects claimed | 82 and 92 | 79, 75, and 76 | 105 |
+| Input tokens, in millions | 2.72 and 2.72 | 2.00, 1.99, and 1.96 | 3.73 |
+| Of these, reused | none | 0.65 on average | 2.19 |
+| Cost | $0.37 and $0.37 | $0.25, $0.24, and $0.24 | $0.33 |
+
+`2026-12-30T09-46-26-029b02` verified the same 110 candidates as before. One of them, a wrong claim about `package-lock.json`, could not be checked, because this file is no longer reviewed. The tool therefore calls the run incomplete.
+
+| Verification | `verdict-5` with the second question | `verdict-6` | `verdict-7`, one run |
+| --- | --- | --- | --- |
+| Confirmed, of 92 defects | 54, 56, 59 | 63, 63, 59 | 61 |
+| Still confirmed, of 33 real defects | 30, 32, 30 | 32, 33, 32 | 33 |
+| Still confirmed, of 27 wrong or unhelpful claims | 16, 14, 18 | 21, 18, 18 | 14 |
+| Real, of the confirmed defects with a decision | 65%, 70%, 63% | 60%, 65%, 64% | 70% |
+| Cost | $0.30, $0.27, $0.30 | $0.22, $0.23, $0.25 | $0.22 |
+
+- **The search is back at the level of full files, not above it.** It found as many labels as the better run of `candidates-5`, and more than any of `candidates-6`. It also makes more claims, and nobody has decided how many of them are true.
+- **Verification has the best result so far.** It is the first run that keeps all real defects, and no run confirmed fewer wrong claims. It is also only one run on claims that the prompts were written with, and `verdict-5` reached 14 once too.
+- **More text costs less than expected.** The second and third look reuse most of their text. A pull request now costs about $0.06, with $0.05 before.
+- **Five labels were never found** in any of these six searches: `codebase-conversion-4` and `-12`, `disaster-ninja-1`, and `techdebt-mcp-1` and `-2`.
+
+**A second model.** `2026-12-30T09-40-57-954486` let Claude Sonnet 5.6 check serious and uncertain defects again. OpenRouter stopped accepting requests in the second case, probably because the open requests could have cost more than the credit that was left. Until then, Sonnet had assessed 18 claims in five requests for $0.37, more than Haiku needs for all 110 claims.
+
+| First verdict | Claims | Afterwards |
+| --- | --- | --- |
+| Valid | 6, of which 4 are known to be real | All stayed valid |
+| Uncertain | 12, of which 3 are known to be wrong | 9 stayed open, 2 were refuted (one known to be wrong), 1 was confirmed |
+
+It took nothing real away, but settled little for its price. It therefore now sees [only critical and high defects](architecture.md#a-second-model-for-serious-defects) with shorter messages, and stays off by default. This version was not measured.
+
+**Linters.** On the nine cases, Ruff and Biome said one thing about an added line, a missing dependency of a React hook. It matches no label.
+
+The three runs cost $0.95 together.
+
 ### Documentation progress
 
 - [x] Section 1 — Hybrid evaluation protocol approved. Judge validation and thresholds remain pending.

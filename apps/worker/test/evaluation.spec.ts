@@ -1,7 +1,7 @@
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../src/evaluation/cli.js';
 import { compareRuns, decide } from '../src/evaluation/compare.js';
 import {
@@ -24,6 +24,9 @@ import { type Report, scoreRun } from '../src/evaluation/score.js';
 import { showReport } from '../src/evaluation/show.js';
 import { InferenceError, TransientInferenceError, UnusableAnswerError } from '../src/inference/inference-client.js';
 import { DECISIONS, defect, ScriptedModel, usage } from './fixtures/scripted-model.js';
+
+// Starting the linters takes most of a second for each case. lint.spec.ts tests them.
+vi.mock('../src/context/lint.js', () => ({ lintChange: async () => [] }));
 
 const SMOKE = 'evaluation/smoke';
 const { signal } = new AbortController();
