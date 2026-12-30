@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { ReviewExecution } from '../src/reviews/review-execution.js';
 import { WorkerModule } from '../src/worker.module.js';
 import { compareFixture, missingGuard } from './fixtures/changes.js';
-import { isSecondLook } from './fixtures/scripted-model.js';
+import { answerClaims, isCheck, isSecondLook } from './fixtures/scripted-model.js';
 
 /** Which answers of GitHub to new comments get lost, although it saved the comment. */
 let losesAnswer: (path: string) => boolean;
@@ -36,9 +36,8 @@ const crash = {
 
 function answerAsModel(content: string) {
   questions++;
-  const isCheck = content.includes('=== Claim to check ===');
-  const answer = isCheck
-    ? { evidence: crash.evidence, verdict: 'valid', question: null, neededFiles: [] }
+  const answer = isCheck(content)
+    ? answerClaims(content, () => ({ evidence: crash.evidence, verdict: 'valid', question: null, neededFiles: [] }))
     : { defects: isSecondLook(content) ? [] : [crash], advisories: [] };
   return Response.json({
     id: `gen-recovery-${questions}`,

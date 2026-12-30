@@ -5,7 +5,7 @@ import { describeChange } from '../src/context/change.js';
 import { collectInput } from '../src/context/review-input.js';
 import { connectAi } from '../src/inference/connect-ai.js';
 import type { DefectCandidate } from '../src/pipeline/candidate-prompt.js';
-import { verifyCandidate } from '../src/pipeline/verify-candidate.js';
+import { type Verification, verifyCandidates } from '../src/pipeline/verify-candidates.js';
 import { ReviewRunner } from '../src/reviews/review-runner.js';
 import {
   type ChangeFixture,
@@ -171,16 +171,22 @@ describe('live check of planted false claims', () => {
     const change = describeChange({ baseSha: 'base', headSha: 'head', files: compareFixture(fixture) });
     const input = await collectInput(change, openFixture(fixture), signal);
     const client = connectAi(config.ai!);
-    const progress = { first: null, saveFirst: async () => {} };
-    const { outcome, assessments, evidence, question } = await verifyCandidate(
-      candidate,
+    const results: Verification[] = [];
+    const steps = {
+      saveFirst: async () => {},
+      saveResult: async (_: string, result: Verification) => void results.push(result),
+      saveFailure: (_: string, error: unknown) => Promise.reject(error),
+    };
+    await verifyCandidates(
+      [{ id: 'planted', candidate, first: null }],
       input.bundles[0]!,
       input,
       config.ai!.reviewModel,
       client,
-      progress,
+      steps,
       signal,
     );
+    const { outcome, assessments, evidence, question } = results[0]!;
     console.log(JSON.stringify({ planted: fixture.id, outcome, assessments, evidence, question }));
 
     expect(outcome).not.toBe('valid');

@@ -19,6 +19,8 @@ import { WorkerModule } from '../src/worker.module.js';
 import { type ChangeFixture, compareFixture, openFixture } from './fixtures/changes.js';
 
 /** Every text that comes from the repository, a person, or a model has "MARKER" in it. */
+import { isCheck } from './fixtures/scripted-model.js';
+
 const fixture: ChangeFixture = {
   id: 'markers',
   files: {
@@ -42,7 +44,7 @@ const defect = {
 };
 const answers = {
   find: { defects: [defect], advisories: [] },
-  check: { evidence, verdict: 'valid', question: null, neededFiles: [] },
+  check: { verdicts: [{ number: 1, evidence, verdict: 'valid', question: null, neededFiles: [] }] },
 };
 
 let worker: INestApplicationContext;
@@ -90,8 +92,7 @@ beforeEach(async () => {
     if (request.url.endsWith('/endpoints/zdr')) {
       return Response.json({ data: [{ model_id: 'lab/model', tag: 'cloud', safety_retention: false }] });
     }
-    const isCheck = JSON.parse(await request.text()).messages[1].content.includes('=== Claim to check ===');
-    const kind = isCheck ? 'check' : 'find';
+    const kind = isCheck(JSON.parse(await request.text()).messages[1].content) ? 'check' : 'find';
     const failure = failures[kind];
     if (failure) return failure;
     return Response.json({

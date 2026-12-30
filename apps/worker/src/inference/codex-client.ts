@@ -31,7 +31,7 @@ const event = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('turn.completed'),
-    usage: z.object({ input_tokens: z.number(), output_tokens: z.number() }),
+    usage: z.object({ input_tokens: z.number(), cached_input_tokens: z.number().optional(), output_tokens: z.number() }),
   }),
   z.object({ type: z.literal('turn.failed'), error: z.object({ message: z.string() }) }),
 ]);
@@ -83,6 +83,7 @@ export class CodexClient implements Pick<InferenceClient, 'ask'> {
       model,
       provider: ['Codex', version].filter(Boolean).join(' '),
       inputTokens: completed.usage.input_tokens,
+      cachedInputTokens: completed.usage.cached_input_tokens ?? null,
       outputTokens: completed.usage.output_tokens,
       cost: null,
       durationMs: Math.round(performance.now() - start),

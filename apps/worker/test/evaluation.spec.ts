@@ -83,6 +83,8 @@ function changeDataset(file: string, change: (content: string) => string): strin
   return copy;
 }
 
+const unusable = () => new UnusableAnswerError(usage());
+
 describe('smoke benchmark: verification of the same candidates', () => {
   it('compares both configurations from saved decisions, without asking again', async () => {
     const options = ['--partition', 'smoke', '--model', 'lab/model', '--json'];
@@ -96,7 +98,7 @@ describe('smoke benchmark: verification of the same candidates', () => {
     const candidate = JSON.parse(second.text) as Run;
     expect(second.status).toBe(0);
     // One question for each claim. None of them asks for candidates.
-    expect(model.asked).toHaveLength(10 + 8);
+    expect(model.asked).toHaveLength(10 + 4);
     expect(candidate).toMatchObject({ candidatesFrom: baseline.runId, configuration: { verification: 'llm' } });
 
     const claims = (runId: string) =>
@@ -144,10 +146,10 @@ describe('smoke benchmark: verification of the same candidates', () => {
       outcomes: { defect: { valid: 4, invalid: 2, unresolved: 1 }, advisory: { valid: 1 } },
     });
     // The verified pipeline also pays for the candidates.
-    expect(after.report.resources).toMatchObject({ requests: 18, inputTokens: 1800 });
-    expect(after.report.resources.cost).toBeCloseTo(0.18);
-    expect(after.report.resources.costPerPullRequest).toBeCloseTo(0.036);
-    expect(after.report.resources.costPerValidFinding).toBeCloseTo(0.045);
+    expect(after.report.resources).toMatchObject({ requests: 14, inputTokens: 1400 });
+    expect(after.report.resources.cost).toBeCloseTo(0.14);
+    expect(after.report.resources.costPerPullRequest).toBeCloseTo(0.028);
+    expect(after.report.resources.costPerValidFinding).toBeCloseTo(0.035);
     expect(after.report.byLanguage.python).toMatchObject({
       references: 1,
       precision: { value: null },
@@ -231,11 +233,12 @@ describe('FR-EVAL-005: runs are saved', () => {
 
   it('reports a failed check, and does not count the claim as refuted', async () => {
     const { runId } = await run();
-    model.failures = { 'page size can be negative': [new InferenceError('HTTP 400')] };
+    // Once together with the other claims, and once alone.
+    model.failures = { 'page size can be negative': [unusable(), unusable()] };
     const second = await run({ candidatesFrom: runId });
     expect(second.status).toBe('incomplete');
     const orders = store.read(second.runId).results.find(({ caseId }) => caseId === 'orders')!;
-    expect(orders).toMatchObject({ status: 'failed', failure: 'rejected' });
+    expect(orders).toMatchObject({ status: 'failed', failure: 'unusable' });
     expect(orders.findings.map(({ outcome }) => outcome)).toEqual(['valid', 'valid', 'valid', null, 'valid']);
   });
 
@@ -292,17 +295,18 @@ describe('FR-EVAL-005: runs are saved', () => {
     expect(store.read(runId).results).toMatchObject([{ caseId: 'average', status: 'failed', failure: 'stopped' }]);
   });
 
-  it('does not repeat a check that was rejected while another one is retried', async () => {
+  it('does not repeat a check that failed for good while another one is retried', async () => {
     const { runId } = await run();
     model.failures = {
-      'page size can be negative': [new InferenceError('HTTP 400')],
-      'An empty list throws': [new TransientInferenceError('Timeout')],
+      // Once together with the other claims, and once alone.
+      'An empty list throws': [unusable(), unusable()],
+      'page size can be negative': [new TransientInferenceError('Timeout')],
     };
     model.asked = [];
     const second = await run({ candidatesFrom: runId });
     expect(second.status).toBe('incomplete');
-    expect(model.asked.filter((content) => content.includes('page size can be negative'))).toHaveLength(1);
     expect(model.asked.filter((content) => content.includes('An empty list throws'))).toHaveLength(2);
+    expect(model.asked.filter((content) => content.includes('page size can be negative'))).toHaveLength(3);
   });
 
   it('keeps the coverage of the candidates, and fails if a claim no longer belongs to any files', async () => {

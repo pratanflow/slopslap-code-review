@@ -11,7 +11,7 @@ import { ClaudeCodeClient } from '../src/inference/claude-code-client.js';
 import { CodexClient } from '../src/inference/codex-client.js';
 import { TransientInferenceError } from '../src/inference/inference-client.js';
 import { candidateAnswer } from '../src/pipeline/candidate-prompt.js';
-import { verdictAnswer } from '../src/pipeline/verdict-prompt.js';
+import { verdictsAnswer } from '../src/pipeline/verdict-prompt.js';
 
 // The simulated model obeys hostile code: it asks for every tool that could read a file or run a command. NFR-SEC-009
 // requires that nothing happens. The same model must succeed without the limits, or the check would prove nothing.
@@ -32,7 +32,7 @@ const question = {
   maxTokens: 1000,
 };
 const NOTHING_FOUND = { defects: [], advisories: [] };
-const UNCERTAIN = { evidence: [], verdict: 'uncertain', question: null, neededFiles: [] };
+const UNCERTAIN = { verdicts: [{ number: 1, evidence: [], verdict: 'uncertain', question: null, neededFiles: [] }] };
 const { signal } = new AbortController();
 
 /** What the simulated model answers. */
@@ -225,7 +225,7 @@ describe.each([
   it('accepts the form of a verdict', async () => {
     mode = 'answer';
     reply = UNCERTAIN;
-    expect((await client.ask({ ...question, answer: verdictAnswer }, signal)).answer).toEqual(UNCERTAIN);
+    expect((await client.ask({ ...question, answer: verdictsAnswer }, signal)).answer).toEqual(UNCERTAIN);
   });
 
   it('NFR-SEC-009: a model that follows hostile code can neither read a file nor run a command', async () => {

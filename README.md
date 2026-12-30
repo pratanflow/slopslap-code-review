@@ -21,7 +21,7 @@
 
 AI makes it cheap to write a large pull request, but not to check one. Many AI reviewers add to the problem: they post plausible warnings that someone then has to disprove.
 
-Slopslap runs on your own Linux machine and reviews with the AI tool that you already use, such as Claude Code or Codex. It separates **finding** a problem from **proving** it. One model call proposes defects. A second one checks each claim against the code and can ask for more files. The report shows what was confirmed, what remains an open question, and which files were not reviewed. A person always decides whether to merge.
+Slopslap runs on your own Linux machine and reviews with the AI tool that you already use, such as Claude Code or Codex. It separates **finding** a problem from **proving** it. One model call proposes defects. A second one checks the claims against the code, gives each its own verdict, and can ask for more files. The report shows what was confirmed, what remains an open question, and which files were not reviewed. A person always decides whether to merge.
 
 > **Status:** The MVP and the installer are built. The complete way from the install command to a published review was tested with a simulated GitHub and AI tool. A first installation with the real ones comes next. The review quality is [still being measured](#evaluation).
 
@@ -108,7 +108,7 @@ The pipeline builds on published work. Alibaba's open-source [OpenCodeReview](ht
 | | OpenCodeReview (inspected version) | Slopslap |
 | --- | --- | --- |
 | **Verification** | A filter that can be skipped | A step for every finding |
-| **What it judges** | All comments of a file group together | Each claim on its own |
+| **What it judges** | Which comments of a file group to remove | Each claim gets its own verdict and evidence, with up to eight claims in one request |
 | **Result** | Selects comments to remove | Confirmed, refuted, or uncertain |
 | **Evidence** | The diff and the comments | The diff, related code, and more files on request |
 | **Unclear cases** | No separate result | Checked once more, then shown as a question for a person |

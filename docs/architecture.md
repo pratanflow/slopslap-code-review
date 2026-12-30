@@ -383,6 +383,14 @@ If the first answer about code contains a claim, the worker asks once more with 
 
 The token limit of an answer includes the tokens that a model uses to think, so a large bundle can reach it before the findings are complete. The worker then asks once more about each half of the files. The other half stays in the message as context if it fits. This happens once per bundle, so a cut-off answer adds at most two requests, and a second look at each half. If one half fails again, the review keeps the findings of the other half and names the files that were not reviewed. A recovery reviews the whole bundle again.
 
+### Several claims in one request
+
+The code is most of a verification request, so one request checks up to eight claims of a bundle. The model gives each claim its own verdict and evidence, and never sees its severity. If an answer is unusable or leaves out a claim, the worker asks about each such claim alone, once. If the request itself fails, none of its claims gets a result, and a retry of the review asks only about those. Claims that stay uncertain share the second assessment too, as long as the further files that they need have at most 60,000 characters together. Judging claims together could let one influence another. This has [not been measured yet](experiments.md#grouped-verification-and-prompt-caching).
+
+### Text that several requests share
+
+The code comes first in a request, and what differs comes last. A provider can then keep the start for a few minutes, and charge less when it reads it again. For Anthropic models, the worker marks where the shared part ends. This happens for the two looks at a bundle that contains code, and for the checks of its claims. The first check of a bundle finishes before the others start, because a provider can only reuse what it has already read. A session ID, which is a hash of the instructions and the shared text, asks OpenRouter to use the same provider again. The privacy rules for providers stay the same. `InferenceUsage.cachedInputTokens` records how much was read this way.
+
 ### Verification limits
 
 Persist the assessment count and outcome with each candidate. A retry must respect the two-assessment limit within the review. An unresolved candidate and an unreviewed file represent different gaps. Show the former under **Needs Human Verification** and identify the latter in coverage. A report can contain zero verified defects and still be incomplete.

@@ -134,6 +134,7 @@ describe.each(tools)('$command', ({ command, client, answers, expected }) => {
       usage: {
         requestedModel: 'some-model',
         inputTokens: 100,
+        cachedInputTokens: 70,
         outputTokens: 5,
         cost: null,
         durationMs: expect.any(Number),

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { OpenRouter } from '@openrouter/sdk';
 import type { ChatResult } from '@openrouter/sdk/models';
 import { ConnectionError, OpenRouterError, RequestTimeoutError } from '@openrouter/sdk/models/errors';
@@ -55,6 +56,8 @@ export interface Usage {
   /** Who answered: a provider of OpenRouter, or the installed tool and its version. */
   provider: string | null;
   inputTokens: number | null;
+  /** The part of the input tokens that the provider had kept from an earlier request, and that cost less. */
+  cachedInputTokens: number | null;
   outputTokens: number | null;
   /** In US dollars, as charged. */
   cost: number | null;
@@ -66,6 +69,8 @@ export interface Question<T> {
   instructions: string;
   /** Untrusted, such as code. Kept apart from the instructions. */
   content: string;
+  /** The start of the content, if other questions of the review start with the same text. A provider then charges less for it. */
+  shared?: string;
   /** The form of the answer. */
   answer: z.ZodType<T>;
   maxTokens: number;
@@ -90,6 +95,8 @@ export class InferenceClient {
   }
 
   async ask<T>(question: Question<T>, signal: AbortSignal): Promise<{ answer: T; usage: Usage }> {
+    const { content, shared = '' } = question;
+    if (!content.startsWith(shared)) throw new Error('The content must start with the shared text.');
     const start = performance.now();
     let result: ChatResult;
     try {
@@ -108,7 +115,7 @@ export class InferenceClient {
   }
 
   private async send(question: Question<unknown>, signal: AbortSignal): Promise<ChatResult> {
-    const { model, instructions, content, answer, maxTokens, effort } = question;
+    const { model, instructions, content, shared, answer, maxTokens, effort } = question;
     const only = await this.findEndpoints(model, signal);
     if (only.length === 0) throw new NoPrivateRouteError('No provider of the model meets the privacy rules.');
     return this.openRouter.chat.send(
@@ -119,8 +126,10 @@ export class InferenceClient {
           model,
           messages: [
             { role: 'system', content: instructions },
-            { role: 'user', content },
+            { role: 'user', content: shared && needsCacheMark(model) ? markShared(content, shared) : content },
           ],
+          // Only the provider that answered an earlier question still has the shared text.
+          ...(shared && { sessionId: createHash('sha256').update(instructions).update(shared).digest('hex') }),
           maxTokens,
           // Every parameter is required, so a model that does not know this one would not get the question.
           ...(effort && (await this.endpoints.supports(model, 'reasoning_effort', only, signal)) && { reasoning: { effort } }),
@@ -145,6 +154,19 @@ export class InferenceClient {
       throw new TransientInferenceError('The list of private endpoints is unavailable.');
     }
   }
+}
+
+/** Anthropic models only keep text that a request marks. For the others, the provider decides. */
+const needsCacheMark = (model: string) => model.startsWith('anthropic/');
+
+/** Let the provider keep the shared text for five minutes. Keeping it costs a quarter more once, and reading it a tenth. */
+function markShared(content: string, shared: string) {
+  const rest = content.slice(shared.length);
+  return [
+    { type: 'text' as const, text: shared, cacheControl: { type: 'ephemeral' as const } },
+    // A provider rejects empty text.
+    ...(rest ? [{ type: 'text' as const, text: rest }] : []),
+  ];
 }
 
 function describeFailure(error: unknown): InferenceError {
@@ -182,6 +204,7 @@ function readUsage(requestedModel: string, result: ChatResult, durationMs: numbe
     model,
     provider: openrouterMetadata?.endpoints.available.find(({ selected }) => selected)?.provider ?? null,
     inputTokens: usage?.promptTokens ?? null,
+    cachedInputTokens: usage?.promptTokensDetails?.cachedTokens ?? null,
     outputTokens: usage?.completionTokens ?? null,
     cost: usage?.cost ?? null,
     durationMs: Math.round(durationMs),

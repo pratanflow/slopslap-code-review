@@ -91,11 +91,42 @@ describe('ask', () => {
         model: 'lab/model-2026',
         provider: 'Private Cloud',
         inputTokens: 100,
+        cachedInputTokens: null,
         outputTokens: 20,
         cost: 0.0025,
         durationMs: expect.any(Number),
       },
     });
+  });
+
+  it('marks shared text for Anthropic models, and names it so that the same provider answers', async () => {
+    const model = 'anthropic/some-model';
+    endpoints = [endpoint('private-cloud', false, model)];
+    answer = () => Response.json({ ...completion, usage: { ...completion.usage, prompt_tokens_details: { cached_tokens: 80 } } });
+    const client = new InferenceClient('test-key');
+    const { signal } = new AbortController();
+    const about = (content: string, shared?: string) => client.ask({ ...question, model, content, shared }, signal);
+    const { usage } = await about(`${CODE} first`, CODE);
+    await about(CODE, CODE);
+    await about('other', 'other');
+
+    expect(usage).toMatchObject({ inputTokens: 100, cachedInputTokens: 80 });
+    const marked = { type: 'text', text: CODE, cache_control: { type: 'ephemeral' } };
+    expect(sent[0]!.messages[1].content).toEqual([marked, { type: 'text', text: ' first' }]);
+    expect(sent[1]!.messages[1].content).toEqual([marked]);
+    expect(sent[0]!.session_id).toMatch(/^[0-9a-f]{64}$/);
+    expect(sent[1]!.session_id).toBe(sent[0]!.session_id);
+    expect(sent[2]!.session_id).not.toBe(sent[0]!.session_id);
+    await expect(about(CODE, 'something else')).rejects.toThrow('must start with');
+  });
+
+  it('sends plain text to other models, and no session without shared text', async () => {
+    await new InferenceClient('test-key').ask({ ...question, shared: CODE }, new AbortController().signal);
+    await ask();
+
+    expect(sent.map(({ messages }) => messages[1].content)).toEqual([CODE, CODE]);
+    expect(sent[0]).toHaveProperty('session_id');
+    expect(sent[1]).not.toHaveProperty('session_id');
   });
 
   it('FR-EVAL-001: does not report missing usage as zero', async () => {

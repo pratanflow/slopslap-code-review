@@ -36,6 +36,7 @@ const client = {
       model: 'm',
       provider: null,
       inputTokens: 1,
+      cachedInputTokens: null,
       outputTokens: 1,
       cost: null,
       durationMs: 1,

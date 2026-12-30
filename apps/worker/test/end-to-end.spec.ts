@@ -5,7 +5,7 @@ import { GitHubApp, PrismaService } from '@slopslap/backend';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ReviewExecution } from '../src/reviews/review-execution.js';
 import { WorkerModule } from '../src/worker.module.js';
-import { isSecondLook, isSelection } from './fixtures/scripted-model.js';
+import { answerClaims, isCheck, isSecondLook, isSelection } from './fixtures/scripted-model.js';
 import { compareFixture, guardInAnotherFile, openFixture } from './fixtures/changes.js';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -41,8 +41,8 @@ async function review(isPrivate: boolean) {
     }
     const body = JSON.parse(await request.text());
     requests.push(body);
-    const isCheck = body.messages[1].content.includes('=== Claim to check ===');
-    const answer = isCheck ? refuted : isSelection(body.messages[1].content) ? { neededFiles: [] } : { defects: isSecondLook(body.messages[1].content) ? [] : [falseClaim], advisories: [] };
+    const isVerification = isCheck(body.messages[1].content);
+    const answer = isVerification ? answerClaims(body.messages[1].content, () => refuted) : isSelection(body.messages[1].content) ? { neededFiles: [] } : { defects: isSecondLook(body.messages[1].content) ? [] : [falseClaim], advisories: [] };
     return Response.json({
       id: `gen-e2e-${requests.length}`,
       object: 'chat.completion',

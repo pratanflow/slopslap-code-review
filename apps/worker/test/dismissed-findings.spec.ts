@@ -7,6 +7,7 @@ import { SummaryUpdates } from '../src/reports/summary-updates.js';
 import { ReviewExecution } from '../src/reviews/review-execution.js';
 import { WorkerModule } from '../src/worker.module.js';
 import { type ChangeFixture, compareFixture, openFixture } from './fixtures/changes.js';
+import { answerClaims, isCheck } from './fixtures/scripted-model.js';
 
 /** page.ts calls pay.ts, which has the defect. Nothing depends on tool.ts. */
 const files = {
@@ -45,9 +46,9 @@ function answerAsModel(content: string) {
     asked.push('compare');
     return { same: 1, isCertain: true };
   }
-  if (content.includes('=== Claim to check ===')) {
+  if (isCheck(content)) {
     asked.push('check');
-    return { evidence, verdict: 'valid', question: null, neededFiles: [] };
+    return answerClaims(content, () => ({ evidence, verdict: 'valid', question: null, neededFiles: [] }));
   }
   asked.push('find');
   const defect = {

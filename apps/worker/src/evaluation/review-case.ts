@@ -9,10 +9,10 @@ import {
   type Usage,
 } from '../inference/inference-client.js';
 import type { Candidates } from '../pipeline/find-candidates.js';
-import type { Verification } from '../pipeline/verify-candidate.js';
+import type { OpenClaim, Verification } from '../pipeline/verify-candidates.js';
 import { type Coverage, measureCoverage } from '../reviews/coverage.js';
 import { reviewChange, type ReviewSteps } from '../reviews/review-change.js';
-import { keyOf, type OpenFinding } from '../reviews/review-checkpoints.js';
+import { keyOf } from '../reviews/review-checkpoints.js';
 import { type EvaluationCase, openWorkspace } from './dataset.js';
 import type { CaseResult, RecordedFinding } from './run-record.js';
 
@@ -109,7 +109,7 @@ class StepsInMemory implements ReviewSteps {
     };
   }
 
-  async findOpen(bundle: Bundle, baseSha: string): Promise<OpenFinding[] | undefined> {
+  async findOpen(bundle: Bundle, baseSha: string): Promise<OpenClaim[] | undefined> {
     const key = keyOf(bundle, baseSha);
     if (this.candidates) this.bundles.set(key, { bundle, gaps: [], failure: null });
     if (!this.bundles.has(key)) return undefined;
@@ -124,7 +124,7 @@ class StepsInMemory implements ReviewSteps {
       }));
   }
 
-  async saveCandidates(bundle: Bundle, { baseSha }: ReviewInput, found: Candidates): Promise<OpenFinding[]> {
+  async saveCandidates(bundle: Bundle, { baseSha }: ReviewInput, found: Candidates): Promise<OpenClaim[]> {
     const key = keyOf(bundle, baseSha);
     this.bundles.set(key, { bundle, gaps: found.gaps, failure: null });
     this.unsupported += found.unsupported;

@@ -33,7 +33,7 @@ export function showReport(
     `Checked advisories    ${showCounts(scores.outcomes.advisory)}`,
     '',
     `Cost                  ${dollars(resources.cost)}, ${dollars(resources.costPerPullRequest)} for a pull request, ${dollars(resources.costPerValidFinding)} for a valid finding`,
-    `Tokens                ${resources.inputTokens ?? UNAVAILABLE} in, ${resources.outputTokens ?? UNAVAILABLE} out, ${resources.requests} requests, ${resources.retries} retries`,
+    `Tokens                ${resources.inputTokens ?? UNAVAILABLE} in (${resources.cachedInputTokens ?? UNAVAILABLE} cached), ${resources.outputTokens ?? UNAVAILABLE} out, ${resources.requests} requests, ${resources.retries} retries`,
     `Time of a case        ${seconds(resources.latency.median)} median, ${seconds(resources.latency.p95)} P95`,
     ...Object.entries(byLanguage).flatMap(([language, own]) => ['', `Only ${language}`, ...showScores(own)]),
   ].join('\n');

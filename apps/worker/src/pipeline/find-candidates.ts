@@ -133,13 +133,13 @@ async function findInPart(
   const { gaps } = description;
   if (description.changed.size === 0) return { gaps, defects: [], advisories: [], unsupported: 0 };
 
-  const first = await findOnce(description, description.text, model, client, signal);
-  const reported = [...first.defects, ...first.advisories];
   // A second look at a document mostly finds remarks about its wording.
-  if (reported.length === 0 || !part.files.some(({ path }) => isCode(path))) return { gaps, ...first };
+  const canLookTwice = part.files.some(({ path }) => isCode(path));
+  const first = await findOnce(description, '', canLookTwice, model, client, signal);
+  const reported = [...first.defects, ...first.advisories];
+  if (reported.length === 0 || !canLookTwice) return { gaps, ...first };
   try {
-    const content = `${description.text}\n\n${describeReported(reported)}`;
-    const second = await findOnce(description, content, model, client, signal);
+    const second = await findOnce(description, `\n\n${describeReported(reported)}`, true, model, client, signal);
     const isNew = (claim: Claim) => !reported.some((other) => isSameClaim(claim, other));
     return {
       gaps,
@@ -173,7 +173,10 @@ function isSameClaim(a: Claim, b: Claim): boolean {
 
 async function findOnce(
   description: BundleDescription,
-  content: string,
+  /** Follows the description. */
+  addition: string,
+  /** Whether another question about the same description may follow or came before. */
+  isShared: boolean,
   model: string,
   client: Pick<InferenceClient, 'ask'>,
   signal: AbortSignal,
@@ -182,7 +185,8 @@ async function findOnce(
     {
       model,
       instructions: CANDIDATE_INSTRUCTIONS,
-      content,
+      content: description.text + addition,
+      ...(isShared && { shared: description.text }),
       answer: candidateAnswer,
       maxTokens: MAX_ANSWER_TOKENS,
     },

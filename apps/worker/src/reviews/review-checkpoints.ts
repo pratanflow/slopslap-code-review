@@ -31,7 +31,7 @@ import { CHANGE_PROMPT_VERSION } from '../recordings/change-prompt.js';
 import type { Recorded } from '../recordings/recorder.js';
 import { RECORDING_PROMPT_VERSION, type RecordingScript } from '../recordings/recording-prompt.js';
 import { VERDICT_PROMPT_VERSION, type VerdictAnswer, verdictAnswer } from '../pipeline/verdict-prompt.js';
-import type { Verification } from '../pipeline/verify-candidate.js';
+import type { OpenClaim, Verification } from '../pipeline/verify-candidates.js';
 import { type Coverage, measureCoverage } from './coverage.js';
 
 const PROMPT_VERSIONS: Record<InferenceStage, string> = {
@@ -48,14 +48,6 @@ export interface FindingInContext {
   kind: Finding['kind'];
   contextHash: string;
   candidate: DefectCandidate | AdvisoryCandidate;
-}
-
-/** A saved claim whose checks are not finished. */
-export interface OpenFinding {
-  id: string;
-  candidate: DefectCandidate | AdvisoryCandidate;
-  /** The first assessment, if it was uncertain. */
-  first: VerdictAnswer | null;
 }
 
 /**
@@ -132,7 +124,7 @@ export class ReviewCheckpoints {
   }
 
   /** Return the findings that still need a check, or undefined if the bundle itself needs a review. */
-  async findOpen(bundle: Bundle, baseSha: string): Promise<OpenFinding[] | undefined> {
+  async findOpen(bundle: Bundle, baseSha: string): Promise<OpenClaim[] | undefined> {
     const saved = await this.prisma.reviewedBundle.findUnique({
       where: { reviewId_key: { reviewId: this.attempt.id, key: keyOf(bundle, baseSha) } },
       include: { findings: { where: { outcome: null, failure: null }, orderBy: { position: 'asc' } } },
@@ -140,7 +132,7 @@ export class ReviewCheckpoints {
     return saved?.findings.map(readFinding);
   }
 
-  async saveCandidates(bundle: Bundle, input: ReviewInput, candidates: Candidates): Promise<OpenFinding[]> {
+  async saveCandidates(bundle: Bundle, input: ReviewInput, candidates: Candidates): Promise<OpenClaim[]> {
     const { defects, advisories, gaps, unsupported, promptVersion } = candidates;
     const claims = [
       ...defects.map((candidate) => ({ kind: 'defect' as const, candidate })),
@@ -397,7 +389,7 @@ function copyFinding({ id, bundleId, failure, ratings, dismissal, recording, ...
   };
 }
 
-function readFinding({ id, kind, candidate, firstVerdict }: Finding): OpenFinding {
+function readFinding({ id, kind, candidate, firstVerdict }: Finding): OpenClaim {
   return {
     id,
     candidate: (kind === 'defect' ? defectCandidate : advisoryCandidate).parse(candidate),

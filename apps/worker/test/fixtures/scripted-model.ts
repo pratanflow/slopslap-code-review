@@ -56,6 +56,7 @@ export const usage = (): Usage => ({
   model: 'lab/model-1',
   provider: 'Lab',
   inputTokens: 100,
+  cachedInputTokens: null,
   outputTokens: 10,
   cost: 0.01,
   durationMs: 5,
@@ -78,28 +79,40 @@ export class ScriptedModel {
   }
 }
 
-/** The model is asked what else it must read, before it looks for defects. */
 /** Whether the model is asked for what its first answer missed. */
 export const isSecondLook = (content: string) => content.includes('=== Already reported ===');
 
-export const isSelection = (content: string) =>
-  content.includes('=== Files you can ask for ===') && !content.includes('=== Claim to check ===');
+/** Whether the model is asked what else it must read, before it looks for defects. */
+export const isSelection = (content: string) => content.includes('=== Files you can ask for ===') && !isCheck(content);
+
+export const isCheck = (content: string) => content.includes('=== Claims to check ===');
+
+/** The claims that a check asks about, in order. */
+export const readClaims = (content: string): { number: number; claim: string }[] =>
+  content.split('=== Claims to check ===\n')[1]!.split('\n').map((line) => JSON.parse(line));
+
+/** Give a verdict on every claim of a check. */
+export const answerClaims = (content: string, check: (claim: string) => object) => ({
+  verdicts: readClaims(content).map(({ number, claim }) => ({ number, ...check(claim) })),
+});
 
 function answerTo(content: string): object {
   if (content.includes('=== Known defect ===')) return comparePair(content);
   if (isSelection(content)) return { neededFiles: [] };
   if (isSecondLook(content)) return { defects: [], advisories: [] };
   const path = Object.keys(CLAIMS).find((name) => content.includes(`Diff of "${name}"`))!;
-  if (!content.includes('=== Claim to check ===')) return CLAIMS[path]!;
-  const verdict = checkClaim(content);
+  if (!isCheck(content)) return CLAIMS[path]!;
   const evidence = [{ path, startLine: 1, endLine: 1, observation: 'Decides it.' }];
-  return { evidence, verdict, question: verdict === 'uncertain' ? 'What is the rule?' : null, neededFiles: [] };
+  return answerClaims(content, (claim) => {
+    const verdict = checkClaim(claim, content);
+    return { evidence, verdict, question: verdict === 'uncertain' ? 'What is the rule?' : null, neededFiles: [] };
+  });
 }
 
 /** Decide from the shown code only, as the three Submit scenarios need it. */
-function checkClaim(content: string): string {
-  if (content.includes('page size can be negative')) return 'invalid';
-  if (!content.includes('wrongly blocks')) return 'valid';
+function checkClaim(claim: string, content: string): string {
+  if (claim.includes('page size can be negative')) return 'invalid';
+  if (!claim.includes('wrongly blocks')) return 'valid';
   if (!content.includes('Requirement:')) return 'uncertain';
   return content.includes('!addressConfirmed') ? 'invalid' : 'valid';
 }

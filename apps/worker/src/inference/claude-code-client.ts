@@ -127,6 +127,7 @@ function readUsage(
     model: answered?.type === 'assistant' ? answered.message.model : requestedModel,
     provider: ['Claude Code', version?.type === 'system' && version.claude_code_version].filter(Boolean).join(' '),
     inputTokens: usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens,
+    cachedInputTokens: usage.cache_read_input_tokens,
     outputTokens: usage.output_tokens,
     // Claude Code only estimates it, and a subscription charges nothing for a request.
     cost: null,

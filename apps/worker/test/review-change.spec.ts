@@ -13,7 +13,7 @@ import {
 import { loadConfig } from '../src/config/config.js';
 import { reviewChange } from '../src/reviews/review-change.js';
 import { ReviewCheckpoints } from '../src/reviews/review-checkpoints.js';
-import { isSecondLook, isSelection } from './fixtures/scripted-model.js';
+import { answerClaims, isCheck, isSecondLook, isSelection, readClaims } from './fixtures/scripted-model.js';
 
 const line = (path: string) => ({ path, startLine: 1, endLine: 1 });
 const defect = (path: string, claim: string) => ({
@@ -58,9 +58,9 @@ function inputOf(paths: string[], baseSha = 'base', available: string[] = []): R
 
 let prisma: PrismaClient;
 let review: Review;
-/** Every request, as "find a.ts" or "check <claim>". */
+/** Every request, as "find a.ts" or "check <claim>, <claim>". */
 let asked: string[];
-/** What the model says to a request. A list is used up in order. */
+/** What the model says to a request. Each claim has its own answer, and an error fails its whole request. A list is used up in order. */
 let answers: Record<string, object | Error | (object | Error)[]>;
 
 beforeAll(() => {
@@ -93,6 +93,7 @@ const usageOf = (generationId: string): Usage => ({
   model: 'lab/model-2026',
   provider: 'Private Cloud',
   inputTokens: 100,
+  cachedInputTokens: null,
   outputTokens: null,
   cost: 0.0000001,
   durationMs: 5,
@@ -104,13 +105,16 @@ const client = {
     if (isSelection(content)) return { answer: answer.parse({ neededFiles: [] }), usage: usageOf('gen-selection') };
     // What the second question finds is tested with the candidates.
     if (isSecondLook(content)) return { answer: answer.parse({ defects: [], advisories: [] }), usage: usageOf(`${review.id}-${asked.length}-second`) };
-    const claim = /"claim":"([^"]+)"/.exec(content)?.[1];
-    const request = claim ? `check ${claim}` : `find ${/Diff of "([^"]+)"/.exec(content)![1]}`;
-    asked.push(request);
-    const scripted = answers[request];
-    const next = Array.isArray(scripted) ? scripted.shift() : scripted;
-    if (!next) throw new Error(`Unexpected request: ${request}`);
-    if (next instanceof Error) throw next;
+    const take = (request: string) => {
+      const scripted = answers[request];
+      const next = Array.isArray(scripted) ? scripted.shift() : scripted;
+      if (!next) throw new Error(`Unexpected request: ${request}`);
+      if (next instanceof Error) throw next;
+      return next;
+    };
+    const find = `find ${/Diff of "([^"]+)"/.exec(content)![1]}`;
+    asked.push(isCheck(content) ? `check ${readClaims(content).map(({ claim }) => claim).join(', ')}` : find);
+    const next = isCheck(content) ? answerClaims(content, (claim) => take(`check ${claim}`)) : take(find);
     return { answer: answer.parse(next), usage: usageOf(`${review.id}-${asked.length}`) };
   },
 };
@@ -158,26 +162,31 @@ describe('BR-04: save the outcome of every claim', () => {
 
 describe('NFR-REL-006: resume failed work without repeating the rest', () => {
   const timeout = new TransientInferenceError('Timeout');
+  // One request checks eight claims, so the ninth gets its own.
+  const names = Array.from({ length: 9 }, (_, i) => `D${i + 1}`);
+  const nine = (path: string) => names.map((name) => defect(path, name));
+  const confirmEight = (path: string) =>
+    Object.fromEntries(names.slice(0, 8).map((name) => [`check ${name}`, verdict(path, 'valid')]));
 
-  it('asks again only about the bundle and the claim that failed', async () => {
+  it('asks again only about the bundle and the claims whose request failed', async () => {
     answers = {
-      'find a.ts': { defects: [defect('a.ts', 'D1'), defect('a.ts', 'D2')], advisories: [] },
+      'find a.ts': { defects: nine('a.ts'), advisories: [] },
       'find b.ts': timeout,
       'find c.ts': { defects: [], advisories: [] },
-      'check D1': verdict('a.ts', 'valid'),
-      'check D2': timeout,
+      ...confirmEight('a.ts'),
+      'check D9': timeout,
     };
     const input = inputOf(['a.ts', 'b.ts', 'c.ts']);
     expect(await start(input)).toEqual([timeout, timeout]);
     expect(await measure(input)).toMatchObject({ status: 'partial', filesTotal: 3, filesReviewed: 1 });
 
     asked = [];
-    answers = { 'find b.ts': { defects: [], advisories: [] }, 'check D2': verdict('a.ts', 'invalid') };
+    answers = { 'find b.ts': { defects: [], advisories: [] }, 'check D9': verdict('a.ts', 'invalid') };
     await takeOver(2);
     expect(await start(input, 2)).toEqual([]);
 
-    expect(asked.sort()).toEqual(['check D2', 'find b.ts']);
-    expect((await findings()).map(({ outcome }) => outcome)).toEqual(['valid', 'invalid']);
+    expect(asked.sort()).toEqual(['check D9', 'find b.ts']);
+    expect((await findings()).map(({ outcome }) => outcome)).toEqual([...Array(8).fill('valid'), 'invalid']);
     expect(await prisma.reviewedBundle.count()).toBe(3);
     expect(await measure(input, 2)).toEqual({ status: 'completed', filesTotal: 3, filesReviewed: 3, gaps: [] });
   });
@@ -189,9 +198,9 @@ describe('NFR-REL-006: resume failed work without repeating the rest', () => {
   ])('never asks again after %s', async (error, cause) => {
     answers = {
       'find a.ts': error,
-      'find b.ts': { defects: [defect('b.ts', 'D1'), defect('b.ts', 'D2')], advisories: [] },
-      'check D1': error,
-      'check D2': verdict('b.ts', 'valid'),
+      'find b.ts': { defects: nine('b.ts'), advisories: [] },
+      ...confirmEight('b.ts'),
+      'check D9': error,
     };
     const input = inputOf(['a.ts', 'b.ts']);
     expect(await start(input)).toEqual([]);
@@ -199,10 +208,10 @@ describe('NFR-REL-006: resume failed work without repeating the rest', () => {
     expect(await start(input, 2)).toEqual([]);
 
     expect(asked).toHaveLength(4);
-    // The verified finding stays, although the check of the other one is missing.
+    // The verified findings stay, although the check of the other one is missing.
     expect(await findings()).toMatchObject([
+      ...Array(8).fill({ outcome: 'valid', failure: null }),
       { outcome: null, failure: cause },
-      { outcome: 'valid', failure: null },
     ]);
     expect(await measure(input, 2)).toEqual({
       status: 'partial',
@@ -309,7 +318,7 @@ describe('NFR-REL-002 and NFR-REL-003: recover a finished partial review', () =>
       'find c.ts': new NoPrivateRouteError('No route'),
       'find d.ts': { defects: [defect('d.ts', 'D1'), defect('d.ts', 'D2')], advisories: [] },
       'check D1': verdict('d.ts', 'invalid'),
-      'check D2': new InferenceError('HTTP 400'),
+      'check D2': new UnusableAnswerError(usageOf('gen-unusable')),
     };
     await start(input);
     await prisma.review.updateMany({ data: { status: 'partial' } });

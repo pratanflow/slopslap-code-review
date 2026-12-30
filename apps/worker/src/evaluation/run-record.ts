@@ -66,6 +66,8 @@ const answerUsage = z.strictObject({
   model: z.string(),
   provider: z.string().nullable(),
   inputTokens: z.number().nullable(),
+  /** Runs from before this was recorded do not have it. */
+  cachedInputTokens: z.number().nullable().default(null),
   outputTokens: z.number().nullable(),
   cost: z.number().nullable(),
   durationMs: z.number(),

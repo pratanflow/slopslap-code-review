@@ -347,6 +347,8 @@ model InferenceUsage {
   model          String
   provider       String?
   inputTokens    Int?
+  // The part of the input tokens that the provider had kept from an earlier request.
+  cachedInputTokens Int?
   outputTokens   Int?
   // In US dollars, as charged. Null for installed AI tools.
   cost           Decimal?

@@ -40,6 +40,8 @@ export interface Resources {
   retries: number;
   /** Null if OpenRouter did not report a part of it. */
   inputTokens: number | null;
+  /** The part of the input tokens that cost less, because the provider had kept them. */
+  cachedInputTokens: number | null;
   outputTokens: number | null;
   cost: number | null;
   costPerPullRequest: number | null;
@@ -231,6 +233,7 @@ function measureResources(results: CaseResult[], candidateResults: CaseResult[],
     requests: usage.length,
     retries: all.reduce((total, result) => total + result.retries, 0),
     inputTokens: sum(usage.map(({ inputTokens }) => inputTokens)),
+    cachedInputTokens: sum(usage.map(({ cachedInputTokens }) => cachedInputTokens)),
     outputTokens: sum(usage.map(({ outputTokens }) => outputTokens)),
     cost,
     costPerPullRequest: cost === null || results.length === 0 ? null : cost / results.length,

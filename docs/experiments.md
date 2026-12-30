@@ -467,6 +467,14 @@ None of them was clearly better than the current model, which found 12 and 12 fo
 
 **Next.** Defects of low severity stay in the report. Raise the precision in another way, such as a stricter check, and measure that in a new run. A person should check the drafts and add the missing labels. Also record why OpenRouter rejects a request, because the worker does not repeat such a request.
 
+#### Grouped verification and prompt caching
+
+**Status** — Built, not measured.
+
+In the runs above, verification sent 7.24 of 9.96 million input tokens, mostly the same code again for each claim. OpenRouter charged the full list price, so no provider reused any of it. `verdict-4` checks up to eight claims in one request, and requests mark the text that they share. Calculated from the 110 claims above, this needs about 43 instead of 135 requests, and about 2.3 million input tokens for verification. These numbers are estimates, not results.
+
+**Next.** Check the same candidates of `2026-12-28T13-50-17-3b61ad` again, at least three times, and compare the verdicts with those of `verdict-3`. The change is only useful if known defects survive and no more wrong claims are confirmed. Read the cached tokens in the report, because it is not known yet whether the private endpoints reuse text.
+
 ### Documentation progress
 
 - [x] Section 1 — Hybrid evaluation protocol approved. Judge validation and thresholds remain pending.

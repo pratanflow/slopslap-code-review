@@ -24,6 +24,7 @@ const usage: Usage = {
   model: 'lab/model',
   provider: 'Private Cloud',
   inputTokens: 100,
+  cachedInputTokens: null,
   outputTokens: 20,
   cost: 0.01,
   durationMs: 5,
