@@ -44,6 +44,8 @@ const run = z.strictObject({
   configuration: z.strictObject({
     verification: z.enum(['none', 'llm']),
     model: z.string(),
+    /** Checks serious and open claims again. Runs before `verdict-7` do not have it. */
+    checkModel: z.string().nullable().default(null),
     prompts: z.record(z.string(), z.string()),
     temperature: z.literal('default of the provider'),
     seed: z.literal('none'),

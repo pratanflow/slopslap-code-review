@@ -40,10 +40,11 @@ export async function reviewChange(
   client: Pick<InferenceClient, 'ask'>,
   checkpoints: ReviewSteps,
   signal: AbortSignal,
+  checkModel: string | null = null,
 ): Promise<TransientInferenceError[]> {
   await checkpoints.keepOnly(input.bundles, input.baseSha);
   return runAll(input.bundles, CONCURRENT_BUNDLES, signal, (bundle) =>
-    reviewBundle(bundle, input, model, client, checkpoints, signal),
+    reviewBundle(bundle, input, model, client, checkpoints, signal, checkModel),
   );
 }
 
@@ -76,6 +77,7 @@ async function reviewBundle(
   client: Pick<InferenceClient, 'ask'>,
   checkpoints: ReviewSteps,
   signal: AbortSignal,
+  checkModel: string | null,
 ): Promise<TransientInferenceError[]> {
   const reviewer = checkpoints.meter(client, 'candidates');
   const verifier = checkpoints.meter(client, 'verification');
@@ -102,6 +104,7 @@ async function reviewBundle(
       saveFailure: (id, error) => checkpoints.saveFindingFailure(id, requirePermanent(error)),
     },
     signal,
+    checkModel,
   );
 }
 

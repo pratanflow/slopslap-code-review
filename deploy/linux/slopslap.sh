@@ -638,8 +638,8 @@ run_worker() {
   # A path can contain anything, so it is not in the settings.
   PATH=$(cat "$home/config/path")
   export PATH
-  # The last ones are optional, and for the AI tools.
-  for name in WEB_URL API_URL INSTALLATION_KEY CLAUDE_CONFIG_DIR ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN CODEX_HOME CODEX_API_KEY; do
+  # Only the first three always exist. The last ones are for the AI tools.
+  for name in WEB_URL API_URL INSTALLATION_KEY REVIEW_CHECK_MODEL CLAUDE_CONFIG_DIR ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN CODEX_HOME CODEX_API_KEY; do
     value=$(read_setting "$name")
     [ -z "$value" ] || export "$name=$value"
   done

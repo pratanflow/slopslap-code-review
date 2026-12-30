@@ -31,6 +31,11 @@ export interface WorkerBaseConfig {
   installationKey: string | null;
   /** The Docker image that records defects. It runs code under review, so it is null unless the operator wants that. */
   recorderImage: string | null;
+  /**
+   * A second, usually better model of the same AI. It checks only serious and open claims again, because it costs more.
+   * Null if the operator does not want that.
+   */
+  checkModel: string | null;
   /** Where to ask for an update, and the version that runs. Null if the installer did not start this worker. */
   updates: { directory: string; version: string } | null;
 }
@@ -51,6 +56,7 @@ export function loadBaseConfig(env: NodeJS.ProcessEnv): WorkerBaseConfig {
     apiUrl: env.API_URL ? parseOrigin('API_URL', env.API_URL) : null,
     installationKey: readInstallationKey(env),
     recorderImage: env.RECORDER_IMAGE || null,
+    checkModel: env.REVIEW_CHECK_MODEL || null,
     updates:
       env.SLOPSLAP_HOME && env.SLOPSLAP_VERSION
         ? { directory: join(env.SLOPSLAP_HOME, 'update'), version: env.SLOPSLAP_VERSION }

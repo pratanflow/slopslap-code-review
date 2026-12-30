@@ -121,10 +121,10 @@ beforeEach(async () => {
 });
 
 /** Review a revision with a complete worker. The answer is the finding of this review. */
-async function review(revision: string) {
+async function review(revision: string, trigger: 'event' | 'manual' | null = null) {
   headSha = revision;
   asked = [];
-  const { id } = await prisma.review.create({ data: { headSha, pullRequestId } });
+  const { id } = await prisma.review.create({ data: { headSha, pullRequestId, trigger } });
   await worker.get(ReviewExecution).execute(id);
   expect(await prisma.review.findUnique({ where: { id } })).toMatchObject({ status: 'completed' });
   return prisma.finding.findFirstOrThrow({ where: { bundle: { reviewId: id } }, include: { dismissal: true } });
@@ -168,4 +168,17 @@ it('M09: a reversal makes the finding active again in the next review', async ()
   expect(await review('unrelated-edit')).toMatchObject({ dismissal: null });
   expect(asked).not.toContain('compare');
   expect(summary).toContain('**1 confirmed defect** (1 high)');
+});
+
+it('ADR 0029: a push costs only what it touches, but a person gets a new review', async () => {
+  await review('first', 'event');
+  const [comment] = inlineComments;
+  expect(await review('unrelated-edit', 'event')).toMatchObject({ outcome: 'valid', inlineCommentId: comment!.id });
+  // The choice of further files and three looks, only for the edited file.
+  expect(asked).toEqual(['find', 'find', 'find', 'find']);
+  expect(inlineComments).toHaveLength(1);
+  expect(summary).toContain('**1 confirmed defect** (1 high)');
+
+  await review('unrelated-edit', 'manual');
+  expect(asked).toContain('check');
 });

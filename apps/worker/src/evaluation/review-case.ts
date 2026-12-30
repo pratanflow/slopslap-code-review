@@ -32,6 +32,7 @@ export interface ReviewOptions {
   client: Pick<InferenceClient, 'ask'>;
   /** The candidates of an earlier run, to verify them. Without it, the review asks for candidates and stops there. */
   candidates?: CaseResult;
+  checkModel?: string | null;
   wait?: (ms: number) => Promise<unknown>;
 }
 
@@ -42,7 +43,7 @@ export interface ReviewOptions {
 export async function reviewCase(
   directory: string,
   { caseId, baseSha, headSha }: EvaluationCase,
-  { model, client, candidates, wait = (ms) => setTimeout(ms, undefined, { signal }) }: ReviewOptions,
+  { model, checkModel, client, candidates, wait = (ms) => setTimeout(ms, undefined, { signal }) }: ReviewOptions,
   signal: AbortSignal,
 ): Promise<CaseResult> {
   const start = performance.now();
@@ -54,7 +55,7 @@ export async function reviewCase(
     const { files, revision } = openWorkspace(directory, caseId);
     input = await collectInput(describeChange({ baseSha, headSha, files }), revision, signal);
     for (; ; retries++) {
-      const failures = await reviewChange(input, model, client, steps, signal);
+      const failures = await reviewChange(input, model, client, steps, signal, checkModel);
       // Without a check, the claims are only the input of a later run.
       if (failures.length === 0 && candidates) failures.push(...(await joinDuplicates(model, client, steps, signal)));
       if (failures.length === 0) break;

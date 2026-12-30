@@ -99,6 +99,7 @@ The API reads `apps/api/.env` and the worker reads `apps/worker/.env`, both crea
 | `REVIEW_AI` | Worker | `openrouter` | What asks the model: `openrouter`, or an [installed AI tool](#review-with-an-installed-ai-tool), `claude-code` or `codex` |
 | `OPENROUTER_API_KEY` | Worker | None, required for `openrouter` | Pays for the requests to the model. Set a spending limit for the key. |
 | `REVIEW_MODEL` | Worker | None, required | Model that finds and verifies claims, as named by OpenRouter or the installed tool. At OpenRouter, if none of its endpoints meets the [privacy rules](requirements.md#nfr-sec-006--protect-repository-content-during-external-inference), reviews fail and no code is sent. |
+| `REVIEW_CHECK_MODEL` | Worker | Empty, so nobody | A second, better model of the same AI. It [checks only serious and open claims](architecture.md#a-second-model-for-serious-and-open-claims) again. With the installer, add it to `~/.slopslap/config/settings.env` and run `slopslap restart`. |
 | `RECORDER_IMAGE` | Worker | Empty, so code under review never runs | Docker image that [records defects](#record-defects) |
 | `OPERATOR_GITHUB_IDS` | API | Empty, so nobody | Numeric GitHub user IDs, separated by commas, of the people who may open the queue monitor at `/operations/queues` and [follow reviews](#follow-a-review). This gives no access to repositories. |
 | `RESEND_API_KEY` | API | Empty, so no emails | Sends [alerts](#get-alerts-by-email) with Resend. Set it together with the next two. |

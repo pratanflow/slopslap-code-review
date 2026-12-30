@@ -13,6 +13,8 @@ export interface RunRequest {
   partition: Partition;
   experimentId: string;
   model: string;
+  /** Checks serious and open claims again. Only with candidatesFrom. */
+  checkModel?: string | null;
   client: Pick<InferenceClient, 'ask'>;
   criteria: Criteria | null;
   /** Verify the candidates of this run. Without it, the run asks for candidates and reports all of them. */
@@ -23,8 +25,9 @@ export interface RunRequest {
 
 /** Review every case of a partition, and save each result at once. Returns how the run ended. */
 export async function runDataset(store: RunStore, request: RunRequest, signal: AbortSignal): Promise<Run> {
-  const { dataset, partition, experimentId, model, client, criteria, candidatesFrom, wait, onCase } = request;
+  const { dataset, partition, experimentId, model, checkModel = null, client, criteria, candidatesFrom, wait, onCase } = request;
   if (partition === 'final' && !criteria) throw new EvaluationError('A final evaluation needs criteria (NFR-AI-001).');
+  if (checkModel && !candidatesFrom) throw new EvaluationError('A second model needs candidates to check.');
   const caseIds = dataset.cases.map(({ caseId }) => caseId);
   const candidates = candidatesFrom ? readCandidates(store, candidatesFrom, dataset) : undefined;
   requireHostedUse(dataset);
@@ -44,6 +47,7 @@ export async function runDataset(store: RunStore, request: RunRequest, signal: A
     configuration: {
       verification: candidates ? 'llm' : 'none',
       model,
+      checkModel,
       prompts: candidates ? { verification: VERDICT_PROMPT_VERSION, deduplication: DUPLICATE_PROMPT_VERSION } : { candidates: CANDIDATE_PROMPT_VERSION },
       temperature: 'default of the provider',
       seed: 'none',
@@ -58,7 +62,7 @@ export async function runDataset(store: RunStore, request: RunRequest, signal: A
   let isComplete = true;
   for (const one of dataset.cases) {
     if (signal.aborted) break;
-    const options = { model, client, wait, candidates: candidates?.get(one.caseId) };
+    const options = { model, checkModel, client, wait, candidates: candidates?.get(one.caseId) };
     const result = await reviewCase(dataset.directory, one, options, signal);
     store.add(run.runId, result);
     onCase?.(result);

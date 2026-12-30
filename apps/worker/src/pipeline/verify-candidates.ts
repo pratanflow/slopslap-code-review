@@ -77,6 +77,9 @@ interface Unsettled {
 /**
  * Compare the claims about one bundle with its code, several at a time, and those that stay uncertain once more with
  * further files. Every claim gets its own verdict. Returns the failures that may pass.
+ *
+ * If there is a second model, it makes the second assessment, also of confirmed defects that sound serious. It sees
+ * only the code that the claims cite, because it usually costs many times as much.
  */
 export async function verifyCandidates(
   claims: OpenClaim[],
@@ -86,6 +89,7 @@ export async function verifyCandidates(
   client: Pick<InferenceClient, 'ask'>,
   steps: VerificationSteps,
   signal: AbortSignal,
+  checkModel: string | null = null,
 ): Promise<TransientInferenceError[]> {
   if (claims.length === 0) return [];
   // The claims can rest on files that the model chose while it looked for defects. Every request shows the same ones, so
@@ -103,10 +107,10 @@ export async function verifyCandidates(
   const offered = [...base.shortened, ...offeredFiles(bundle).filter((path) => !cited.includes(path))];
 
   /** Ask about a group, and return the verdicts by claim. The model can leave out some of them. */
-  async function assess(group: OpenClaim[], description: BundleDescription, files: string[]) {
+  async function assess(group: OpenClaim[], description: BundleDescription, files: string[], asked: string) {
     const { answer, usage } = await client.ask(
       {
-        model,
+        model: asked,
         instructions: VERDICT_INSTRUCTIONS,
         content: describeClaims(group, description, files),
         // A second assessment only adds files at the end, unless they change what is listed as missing.
@@ -137,12 +141,13 @@ export async function verifyCandidates(
     group: OpenClaim[],
     description: BundleDescription,
     files: string[],
+    asked: string,
     settle: (claim: OpenClaim, result: Checked | { error: unknown }) => Promise<void>,
     incomplete?: Checked,
   ): Promise<void> {
     let verdicts = new Map<OpenClaim, Checked>();
     try {
-      verdicts = await assess(group, description, files);
+      verdicts = await assess(group, description, files, asked);
     } catch (error) {
       if (error instanceof UnusableAnswerError && incomplete) return settle(group[0]!, incomplete);
       if (!(error instanceof UnusableAnswerError) || group.length === 1) {
@@ -154,25 +159,29 @@ export async function verifyCandidates(
     for (const [claim, verdict] of verdicts) if (isDone(verdict)) await settle(claim, verdict);
     for (const claim of group) {
       const verdict = verdicts.get(claim);
-      if (!isDone(verdict)) await assessAll([claim], description, files, settle, verdict);
+      if (!isDone(verdict)) await assessAll([claim], description, files, asked, settle, verdict);
     }
   }
 
   const unsettled: Unsettled[] = [];
+  const needsSecondModel = ({ candidate }: OpenClaim, { verdict }: Checked) =>
+    checkModel !== null &&
+    'severity' in candidate &&
+    (verdict === 'uncertain' || (verdict === 'valid' && ['critical', 'high'].includes(candidate.severity)));
   /** Finish a claim after its first assessment, or note which files it needs. */
   async function continueWith(claim: OpenClaim, first: Checked): Promise<void> {
     const needed = first.verdict === 'uncertain' ? pickOffered(first.neededFiles, offered, MAX_EXTRA_FILES) : [];
-    if (needed.length > 0) unsettled.push({ claim, first, needed });
+    if (needed.length > 0 || needsSecondModel(claim, first)) unsettled.push({ claim, first, needed });
     else await steps.saveResult(claim.id, conclude(claim, first, 1));
   }
 
   for (const claim of claims) if (claim.first) await continueWith(claim, { ...claim.first, checks: null });
   const groups = groupByNumber(claims.filter(({ first }) => !first));
   const assessFirst = async (group: OpenClaim[]) => {
-    await assessAll(group, base, offered, async (claim, result) => {
+    await assessAll(group, base, offered, model, async (claim, result) => {
       if ('error' in result) return steps.saveFailure(claim.id, result.error);
       const { checks: _, isIncomplete: __, ...answer } = result;
-      if (answer.verdict === 'uncertain') await steps.saveFirst(claim.id, answer);
+      if (answer.verdict === 'uncertain' || needsSecondModel(claim, result)) await steps.saveFirst(claim.id, answer);
       await continueWith(claim, result);
     });
     return [];
@@ -184,21 +193,37 @@ export async function verifyCandidates(
   ];
   if (unsettled.length === 0) return failures;
 
+  /** Show only the files that the claims of a group are about. */
+  function describeCited(group: Unsettled[], requested: string[]): BundleDescription {
+    const ranges = group.flatMap(({ claim: { candidate }, first }) => [candidate.location, ...candidate.evidence, ...first.evidence]);
+    const paths = new Set(ranges.map(({ path }) => path));
+    const isCited = (path: string) => paths.has(path);
+    const files = bundle.files.filter(({ path }) => isCited(path));
+    const others = bundle.files.map(({ path }) => path).filter((path) => !isCited(path) && requested.includes(path));
+    const narrow = {
+      ...{ ...bundle, files, project: bundle.project.filter(isCited), callers: bundle.callers },
+      related: [...bundle.related.filter(isCited), ...others],
+    };
+    return describeBundle(narrow, extended, { selected: cited.filter(isCited), requested, cited: ranges });
+  }
+
   const extended = await readMore(known, [...new Set(unsettled.flatMap(({ needed }) => needed))], signal);
-  const assessAgain = async (group: Unsettled[]) => {
+  const assessAgain = async ({ group, second }: { group: Unsettled[]; second: string | null }) => {
     const needed = [...new Set(group.flatMap((one) => one.needed))];
     // The needed files come last, so they cannot push out code that the first assessment saw.
-    const description = describeBundle(bundle, extended, { selected: cited, requested: needed, cited: lines });
+    const description = second
+      ? describeCited(group, needed)
+      : describeBundle(bundle, extended, { selected: cited, requested: needed, cited: lines });
     const firsts = new Map(group.map(({ claim, first }) => [claim, first]));
     const countLines = ({ shown }: BundleDescription, path: string) => shown.get(path)?.size ?? 0;
     const ready: OpenClaim[] = [];
     for (const { claim, first, needed } of group) {
       // Asking again about the same code would only repeat the first assessment.
-      if (needed.some((path) => countLines(description, path) > countLines(base, path))) ready.push(claim);
+      if (second || needed.some((path) => countLines(description, path) > countLines(base, path))) ready.push(claim);
       else await steps.saveResult(claim.id, conclude(claim, first, 1));
     }
     if (ready.length === 0) return [];
-    await assessAll(ready, description, [], async (claim, result) => {
+    await assessAll(ready, description, [], second ?? model, async (claim, result) => {
       if ('error' in result) {
         signal.throwIfAborted();
         if (!(result.error instanceof InferenceError)) throw result.error;
@@ -207,7 +232,12 @@ export async function verifyCandidates(
     });
     return [];
   };
-  failures.push(...(await runAll(groupBySize(unsettled, extended), CONCURRENT_GROUPS, signal, assessAgain)));
+  const isForSecond = ({ claim, first }: Unsettled) => needsSecondModel(claim, first);
+  const again = [
+    ...groupBySize(unsettled.filter(isForSecond), extended).map((group) => ({ group, second: checkModel })),
+    ...groupBySize(unsettled.filter((one) => !isForSecond(one)), extended).map((group) => ({ group, second: null })),
+  ];
+  failures.push(...(await runAll(again, CONCURRENT_GROUPS, signal, assessAgain)));
   return failures;
 }
 

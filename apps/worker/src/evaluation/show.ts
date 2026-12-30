@@ -17,7 +17,7 @@ export function showReport(
   const { quality } = scores;
   return [
     `${run.experimentId}, run ${run.runId}`,
-    `Dataset ${dataset.version}, ${dataset.partition}, ${dataset.caseIds.length} cases. Model ${configuration.model}, verification: ${configuration.verification}.`,
+    `Dataset ${dataset.version}, ${dataset.partition}, ${dataset.caseIds.length} cases. Model ${configuration.model}, verification: ${configuration.verification}${configuration.checkModel ? `, serious claims: ${configuration.checkModel}` : ''}.`,
     ...(labels.areNewer ? [`The labels were changed after the run. These scores use version ${labels.version}.`] : []),
     ...provisional,
     ...(problems.length > 0

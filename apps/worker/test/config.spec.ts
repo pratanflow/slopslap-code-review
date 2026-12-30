@@ -24,9 +24,15 @@ describe('loadConfig', () => {
       githubAppPrivateKey: expect.objectContaining({ type: 'private' }),
       installationKey: null,
       recorderImage: null,
+      checkModel: null,
       updates: null,
       ai: { reviewAi: 'openrouter', openRouterApiKey: 'key', reviewModel: 'lab/model' },
     });
+  });
+
+  it('reads the second model', () => {
+    expect(loadBaseConfig({ ...env, REVIEW_CHECK_MODEL: 'lab/better' }).checkModel).toBe('lab/better');
+    expect(loadBaseConfig({ ...env, REVIEW_CHECK_MODEL: '' }).checkModel).toBeNull();
   });
 
   it('needs neither GitHub nor an AI if they are set up in the browser', () => {

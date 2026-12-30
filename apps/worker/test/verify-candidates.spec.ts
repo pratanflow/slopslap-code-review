@@ -77,7 +77,7 @@ async function verifyAll(
   claims: OpenClaim[],
   input: ReviewInput,
   ask: (question: Question<any>) => Promise<{ answer: any; usage: Usage }>,
-  { saveFirst = async (_id: string, _answer: VerdictAnswer) => {}, signal = new AbortController().signal } = {},
+  { saveFirst = async (_id: string, _answer: VerdictAnswer) => {}, signal = new AbortController().signal, checkModel = null as string | null } = {},
 ) {
   const results: Record<string, Verification> = {};
   const errors: Record<string, unknown> = {};
@@ -89,7 +89,7 @@ async function verifyAll(
       errors[id] = error;
     },
   };
-  const failures = await verifyCandidates(claims, input.bundles[0]!, input, 'lab/model', { ask }, steps, signal);
+  const failures = await verifyCandidates(claims, input.bundles[0]!, input, 'lab/model', { ask }, steps, signal, checkModel);
   return { results, errors, failures };
 }
 
@@ -588,6 +588,71 @@ describe('NFR-SEC-007: treat the claim as untrusted', () => {
     const headings = contents[0]!.split(/[\n\u2028]/).filter((line) => line.startsWith('==='));
     expect(headings.at(-1)).toBe('=== Claims to check ===');
     expect(headings.join()).not.toContain('x.ts');
+  });
+});
+
+describe('FR-VERIFY-002: let a second model decide about serious and open claims', () => {
+  const claims = [
+    { id: 'high', candidate: { ...defect, severity: 'high' as const, claim: 'High.' }, first: null },
+    { id: 'low', candidate: { ...defect, severity: 'low' as const, claim: 'Low.' }, first: null },
+    { id: 'open', candidate: { ...defect, severity: 'low' as const, claim: 'Open.' }, first: null },
+    { id: 'advice', candidate: { ...advisory, claim: 'Advice.' }, first: null },
+  ];
+  const open = { ...uncertain, trigger: 'unknown', neededFiles: [] };
+
+  /** Answer each model with its own verdicts, by claim. */
+  async function check(answers: Record<string, Record<string, object> | Error>, checkModel: string | null = 'lab/better') {
+    const questions: Question<any>[] = [];
+    const saveFirst = vi.fn(async () => {});
+    const ask = async (question: Question<any>) => {
+      questions.push(question);
+      const answer = answers[question.model]!;
+      if (answer instanceof Error) throw answer;
+      return { answer: question.answer.parse(answerClaims(question.content, (claim) => answer[claim]!)), usage: usageOf('gen') };
+    };
+    const { results } = await verifyAll(claims, await read(distantGuard), ask, { saveFirst, checkModel });
+    const outcomes = Object.fromEntries(Object.entries(results).map(([id, { outcome, assessments }]) => [id, [outcome, assessments]]));
+    return { outcomes, questions, saveFirst };
+  }
+  const first = { 'High.': valid, 'Low.': valid, 'Open.': open, 'Advice.': valid };
+
+  it('asks it only about confirmed serious defects and open defects, and uses its verdict', async () => {
+    const { outcomes, questions, saveFirst } = await check({ 'lab/model': first, 'lab/better': { 'High.': { ...valid, trigger: 'impossible' }, 'Open.': valid } });
+
+    expect(outcomes).toEqual({ high: ['invalid', 2], low: ['valid', 1], open: ['valid', 2], advice: ['valid', 1] });
+    expect(questions.map(({ model }) => model)).toEqual(['lab/model', 'lab/better']);
+    expect(readClaims(questions[1]!.content).map(({ claim }) => claim)).toEqual(['High.', 'Open.']);
+    // A retry does not repeat the first assessment.
+    expect(saveFirst.mock.calls.map(([id]: any[]) => id).sort()).toEqual(['high', 'open']);
+  });
+
+  it('does not tell it the first verdict, and shows only the code that the claims cite', async () => {
+    const { questions } = await check({ 'lab/model': first, 'lab/better': { 'High.': valid, 'Open.': valid } });
+
+    expect(questions[1]!.instructions).toBe(VERDICT_INSTRUCTIONS);
+    expect(questions[1]!.content).toContain('Diff of "src/pay.ts"');
+    expect(questions[1]!.content).not.toMatch(/uncertain|"verdict"|severity/);
+    const input = await read(distantGuard);
+    const wide = { ...input, bundles: [{ ...input.bundles[0]!, files: [...input.bundles[0]!.files, { path: 'src/z.ts', status: 'added', patch: '@@ -0,0 +1 @@\n+z();' }] }] };
+    const contents: string[] = [];
+    await verifyAll(claims.slice(0, 1), wide, async ({ content, answer }) => {
+      contents.push(content);
+      return { answer: answer.parse(answerClaims(content, () => valid)), usage: usageOf('gen') };
+    }, { checkModel: 'lab/better' });
+    expect(contents.map((content) => content.includes('src/z.ts'))).toEqual([true, false]);
+  });
+
+  it.each([new UnusableAnswerError(usageOf('gen')), new NoPrivateRouteError('No route'), new TransientInferenceError('Timeout')])('keeps the first verdict after %s', async (error) => {
+    const { outcomes } = await check({ 'lab/model': first, 'lab/better': error });
+
+    expect(outcomes).toMatchObject({ high: ['valid', 2], open: ['unresolved', 2] });
+  });
+
+  it('asks nobody again without a second model', async () => {
+    const { outcomes, questions } = await check({ 'lab/model': first }, null);
+
+    expect(outcomes).toEqual({ high: ['valid', 1], low: ['valid', 1], open: ['unresolved', 1], advice: ['valid', 1] });
+    expect(questions).toHaveLength(1);
   });
 });
 

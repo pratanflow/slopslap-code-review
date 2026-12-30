@@ -37,12 +37,15 @@ export class ReviewRunner {
 
   /** The signal aborts when the review was cancelled or given to another worker. */
   async run(review: Review, input: ReviewInput, signal: AbortSignal): Promise<Coverage> {
-    const checkpoints = new ReviewCheckpoints(this.prisma, review);
-    if (review.recoversId) await checkpoints.reuse(review.recoversId, input);
     const ai = await readAi(this.config, this.prisma);
+    const { checkModel } = this.config;
+    const checkpoints = new ReviewCheckpoints(this.prisma, review, { model: ai.reviewModel, checkModel });
+    if (review.recoversId) await checkpoints.reuse(review.recoversId, input);
+    // A person who asks for a review wants a new one.
+    if (review.trigger === 'event') await checkpoints.reuseUnchanged(input);
     const client = connectAi(ai);
     const work = [input, ai.reviewModel, client, checkpoints, signal] as const;
-    retryIfUseful(review, await reviewChange(...work));
+    retryIfUseful(review, await reviewChange(...work, checkModel));
     // Late, so that it also sees what people dismissed while the review ran.
     retryIfUseful(review, await carryDismissals(...work));
     retryIfUseful(review, await joinDuplicates(ai.reviewModel, client, checkpoints, signal));

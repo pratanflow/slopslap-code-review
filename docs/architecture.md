@@ -445,6 +445,14 @@ The code is most of a verification request, so one request checks up to eight cl
 
 The code comes first in a request, and what differs comes last. A provider can then keep the start for a few minutes, and charge less when it reads it again. For Anthropic models, the worker marks where the shared part ends. This happens for the three looks at a bundle that contains code, and for the checks of its claims. The first check of a bundle finishes before the others start, because a provider can only reuse what it has already read. A session ID, which is a hash of the instructions and the shared text, asks OpenRouter to use the same provider again. The privacy rules for providers stay the same. `InferenceUsage.cachedInputTokens` records how much was read this way.
 
+### A second model for serious and open claims
+
+The operator can name a second model of the same AI in `REVIEW_CHECK_MODEL`. It makes the second assessment of defects that stay uncertain, and of confirmed ones that the search called critical or high. Its verdict counts, and no claim gets a third one. It does not learn the first verdict. Because such a model usually costs many times as much, its message holds only the changed files that the claims cite, excerpts of the other cited files, callers, and files that the first model asked for. If it fails, the first verdict stands. Without the setting, nothing changes.
+
+### Results that a push did not affect
+
+A push starts a new review, but the worker takes over the bundles whose code and context are the same as in an earlier review of the pull request ([ADR 0029](adr/0029-reuse-unchanged-results.md)). A review that a person requests starts from the beginning.
+
 ### Verification limits
 
 Persist the assessment count and outcome with each candidate. A retry must respect the two-assessment limit within the review. An unresolved candidate and an unreviewed file represent different gaps. Show the former under **Needs Human Verification** and identify the latter in coverage. A report can contain zero verified defects and still be incomplete.
@@ -663,6 +671,7 @@ The decision records explain the alternatives considered and when to revisit eac
 | GitHub events | Ask GitHub regularly, with webhooks as an option. One GitHub App for each installation. | [0022](adr/0022-ask-github-for-changes.md) |
 | Sign-in and sessions | Use Better Auth with GitHub sign-in and PostgreSQL sessions. | [0014](adr/0014-use-better-auth-for-sign-in.md) |
 | Live review retrieval | Read the diff and selected files by commit through the GitHub API. Keep them in memory. | [0015](adr/0015-selective-retrieval-for-live-reviews.md) |
+| Repeated reviews | After a push, take over the results of bundles whose code and context did not change. | [0029](adr/0029-reuse-unchanged-results.md) |
 | Operational records | Keep review traces in PostgreSQL. Write logs as JSON lines without error messages. | [0016](adr/0016-operational-records.md) |
 | Alerts | Save alerts in PostgreSQL and email them with Resend. | [0017](adr/0017-alert-emails.md) |
 | Backups | Encrypt each dump with a public key. Keep it for 14 days. | [0018](adr/0018-encrypted-backups.md) |

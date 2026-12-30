@@ -11,6 +11,7 @@ import {
   type InferenceStage,
   leaseEnd,
   type Review,
+  type ReviewedBundle,
   type Prisma,
   type PrismaClient,
   traceStep,
@@ -44,6 +45,13 @@ const PROMPT_VERSIONS: Record<InferenceStage, string> = {
   demonstration: CHANGE_PROMPT_VERSION,
 };
 
+/** Who answers the questions of a review. */
+export interface ReviewModels {
+  model: string;
+  /** Checks serious and open claims again. Null if nobody does. */
+  checkModel: string | null;
+}
+
 /** A claim of one review, and the code that it depends on. */
 export interface FindingInContext {
   id: string;
@@ -60,6 +68,8 @@ export class ReviewCheckpoints {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly attempt: Attempt & Pick<Review, 'pullRequestId'>,
+    /** Saved with each result. Without them, no later review takes the result over. */
+    private readonly models: ReviewModels | null = null,
   ) {}
 
   /**
@@ -110,15 +120,61 @@ export class ReviewCheckpoints {
       });
       for (const { findings, id: _, createdAt, ...bundle } of finished) {
         // Part of the bundle has no review yet, so review it again as a whole.
-        if ((bundle.gaps as CoverageGap[]).some(({ reason }) => reason === 'review-failed')) continue;
+        if (isPartial(bundle.gaps)) continue;
         await tx.reviewedBundle.create({
           data: {
-            ...bundle,
-            reviewId: this.attempt.id,
-            paths: bundle.paths as Prisma.InputJsonValue,
-            gaps: bundle.gaps as Prisma.InputJsonValue,
+            ...copyBundle(bundle, this.attempt.id),
             reused: findings.every(({ outcome }) => outcome !== null),
             findings: { create: findings.map(copyFinding) },
+          },
+        });
+      }
+    });
+  }
+
+  /**
+   * Take over the finished bundles of earlier reviews of this pull request whose code did not change since, so that a
+   * push costs only what it touches (ADR 0029). The hash covers the diffs of a bundle and of all that is linked to it.
+   * The same questions to the same models about the same code would only give another random answer.
+   *
+   * Ratings stay where they are, because the overview counts them. Dismissals and recordings belong to the claim.
+   */
+  async reuseUnchanged(input: ReviewInput): Promise<void> {
+    if (!this.models) return;
+    const { hashes, isNoticed } = describeContext(input);
+    if (hashes.length === 0) return;
+    const keys = input.bundles.map((bundle) => keyOf(bundle, input.baseSha));
+    await this.save(async (tx) => {
+      const known = await tx.reviewedBundle.findMany({ where: { reviewId: this.attempt.id }, select: { key: true } });
+      const saved = await tx.reviewedBundle.findMany({
+        where: {
+          ...this.models,
+          key: { in: keys, notIn: known.map(({ key }) => key) },
+          contextHash: { in: hashes },
+          review: { id: { not: this.attempt.id }, pullRequestId: this.attempt.pullRequestId },
+          failure: null,
+          promptVersion: CANDIDATE_PROMPT_VERSION,
+          findings: { every: { outcome: { not: null }, promptVersion: VERDICT_PROMPT_VERSION } },
+        },
+        include: { findings: true, review: { select: { bundles: { select: { paths: true } } } } },
+        orderBy: { createdAt: 'desc' },
+      });
+      const taken = new Set<string>();
+      for (const { findings, review, ...bundle } of saved) {
+        const isSame = findings.every((finding) => isNoticed(finding, bundle.contextHash!, review.bundles));
+        if (taken.has(bundle.key) || !isSame || isPartial(bundle.gaps)) continue;
+        taken.add(bundle.key);
+        // Only now, because a recording is large.
+        const complete = await tx.finding.findMany({
+          where: { bundleId: bundle.id },
+          include: { dismissal: true, recording: true },
+        });
+        const { id: _, createdAt: __, ...copy } = bundle;
+        await tx.reviewedBundle.create({
+          data: {
+            ...copyBundle(copy, this.attempt.id),
+            reused: true,
+            findings: { create: complete.map((finding) => copyFinding({ ...finding, ratings: [] })) },
           },
         });
       }
@@ -150,6 +206,7 @@ export class ReviewCheckpoints {
           gaps: storable(gaps),
           unsupported,
           promptVersion,
+          ...this.models,
           findings: {
             create: claims.map(({ kind, candidate }, position) => ({ position, kind, candidate: storable(candidate) })),
           },
@@ -306,16 +363,9 @@ export class ReviewCheckpoints {
   }
 
   private async findInContext(input: ReviewInput, where: Prisma.FindingWhereInput) {
-    const changed = new Set(input.bundles.flatMap((bundle) => pathsOf(bundle)));
-    /** The files that each hash covers. */
-    const covered = new Map<string, Set<string>>();
-    for (const bundle of input.bundles) {
-      const hash = hashContext(bundle, input);
-      const paths = [...pathsOf(bundle), ...bundle.related, ...bundle.available];
-      if (hash !== null) covered.set(hash, new Set([...(covered.get(hash) ?? []), ...paths]));
-    }
+    const { hashes, isNoticed } = describeContext(input);
     const findings = await this.prisma.finding.findMany({
-      where: { AND: [where, { bundle: { contextHash: { in: [...covered.keys()] } } }] },
+      where: { AND: [where, { bundle: { contextHash: { in: hashes } } }] },
       include: {
         bundle: {
           select: { contextHash: true, review: { select: { bundles: { select: { paths: true } } } } },
@@ -324,15 +374,9 @@ export class ReviewCheckpoints {
       },
       orderBy: [{ bundle: { createdAt: 'asc' } }, { position: 'asc' }],
     });
-    // A check can also rest on a changed file that the hash does not cover, so nobody would notice an edit there.
-    const isNoticed = ({ evidence, candidate, bundle }: (typeof findings)[number]) => {
-      const changedThen = new Set(bundle.review.bundles.flatMap(({ paths }) => paths as string[]));
-      const cited = [evidence ?? [], (candidate as unknown as DefectCandidate).evidence].flat() as { path: string }[];
-      return cited.every(
-        ({ path }) => covered.get(bundle.contextHash!)!.has(path) || !(changed.has(path) || changedThen.has(path)),
-      );
-    };
-    return findings.filter(isNoticed).map(({ dismissal, bundle, ...finding }) => {
+    const isSame = ({ bundle, ...finding }: (typeof findings)[number]) =>
+      isNoticed(finding, bundle.contextHash!, bundle.review.bundles);
+    return findings.filter(isSame).map(({ dismissal, bundle, ...finding }) => {
       const { id, candidate } = readFinding(finding);
       return { id, candidate, dismissal, kind: finding.kind, contextHash: bundle.contextHash! };
     });
@@ -391,6 +435,33 @@ const REPORTED = {
   outcome: { in: ['valid', 'unresolved'] },
   duplicateOfId: null,
 } satisfies Prisma.FindingWhereInput;
+
+/** Tell which results of other reviews are about the same code as this input. */
+function describeContext(input: ReviewInput) {
+  const changed = new Set(input.bundles.flatMap((bundle) => pathsOf(bundle)));
+  /** The files that each hash covers. */
+  const covered = new Map<string, Set<string>>();
+  for (const bundle of input.bundles) {
+    const hash = hashContext(bundle, input);
+    const paths = [...pathsOf(bundle), ...bundle.related, ...bundle.available];
+    if (hash !== null) covered.set(hash, new Set([...(covered.get(hash) ?? []), ...paths]));
+  }
+  return {
+    hashes: [...covered.keys()],
+    /** A check can also rest on a changed file that the hash does not cover, so nobody would notice an edit there. */
+    isNoticed({ evidence, candidate }: Pick<Finding, 'evidence' | 'candidate'>, hash: string, bundles: { paths: Prisma.JsonValue }[]) {
+      const changedThen = new Set(bundles.flatMap(({ paths }) => paths as string[]));
+      const cited = [evidence ?? [], (candidate as unknown as DefectCandidate).evidence].flat() as { path: string }[];
+      return cited.every(({ path }) => covered.get(hash)!.has(path) || !(changed.has(path) || changedThen.has(path)));
+    },
+  };
+}
+
+const isPartial = (gaps: Prisma.JsonValue) => (gaps as CoverageGap[]).some(({ reason }) => reason === 'review-failed');
+
+function copyBundle(bundle: Omit<ReviewedBundle, 'id' | 'createdAt'>, reviewId: string) {
+  return { ...bundle, reviewId, paths: bundle.paths as Prisma.InputJsonValue, gaps: bundle.gaps as Prisma.InputJsonValue };
+}
 
 const pathsOf = ({ files }: Bundle) => files.map(({ path }) => path);
 

@@ -448,6 +448,109 @@ describe('NFR-REL-002 and NFR-REL-003: recover a finished partial review', () =>
   });
 });
 
+describe('ADR 0029: take over what did not change since an earlier review', () => {
+  const MODELS = { model: 'lab/model', checkModel: null as string | null };
+  const first = inputOf(['a.ts', 'b.ts']);
+  /** The same change with another version of b.ts. */
+  const second = { ...first, headSha: 'head-2', bundles: [first.bundles[0]!, { ...first.bundles[1]!, files: [{ path: 'b.ts', status: 'added', patch: '@@ -0,0 +1 @@\n+changed' }] }] };
+  const nothing = { defects: [], advisories: [] };
+  const run = (input: ReviewInput, models = MODELS) =>
+    reviewChange(input, 'lab/model', client, new ReviewCheckpoints(prisma, review, models), new AbortController().signal);
+
+  beforeEach(async () => {
+    answers = {
+      'find a.ts': { defects: [defect('a.ts', 'A1'), defect('a.ts', 'A2')], advisories: [] },
+      'check A1': verdict('a.ts', 'valid'),
+      'check A2': verdict('a.ts', 'invalid'),
+      'find b.ts': { defects: [defect('b.ts', 'B1')], advisories: [] },
+      'check B1': verdict('b.ts', 'valid'),
+    };
+    await run(first);
+    asked = [];
+  });
+
+  /** Start another review of the pull request, and take over what is possible. Returns the claims that it has then. */
+  async function push(input: ReviewInput = second, models = MODELS, pullRequestId = review.pullRequestId) {
+    review = await prisma.review.create({ data: { pullRequestId, headSha: input.headSha, status: 'running', attempts: 1 } });
+    await new ReviewCheckpoints(prisma, review, models).reuseUnchanged(input);
+    const copies = await prisma.finding.findMany({ where: { bundle: { reviewId: review.id } }, orderBy: { position: 'asc' } });
+    return copies.map(({ candidate, outcome }) => [(candidate as { claim: string }).claim, outcome]);
+  }
+
+  it('reviews only the bundle that changed', async () => {
+    expect(await push()).toEqual([['A1', 'valid'], ['A2', 'invalid']]);
+
+    await run(second);
+    expect(asked).toEqual(['find b.ts', 'check B1']);
+    const bundles = await prisma.reviewedBundle.findMany({ where: { reviewId: review.id } });
+    expect(bundles.filter(({ reused }) => reused).map(({ paths }) => paths)).toEqual([['a.ts']]);
+    expect(await new ReviewCheckpoints(prisma, review).measure(second)).toMatchObject({ status: 'completed', filesReviewed: 2 });
+  });
+
+  it('takes over from a review that took it over itself, and only once', async () => {
+    await push();
+    expect(await push()).toHaveLength(2);
+    await new ReviewCheckpoints(prisma, review, MODELS).reuseUnchanged(second);
+    expect(await prisma.finding.count({ where: { bundle: { reviewId: review.id } } })).toBe(2);
+  });
+
+  it('keeps the dismissal and the inline comment, but does not count a rating twice', async () => {
+    await prisma.user.deleteMany();
+    await prisma.user.create({ data: { id: 'u1', name: 'alice', email: 'alice@example.com' } });
+    const finding = await prisma.finding.findFirstOrThrow({ where: { outcome: 'valid', bundle: { paths: { equals: ['a.ts'] } } } });
+    await prisma.finding.update({ where: { id: finding.id }, data: { inlineCommentId: '2000' } });
+    await prisma.findingRating.create({ data: { findingId: finding.id, userId: 'u1', verdict: 'correct' } });
+    await prisma.findingDismissal.create({ data: { findingId: finding.id, originId: finding.id, userId: 'u1' } });
+    await push();
+
+    const copy = await prisma.finding.findFirstOrThrow({ where: { outcome: 'valid', bundle: { reviewId: review.id } }, include: { dismissal: true } });
+    expect(copy).toMatchObject({ inlineCommentId: '2000', dismissal: { originId: finding.id } });
+    expect(await prisma.findingRating.count()).toBe(1);
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['another model', () => push(second, { ...MODELS, model: 'lab/other' })],
+    ['another second model', () => push(second, { ...MODELS, checkModel: 'lab/better' })],
+    ['another base', () => push({ ...second, baseSha: 'new-base' })],
+    ['a changed document, which can state a rule', () => push({ ...second, bundles: [...second.bundles, ...inputOf(['rules.md']).bundles] })],
+    ['a changed lock file', () => push({ ...second, skipped: [{ path: 'yarn.lock', patch: '+zod@5' }] })],
+    ['another pull request', async () => {
+      const { repositoryId } = await prisma.pullRequest.findFirstOrThrow();
+      const { id } = await prisma.pullRequest.create({ data: { number: 8, repositoryId } });
+      return push(second, MODELS, id);
+    }],
+    ['another prompt', async () => {
+      await prisma.reviewedBundle.updateMany({ data: { promptVersion: 'candidates-1' } });
+      return push();
+    }],
+    ['another prompt of the checks', async () => {
+      await prisma.finding.updateMany({ data: { promptVersion: 'verdict-1' } });
+      return push();
+    }],
+    ['an unfinished claim', async () => {
+      await prisma.finding.updateMany({ data: { outcome: null } });
+      return push();
+    }],
+    ['a failed bundle', async () => {
+      await prisma.reviewedBundle.updateMany({ data: { failure: 'unusable' } });
+      return push();
+    }],
+    ['a half that was not reviewed', async () => {
+      await prisma.reviewedBundle.updateMany({ data: { gaps: [{ reason: 'review-failed', path: 'a.ts', cause: 'unusable' }] } });
+      return push();
+    }],
+    ['evidence in a changed file that is not linked', async () => {
+      await prisma.finding.updateMany({ data: { evidence: [{ ...line('b.ts'), observation: 'Decides it.' }] } });
+      return push();
+    }],
+  ])('reviews everything again after %s', async (_, reviewAgain) => expect(await reviewAgain()).toEqual([]));
+
+  it('NFR-REL-007: takes nothing over for a worker that lost the review', async () => {
+    review = await prisma.review.create({ data: { pullRequestId: review.pullRequestId, headSha: 'head-2', status: 'cancelled', attempts: 1 } });
+    await expect(new ReviewCheckpoints(prisma, review, MODELS).reuseUnchanged(second)).rejects.toThrow('cancelled');
+  });
+});
+
 describe('NFR-REL-007: accept results only from the worker that holds the review', () => {
   it.each([
     ['given to another worker', () => takeOver(2)],

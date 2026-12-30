@@ -428,19 +428,19 @@ A pull request is eligible for automatic review while its repository is connecte
 
 **Actors** — Developer, reviewer, OpenRouter and downstream inference providers.
 
-**Preconditions** — FR-VERIFY-001 classified the candidate as Uncertain.
+**Preconditions** — FR-VERIFY-001 classified the candidate as Uncertain, or the operator chose a second model and the candidate is a confirmed Critical or High defect.
 
 **Main flow**
 
 1. Identify the missing or conflicting evidence and seek relevant context within the authorized review scope and available budget.
-2. If additional evidence is available, reassess the claim once. Apply the publication rules in FR-VERIFY-001 for a valid or invalid result.
+2. If additional evidence is available, reassess the claim once. With a second model, let that model reassess the defect once, also without additional evidence. Apply the publication rules in FR-VERIFY-001 for a valid or invalid result.
 3. If uncertainty remains, stop automated verification for that candidate in this review. Report it under **Needs Human Verification** with the location, available evidence, and the specific question the reviewer needs to resolve.
 
 **Alternative flows** — If no additional evidence is available, the budget is exhausted, or the extra check fails, skip further attempts and report the unresolved question. If the revision is obsolete, follow FR-PR-003.
 
 **Acceptance criteria**
 
-- Each candidate receives at most two assessments per review. An initially valid or invalid candidate receives only one.
+- Each candidate receives at most two assessments per review. An initially invalid candidate receives only one, and so does a valid one unless a second model reassesses it.
 - If the second assessment refutes the claim, the candidate is suppressed. If it supports the claim, the candidate appears once in its original category.
 - If both assessments are uncertain, the candidate appears once under Needs Human Verification and contributes zero to confirmed defect and accepted advisory counts.
 - If the reviewer must confirm whether a guard handles a specific input, the report identifies the guard or path to inspect and the input in question. It does not assert that the suspected failure occurred.
@@ -1121,7 +1121,7 @@ See [OWASP Logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat
 - Apply the permission and eligibility checks in FR-PR-004 to each recovery request. If the same revision is already queued or running, return the existing job.
 - In the 17-of-20 case, when the three failed files are independent and the revision is unchanged, retry only those three. If two succeed, show 19 of 20 and identify the remaining gap.
 - If a failed file affects a previously reviewed caller, reassess that caller and any dependent findings. Expand to a full review if the valid scope cannot be established. Show the reviewer which scope was reassessed.
-- If the pull request head changes, do not combine results across revisions. Direct the reviewer to the current revision and apply FR-PR-003 to any recovery already running.
+- If the pull request head changes, a recovery does not combine results across revisions. A new review may take over the results of files whose code and context did not change ([ADR 0029](adr/0029-reuse-unchanged-results.md)). Direct the reviewer to the current revision and apply FR-PR-003 to any recovery already running.
 - Enforce NFR-SEC-006 on every retry. If no compliant route is available, preserve the coverage gap. Recovery cannot bypass the assessment limit in FR-VERIFY-002 for an already assessed candidate in the same review.
 
 #### NFR-REL-003 — Reconcile recovery results

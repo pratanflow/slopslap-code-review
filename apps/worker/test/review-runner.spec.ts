@@ -14,8 +14,8 @@ vi.mock('../src/reviews/carry-dismissals.js');
 const partial = { status: 'partial' as const, filesTotal: 2, filesReviewed: 1, gaps: [] };
 const input = {} as ReviewInput;
 const { signal } = new AbortController();
-const run = (attempts: number, recoversId: string | null = null) =>
-  new ReviewRunner(loadConfig(process.env), {} as PrismaService).run({ id: 'r1', attempts, recoversId } as Review, input, signal);
+const run = (attempts: number, recoversId: string | null = null, trigger: Review['trigger'] = null) =>
+  new ReviewRunner(loadConfig(process.env), {} as PrismaService).run({ id: 'r1', attempts, recoversId, trigger } as Review, input, signal);
 
 beforeEach(() => {
   vi.spyOn(ReviewCheckpoints.prototype, 'measure').mockResolvedValue(partial);
@@ -32,7 +32,18 @@ it('uses the configured model', async () => {
     expect.any(InferenceClient),
     expect.any(ReviewCheckpoints),
     signal,
+    null,
   );
+});
+
+it('ADR 0029: takes over unchanged results, but not for a person who asks for a review', async () => {
+  const reuse = vi.spyOn(ReviewCheckpoints.prototype, 'reuseUnchanged').mockResolvedValue();
+  await run(1);
+  await run(1, null, 'manual');
+  expect(reuse).not.toHaveBeenCalled();
+
+  await run(1, null, 'event');
+  expect(reuse).toHaveBeenCalledExactlyOnceWith(input);
 });
 
 it('NFR-REL-002: takes over the finished work of the review that it recovers', async () => {

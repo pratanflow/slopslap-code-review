@@ -39,8 +39,10 @@ const USAGE = `Usage:
       Check the suggested defects yourself. Only what you confirm becomes a label.
   evaluate validate <dataset> --partition <name>
       Check a dataset without asking a model.
-  evaluate run <dataset> --partition <name> --experiment <id> --model <name> [--criteria <file>] [--candidates <run>]
-      Review every case. With --candidates, verify the claims of that run. This costs money.
+  evaluate run <dataset> --partition <name> --experiment <id> --model <name> [--criteria <file>]
+      [--candidates <run> [--check-model <name>]]
+      Review every case. With --candidates, verify the claims of that run. With --check-model, let this model check
+      serious and open claims again. This costs money.
   evaluate judge <dataset> <run> [--model <name>]
       Ask a model which reports describe which known defects. This costs money. Without --model, only list the pairs.
   evaluate decide <dataset> <run>
@@ -176,6 +178,7 @@ export async function main(
         model: requireOption('model', values.model),
         criteria: values.criteria ? parseJson(criteria, readText(resolve(values.criteria)), values.criteria) : null,
         candidatesFrom: values.candidates,
+        checkModel: values['check-model'],
         client: connect(),
         onCase: ({ caseId, status, failure }: { caseId: string; status: string; failure: string | null }) =>
           values.json || print(`${caseId}: ${failure ?? status}`),
@@ -259,7 +262,7 @@ function readArguments(args: string[]) {
       args,
       allowPositionals: true,
       options: {
-        ...{ partition: option, experiment: option, model: option, criteria: option, candidates: option },
+        ...{ partition: option, experiment: option, model: option, criteria: option, candidates: option, 'check-model': option },
         ...{ runs: { type: 'string', default: 'runs' }, clones: { type: 'string', default: 'clones' } },
         ...{ json: { type: 'boolean', default: false } },
       },

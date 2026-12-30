@@ -149,17 +149,21 @@ model ReviewedBundle {
   // How many claims were dropped because they cite code that the model did not see.
   unsupported   Int
   promptVersion String
+  // The model that reviewed it, and the one that checked its serious or open claims again. Null for older bundles.
+  model         String?
+  checkModel    String?
   // Identifies the code that the claims depend on. Null if a change of it could go unnoticed (FR-FEEDBACK-002).
   contextHash   String?
   // Set instead of findings if asking again would fail the same way.
   failure       InferenceFailure?
-  // Copied from the review that this one recovers, and needed no further work.
+  // Copied from an earlier review of the pull request, and needed no further work.
   reused        Boolean           @default(false)
   createdAt     DateTime          @default(now())
 
   findings Finding[]
 
   @@unique([reviewId, key])
+  @@index([contextHash])
 }
 
 // A claim about the change. Never show it as confirmed unless its outcome is "valid" (FR-VERIFY-001).
