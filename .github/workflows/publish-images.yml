@@ -1,0 +1,61 @@
+name: Publish images
+
+# The installer downloads these images. Until they are there, it builds them on the machine of the user (ADR 0028).
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: Publish for ${{ matrix.runner }}
+    strategy:
+      # Without the images for one type of processor, the others are still useful.
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      PACKAGE: ghcr.io/pratanflow/slopslap
+      TARGETS: api worker web operations recorder
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build images
+        run: |
+          # The installer names a version in the same way.
+          version=$(git rev-parse HEAD | cut -c 1-12)
+          echo "VERSION=$version" >>"$GITHUB_ENV"
+          for target in $TARGETS; do
+            docker build --target "$target" -t "slopslap-$target:$version" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+          done
+
+      - name: Smoke-test images
+        run: |
+          sh scripts/docker-smoke.sh "$VERSION"
+          sh scripts/recorder-smoke.sh "slopslap-recorder:$VERSION"
+
+      - name: Push images
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          sh scripts/publish-images.sh "$PACKAGE" "$VERSION" $TARGETS
+          docker logout ghcr.io
+
+      - name: Check that everybody can download them
+        run: |
+          for target in $TARGETS; do
+            docker manifest inspect "$PACKAGE:$target-$VERSION-$(uname -m)" >/dev/null || {
+              echo '::error::The images are not public, so every installation still builds them. See "Publish a release" in docs/setup.md.'
+              exit 1
+            }
+          done

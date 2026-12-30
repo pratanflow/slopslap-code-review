@@ -23,7 +23,7 @@ else
       '' | docs/* | *.md) ;;
       .github/* | scripts/ci-changes.sh) all_packages=yes checks=true images=true installer=true ;;
       Dockerfile | .dockerignore) images=true installer=true ;;
-      deploy/linux/* | scripts/installer-test.sh | scripts/fixtures/*) installer=true ;;
+      deploy/linux/* | scripts/installer-test.sh | scripts/publish-images.sh | scripts/fixtures/*) installer=true ;;
       # The installer test updates to a version with another migration.
       packages/backend/prisma/*) checks=true images=true installer=true ;;
       apps/api/bench/* | apps/api/vitest.rehearsal.config.ts) checks=true ;;
