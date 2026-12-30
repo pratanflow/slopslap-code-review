@@ -637,6 +637,40 @@ It took nothing real away, but settled little for its price. It therefore now se
 
 The three runs cost $0.95 together.
 
+#### Martian's public benchmark
+
+On 2026-12-30, the whole pipeline (`candidates-7`, `verdict-7`, Claude Haiku 5.5, no second model) reviewed the 50 pull requests of [Martian's offline benchmark](https://github.com/withmartian/code-review-benchmark) at `2fe7cc4`. Nobody had used these pull requests to write our prompts. It is one run.
+
+Martian's own code and prompts did the scoring, with GPT-6.2 Sol, one of the judges that also scored the other tools. Martian says that people checked the expected findings. The rule was set before the result was known: only confirmed defects count as reported.
+
+| Tool, judged by GPT-6.2 Sol, Core profile | Precision | Recall | F1 |
+| --- | --- | --- | --- |
+| Cubic v2, the best of 28 | 58.6% | 60.1% | 59.4 |
+| Cursor Bugbot | 53.1% | 43.7% | 47.9 |
+| GitHub Copilot v2 | 32.2% | 62.7% | 42.6 |
+| Claude Code | 36.7% | 41.1% | 38.8 |
+| **Slopslap, rank 24 of 28** | **33.8%** | **31.0%** | **32.3** |
+| CodeRabbit | 21.4% | 60.1% | 31.6 |
+
+Drawing the 50 pull requests again at random gives an F1 between 26 and 39 for Slopslap in 95% of the cases. The order of the tools near it is therefore not certain.
+
+**Where the 158 expected findings went.** Claude Haiku 5.5 judged all 487 claims for this table, because it costs less. It agreed with GPT-6.2 Sol on 733 of 744 pairs.
+
+| Result | Expected findings |
+| --- | --- |
+| Reported as a confirmed defect | 51 |
+| Found, but shown only as a question for a person | 33 |
+| Found, but refuted by the check | 8 |
+| Found, but shown only as an advisory | 1 |
+| Never claimed | 65 |
+
+- **The search finds as much as the best tools.** 93 of 158 are 59%.
+- **The check loses almost half of that.** Of the 12 critical findings, 6 ended as a question, 3 were never claimed, and 3 were reported. On the pilot, the check seemed to keep every real defect, but those claims had been chosen because an earlier check confirmed them.
+- **Showing the questions as defects does not help.** Of 243 open defects, 45 match an expected finding. With everything that the comment shows, recall is 54%, precision 20%, and F1 30.
+- **It cost $3.78**, about $0.08 for each pull request: $2.56 for the search and $1.22 for the check.
+
+Limits: a correct finding that is not on Martian's list counts as wrong, for every tool. Three of the five projects are mainly written in Java, Go, or Ruby, and Slopslap follows imports only in TypeScript, JavaScript, and Python. The other tools were run by Martian earlier in the year. Models may know these public pull requests from their training. The check of one pull request with 106 files was interrupted by the credit limit. Its last 3 of 41 claims were checked later, and not compared with the others for repetitions.
+
 ### Documentation progress
 
 - [x] Section 1 — Hybrid evaluation protocol approved. Judge validation and thresholds remain pending.

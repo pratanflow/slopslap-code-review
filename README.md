@@ -163,7 +163,9 @@ A command-line tool runs the same pipeline on a labeled set of real open-source 
 
 The current design reviews smaller groups of files and searches twice. It finds more real defects, but also reports more that are wrong or not worth reading. Raising the precision again is the next step for the quality.
 
-Later changes brought the cost down to about $0.06 per pull request. In the last run, the check kept all 33 known real defects, and let 14 of the 27 wrong claims pass that the check in the table had confirmed. Precision and recall of the whole pipeline were not measured again, because nobody has judged the new reports yet.
+Later changes brought the cost down to about $0.06 per pull request. In the last run, the check kept all 33 known real defects, and let 14 of the 27 wrong claims pass that the check in the table had confirmed. Precision and recall on these nine pull requests were not measured again, because nobody has judged the new reports yet.
+
+On the 50 pull requests of [Martian's public benchmark](https://github.com/withmartian/code-review-benchmark), Slopslap reached an F1 of 32, with 34% precision and 31% recall. That is rank 24 of 28 tools. The best has 59, and Claude Code 39. The search found 59% of the expected problems, as much as the best tools report, but the check then [confirmed only about half of them](docs/experiments.md#martians-public-benchmark).
 
 **These results are provisional.** The table shows one run of each design with Claude Haiku 5.5 through OpenRouter. A model drafted the labels and judged the matches, no person has checked them yet, and the sample is small. The [experiment log](docs/experiments.md#63-first-pilot-runs) also records what did not work.
 
