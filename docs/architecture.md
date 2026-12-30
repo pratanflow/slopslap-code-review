@@ -385,7 +385,7 @@ The token limit of an answer includes the tokens that a model uses to think, so 
 
 ### Several claims in one request
 
-The code is most of a verification request, so one request checks up to eight claims of a bundle. The model gives each claim its own verdict and evidence, and never sees its severity. If an answer is unusable or leaves out a claim, the worker asks about each such claim alone, once. If the request itself fails, none of its claims gets a result, and a retry of the review asks only about those. Claims that stay uncertain share the second assessment too, as long as the further files that they need have at most 60,000 characters together. Judging claims together could let one influence another. This has [not been measured yet](experiments.md#grouped-verification-and-prompt-caching).
+The code is most of a verification request, so one request checks up to eight claims of a bundle. The model gives each claim its own verdict and evidence, and never sees its severity. If an answer is unusable or leaves out a claim, the worker asks about each such claim alone, once. If the request itself fails, none of its claims gets a result, and a retry of the review asks only about those. Claims that stay uncertain share the second assessment too, as long as the further files that they need have at most 60,000 characters together. Judging claims together could let one influence another. In the [first runs](experiments.md#grouped-verification-and-prompt-caching), verification cost about a quarter, known real defects survived, and somewhat more claims were confirmed.
 
 ### Text that several requests share
 

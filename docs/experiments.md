@@ -469,11 +469,35 @@ None of them was clearly better than the current model, which found 12 and 12 fo
 
 #### Grouped verification and prompt caching
 
-**Status** — Built, not measured.
+**Status** — One complete run and two incomplete ones. Provisional.
 
-In the runs above, verification sent 7.24 of 9.96 million input tokens, mostly the same code again for each claim. OpenRouter charged the full list price, so no provider reused any of it. `verdict-4` checks up to eight claims in one request, and requests mark the text that they share. Calculated from the 110 claims above, this needs about 43 instead of 135 requests, and about 2.3 million input tokens for verification. These numbers are estimates, not results.
+In the runs above, verification sent 7.24 of 9.96 million input tokens, mostly the same code again for each claim. OpenRouter charged the full list price, so no provider reused any of it. `verdict-4` checks up to eight claims in one request, and requests mark the text that they share. All runs check the candidates of `2026-12-28T13-50-17-3b61ad` again.
 
-**Next.** Check the same candidates of `2026-12-28T13-50-17-3b61ad` again, at least three times, and compare the verdicts with those of `verdict-3`. The change is only useful if known defects survive and no more wrong claims are confirmed. Read the cached tokens in the report, because it is not known yet whether the private endpoints reuse text.
+| All 110 claims | `verdict-3` | `verdict-4`, `2026-12-30T06-13-20-e9cb28` |
+| --- | --- | --- |
+| Requests | 135 | 38 |
+| Input tokens | 7.24 million | 2.05 million, 0.77 million of them reused |
+| Cost | $0.78 | $0.21 |
+| Defects confirmed, unresolved, and refuted | 60, 29, and 3 | 66, 23, and 3 |
+| Real defects still confirmed | 33 | 32 of 33, and one unresolved |
+| Wrong or unhelpful claims still confirmed | 27 | 23 of 27, and four unresolved |
+
+`2026-12-30T06-22-06-fbf091` and `2026-12-30T06-28-58-6f13fc` stopped in the third case, because the credit at OpenRouter was used up. 58 claims have a verdict in all three runs, 50 of them from `aafactory` and `apilix`:
+
+| The same 58 claims, 49 of them defects | `verdict-3` | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- | --- |
+| Confirmed defects | 31 | 36 | 36 | 38 |
+| Real defects still confirmed | 18 | 18 | 18 | 18 |
+| Wrong or unhelpful claims still confirmed | 13 | 12 | 13 | 13 |
+
+- **It costs about a quarter.** Fewer requests save most of it. At list price without reuse, the complete run would have cost $0.28. The runs started more than five minutes apart, so none reused the text of another.
+- **The private endpoints reuse text.** Google answered all requests of these runs.
+- **Known real defects survive.**
+- **It confirms more, and is not more precise.** In each run, five to seven more of the 49 defects are confirmed than before. A model read the 11 additional ones of the first run and took about six for real. A person has not checked this. `verdict-3` ran only once, so its own variation is unknown.
+- **The verdicts are mostly stable.** 52 of the 58 claims got the same verdict in all three runs.
+- **OpenRouter answers 402 without credit.** The worker records this as `rejected` and does not say why. The unexplained failure of `2026-12-28T14-06-19-b33d38` may have had the same cause, because OpenRouter also sends this answer while too many requests are running for the credit that is left.
+
+**Next.** Repeat the two incomplete runs. Then make the check stricter, because wrong claims still get through.
 
 ### Documentation progress
 
