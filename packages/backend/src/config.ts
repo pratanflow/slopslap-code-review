@@ -43,9 +43,9 @@ export function parseRedisUrl(value: string | undefined): string {
   return url;
 }
 
-/** Whether only this computer or its private network can see the traffic, as in Docker Compose and Kubernetes. */
+/** Whether only this computer or its private network can see the traffic, as in Docker Compose. */
 function isInternal(hostname: string): boolean {
-  return /^(\[::1\]|127(\.\d+){3}|[^.:]+|.+\.svc\.cluster\.local)$/.test(hostname);
+  return /^(\[::1\]|127(\.\d+){3}|[^.:]+)$/.test(hostname);
 }
 
 /** Refuse a setting that makes Node.js accept any server certificate (NFR-SEC-003). */

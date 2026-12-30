@@ -188,7 +188,7 @@ Python, PyTorch, and Hugging Face support separate training and evaluation exper
 
 ### 5.3 Deployment boundaries
 
-[ADR 0006](adr/0006-docker-and-local-kubernetes.md) covers Docker packaging and local Kubernetes practice with kind. [ADR 0010](adr/0010-kubernetes-for-early-beta.md) selects Kubernetes for the early beta. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md) replaces that plan with an installation on the machine of the user. [ADR 0019](adr/0019-kustomize-and-migration-first-releases.md) describes releases to Kubernetes, which remain a tested example.
+[ADR 0006](adr/0006-docker-and-local-kubernetes.md) covers Docker packaging. [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md) describes the installation on the machine of the user. It replaced a hosted beta on Kubernetes, whose files [ADR 0027](adr/0027-remove-kubernetes.md) deleted.
 
 ### 5.4 Application storage
 
@@ -550,47 +550,17 @@ sequenceDiagram
 
 **Settings of the machine.** A domain, a backup, a restart, and the logs take the same way ([ADR 0025](adr/0025-settings-of-the-machine.md)). `MachineTask` holds the last task, and the file holds its name instead of nothing. The worker also saves the free space and the list of backups in `Machine`, so the API never reads the disk. `Operator` lists the operators whom others have added.
 
-### Kubernetes
+### Releases
 
-[ADR 0010](adr/0010-kubernetes-for-early-beta.md) selected Kubernetes for a hosted beta, which is not planned any more. The files and the rehearsal below stay as a tested example. [ADR 0006](adr/0006-docker-and-local-kubernetes.md) continues to govern Docker packaging and optional local practice with kind.
+Migrate the database first, and change the apps only if that worked. If a new version does not start, the previous one runs with the migrated database, so every migration must keep the previous version working ([ADR 0019](adr/0019-kustomize-and-migration-first-releases.md)). `scripts/installer-test.sh` checks this, and that a backup can be restored. CI also [kills the worker](setup.md#kill-the-worker) during reviews.
 
-```mermaid
-flowchart TB
-    subgraph cluster["Early beta Kubernetes cluster"]
-        web["Next.js dashboard"] --> api["NestJS API"]
-        worker["NestJS review worker"]
-        dispatch["Dispatch responsibility"]
-    end
-    browser["Browser"] --> web
-    github["GitHub webhooks"] --> api
-    api --> db[("PostgreSQL")]
-    dispatch --> db
-    dispatch --> redis[("Redis")]
-    worker --> redis
-    worker --> db
-    worker --> external["GitHub and OpenRouter"]
-```
-
-The diagram shows application dependencies. PostgreSQL and Redis placement is undecided. Dispatch may share an application process. The cluster needs no public entry point for review workers, databases, or queue inspection.
-
-### Release and rollback exercise
-
-1. Check the proposed Prisma migration against the current and incoming application versions. Preserve compatibility with existing jobs and outbox entries.
-2. Roll out application changes while a review is active. Verify that new work reaches ready instances and interrupted work can resume under its original identity.
-3. Confirm request latency, queue progress, publication counts, and telemetry before completing the rollout.
-4. Exercise rollback against the migrated schema. If the previous version cannot safely read it, resolve compatibility before release. Include backup restoration and expired-data checks in the deployment rehearsal.
-
-`scripts/release.sh` migrates the database first and changes the apps only if that worked. Until all apps are replaced, the old version uses the new schema, so every migration must keep the previous version working ([ADR 0019](adr/0019-kustomize-and-migration-first-releases.md)).
-
-`scripts/kubernetes-test.sh --rehearse` runs this exercise in a local cluster with a simulated GitHub and model. [The results](setup.md#18-m12-evidence) do not replace a rehearsal in the target environment.
-
-Keep the evaluation CLI and training experiments separate from the live application rollout. Cluster provisioning, automated scaling, and database hosting require separate decisions.
+Keep the evaluation CLI and training experiments separate from the live application rollout. Automated scaling and database hosting require separate decisions.
 
 ## 16. Testing Strategy
 
 **Validation status** — The [development setup](setup.md#10-m03-evidence) records the results and limits of each milestone. This section describes the plan.
 
-Use synthetic pull requests with fixed revisions, seeded repository state, controlled clocks, and scripted GitHub and inference responses. Reset each case to a known state. Routine tests must run without production credentials, private code, paid inference, or a Kubernetes cluster.
+Use synthetic pull requests with fixed revisions, seeded repository state, controlled clocks, and scripted GitHub and inference responses. Reset each case to a known state. Routine tests must run without production credentials, private code, or paid inference.
 
 | Test layer | Scenario and expected result | Traceability |
 | --- | --- | --- |
@@ -619,11 +589,11 @@ The decision records explain the alternatives considered and when to revisit eac
 | Integration | Use a GitHub App with separate user and installation access. | [0003](adr/0003-use-a-github-app.md) |
 | Backend | Share a modular codebase across API and worker processes. | [0004](adr/0004-modular-monolith-with-background-workers.md) |
 | Application and research | Use Next.js, NestJS, and TypeScript for application work. Use Python, PyTorch, and Hugging Face for research. | [0005](adr/0005-application-and-research-stack.md) |
-| Packaging | Build Docker images and practice locally with kind. | [0006](adr/0006-docker-and-local-kubernetes.md) |
+| Packaging | Build Docker images. | [0006](adr/0006-docker-and-local-kubernetes.md) |
 | Storage | Use PostgreSQL, Prisma ORM, Prisma Migrate, and JSONB. | [0007](adr/0007-postgresql-and-prisma.md) |
 | Background jobs | Dispatch through a transactional outbox to Redis and BullMQ. Monitor with Bull Board. | [0008](adr/0008-redis-and-bullmq.md) |
 | Removal | Apply the 720-hour disconnect window to confirmed removal. | [0009](adr/0009-repository-removal-recovery.md) |
-| Installation | Docker Compose and a systemd service on one Linux machine. Replaces Kubernetes for a hosted beta. | [0020](adr/0020-self-hosted-on-one-linux-machine.md), before [0010](adr/0010-kubernetes-for-early-beta.md) |
+| Installation | Docker Compose and a systemd service on one Linux machine. Replaces Kubernetes for a hosted beta. | [0020](adr/0020-self-hosted-on-one-linux-machine.md) and [0027](adr/0027-remove-kubernetes.md), before [0010](adr/0010-kubernetes-for-early-beta.md) |
 | Updates | A systemd service installs the newest GitHub release when the operator asks for it in the dashboard. | [0023](adr/0023-update-from-the-dashboard.md) |
 | Settings of the machine | The same service changes the domain and saves backups. Caddy serves the domain with HTTPS. | [0025](adr/0025-settings-of-the-machine.md) |
 | Recordings | The model writes a short script. A fixed program runs it with the real code in a container without a network. Off by default. | [0024](adr/0024-record-confirmed-defects.md) |
@@ -634,7 +604,7 @@ The decision records explain the alternatives considered and when to revisit eac
 | Operational records | Keep review traces in PostgreSQL. Write logs as JSON lines without error messages. | [0016](adr/0016-operational-records.md) |
 | Alerts | Save alerts in PostgreSQL and email them with Resend. | [0017](adr/0017-alert-emails.md) |
 | Backups | Encrypt each dump with a public key. Keep it for 14 days. | [0018](adr/0018-encrypted-backups.md) |
-| Releases | Describe deployments with Kustomize. Migrate the database before the apps change. | [0019](adr/0019-kustomize-and-migration-first-releases.md) |
+| Releases | Migrate the database before the apps change. | [0019](adr/0019-kustomize-and-migration-first-releases.md) |
 
 ## 18. Trade-offs and Limitations
 

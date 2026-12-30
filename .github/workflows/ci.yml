@@ -30,7 +30,6 @@ jobs:
       checks: ${{ steps.changes.outputs.checks }}
       images: ${{ steps.changes.outputs.images }}
       installer: ${{ steps.changes.outputs.installer }}
-      kubernetes: ${{ steps.changes.outputs.kubernetes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -111,6 +110,10 @@ jobs:
           # Its pg_dump has the version of the server. The one on the runner is older.
           BACKUP_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
       - run: pnpm --filter "$PACKAGES" --filter '!slopslap' build
+      # It starts both, also if only one of them changed.
+      - run: pnpm --filter @slopslap/api --filter @slopslap/worker build
+      - name: Kill the worker during reviews
+        run: pnpm --filter @slopslap/api rehearse
 
   installer:
     name: Install, update, and uninstall
@@ -145,36 +148,3 @@ jobs:
         run: |
           docker build --target recorder -t slopslap-recorder:dev .
           sh scripts/recorder-smoke.sh slopslap-recorder:dev
-
-  # No installation uses Kubernetes (ADR 0020), so this only runs if its own files changed, and once a week.
-  kubernetes:
-    name: Release to Kubernetes
-    needs: changes
-    if: needs.changes.outputs.kubernetes == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Build images
-        run: |
-          for target in api worker web operations; do
-            docker build --target "$target" -t "slopslap-$target:dev" .
-          done
-
-      # The cluster needs the disk space of the build stages.
-      - name: Delete the build cache
-        run: docker builder prune --all --force | tail -n 1 && df -h /
-
-      # The rehearsal runs from the source, with a build of this repository.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-
-      # The runner has kind and kubectl.
-      - name: Release to a local Kubernetes cluster and rehearse failures
-        run: sh scripts/kubernetes-test.sh --rehearse

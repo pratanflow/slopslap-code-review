@@ -48,7 +48,7 @@ Each milestone names its direct dependencies. Acceptance criteria describe obser
 
 **Dependencies.** [Application stack](adr/0005-application-and-research-stack.md) and [packaging decision](adr/0006-docker-and-local-kubernetes.md). No earlier milestone.
 
-**Acceptance criteria.** A clean checkout starts all three processes using the documented setup. A scripted test passes locally and in CI without paid inference or a Kubernetes cluster. A deliberate test failure stops the build.
+**Acceptance criteria.** A clean checkout starts all three processes using the documented setup. A scripted test passes locally and in CI without paid inference. A deliberate test failure stops the build.
 
 **Definition of done.** Record the clean setup procedure and passing and failing CI checks. Identify where contributors add requirement-linked regression tests.
 
@@ -222,7 +222,7 @@ Each milestone names its direct dependencies. Acceptance criteria describe obser
 
 #### M12 — Operate a recoverable Kubernetes early beta
 
-**Status.** Stopped on 2026-12-28 by [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md). The Kubernetes files, releases, rollbacks, and restores were built and rehearsed in a local cluster ([evidence](setup.md#18-m12-evidence)). The rollout to a hosted environment was not done and is not planned any more.
+**Status.** Stopped on 2026-12-28 by [ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md). The Kubernetes files, releases, rollbacks, and restores were built and rehearsed in a local cluster ([evidence](setup.md#18-m12-evidence)). The rollout to a hosted environment was not done and is not planned any more. [ADR 0027](adr/0027-remove-kubernetes.md) deleted the files.
 
 **Objective.** Make the verified workflow available to early users with a tested rollback path.
 
