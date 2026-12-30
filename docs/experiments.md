@@ -395,7 +395,7 @@ The three runs cost $0.82.
 
 #### Smaller groups and a second look
 
-The two largest groups hold most of the labels that were never found. Generation with `candidates-5` therefore [splits large groups and asks twice](architecture.md#groups-and-the-second-look). The 15 changed files of `codebase-conversion` with 160,000 characters of diff become five groups, and the 14 files of `apilix` become three. An answer may now use 32,000 tokens instead of 16,000. It ran twice with the same model as before.
+The two largest groups hold most of the labels that were never found. Generation with `candidates-5` therefore [splits large groups and asks twice](architecture.md#groups-and-the-three-looks). The 15 changed files of `codebase-conversion` with 160,000 characters of diff become five groups, and the 14 files of `apilix` become three. An answer may now use 32,000 tokens instead of 16,000. It ran twice with the same model as before.
 
 | Measure | `candidates-4`, two runs | `candidates-5`, two runs |
 | --- | --- | --- |
@@ -606,7 +606,7 @@ The six runs cost $1.43.
 | High labels found | 8 and 9 of 12 | 7, 7, and 7 of 12 | 8 of 12 |
 | Defects claimed | 82 and 92 | 79, 75, and 76 | 105 |
 | Input tokens, in millions | 2.72 and 2.72 | 2.00, 1.99, and 1.96 | 3.73 |
-| Of these, reused | none | 0.65 on average | 2.19 |
+| Of these, reused | none | 0.68 on average | 2.19 |
 | Cost | $0.37 and $0.37 | $0.25, $0.24, and $0.24 | $0.33 |
 
 `2026-12-30T09-46-26-029b02` verified the same 110 candidates as before. One of them, a wrong claim about `package-lock.json`, could not be checked, because this file is no longer reviewed. The tool therefore calls the run incomplete.
