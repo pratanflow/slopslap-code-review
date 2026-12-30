@@ -50,7 +50,7 @@ The part that is reachable from the browser gets no new rights. It only leaves a
 
 ## Revisit Conditions
 
-Revisit if others may publish releases, if updates should be installed without a click, or if images are published, because the update could then skip the build.
+Revisit if others may publish releases, if updates should be installed without a click, or if others may push images. Since [ADR 0028](0028-publish-images.md), an update downloads them and skips the build.
 
 ## References
 

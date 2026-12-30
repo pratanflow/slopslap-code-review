@@ -11,6 +11,8 @@
 set -eu
 
 INSTALL_URL=https://raw.githubusercontent.com/pratanflow/slopslap-code-review/main/deploy/linux/install.sh
+# Where a release has its images. Tests use another place.
+IMAGES=${SLOPSLAP_IMAGES:-ghcr.io/pratanflow/slopslap}
 UNIT=slopslap-worker.service
 UPDATE_UNIT=slopslap-update.service
 UPDATE_PATH_UNIT=slopslap-update.path
@@ -185,6 +187,23 @@ quietly() {
 
 # The recorder is large, and only needed if the user wants recordings.
 has_recordings() { [ -f "$settings" ] && [ "$(read_setting RECORDINGS)" = on ]; }
+
+# Download what is missing: download_images <version> <targets>
+# It fails if there are no images for this version or processor. Then this machine has to build them.
+download_images() {
+  tag=$1
+  shift
+  for target in "$@"; do
+    # An earlier attempt may have got it.
+    ! run_docker docker image inspect "slopslap-$target:$tag" >/dev/null 2>&1 || continue
+    image=$IMAGES:$target-$tag-$(uname -m)
+    # A connection that hangs must not stop an update forever.
+    run_docker timeout --foreground 900 docker pull --quiet "$image" >>"$log" 2>&1 || return 1
+    # From now on, it has the same name as one that was built here.
+    run_docker docker tag "$image" "slopslap-$target:$tag" || return 1
+    run_docker docker image rm "$image" >/dev/null 2>&1 || true
+  done
+}
 
 # Build with a builder of our own, because its files are larger than Slopslap itself. Deleting it frees them, and leaves
 # the files of other projects alone.
@@ -392,10 +411,14 @@ install() {
   : >"$log"
   [ -f "$settings" ] || create_settings
   save_path
-  step build
-  say "Building version $version. This takes a few minutes."
-  build_images "$source" "$version" api worker web operations $(! has_recordings || echo recorder) ||
-    fail "The build failed. $log has the details.${previous:+ Version $previous is still running.}"
+  targets="api worker web operations$(! has_recordings || echo ' recorder')"
+  say "Downloading the images of version $version"
+  if ! download_images "$version" $targets; then
+    step build
+    say 'They cannot be downloaded, so this machine builds them. This takes a few minutes.'
+    build_images "$source" "$version" $targets ||
+      fail "The build failed. $log has the details.${previous:+ Version $previous is still running.}"
+  fi
   unpack_worker || fail "The worker could not be unpacked. $log has the details."
   if [ ! -f "$home/config/backup-public.pem" ]; then
     quietly run_docker docker run --rm --user "$(id -u):$(id -g)" --env-file "$settings" -v "$home/config:/config" \
@@ -644,10 +667,11 @@ recordings() {
     on)
       # The worker has no terminal in which it could ask for the password.
       docker info >/dev/null 2>&1 || fail "Recordings need a user who may use Docker without sudo. See https://docs.docker.com/engine/install/linux-postinstall/"
-      if ! docker image inspect "slopslap-recorder:$version" >/dev/null 2>&1; then
+      say 'Downloading the recorder'
+      if ! download_images "$version" recorder; then
         source=$(mktemp -d)
         trap 'rm -rf "$source"' EXIT
-        say 'Building the recorder. This takes a few minutes.'
+        say 'It cannot be downloaded, so this machine builds it. This takes a few minutes.'
         curl -fsSL "${SLOPSLAP_ARCHIVE:-https://codeload.github.com/pratanflow/slopslap-code-review/tar.gz/$version}" -o "$source/archive.tar.gz" ||
           fail 'The download failed. Nothing was changed.'
         # The images keep the permissions of these files, and their processes run as other users.

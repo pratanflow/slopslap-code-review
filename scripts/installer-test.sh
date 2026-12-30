@@ -13,7 +13,10 @@ if sudo ss -Hltnp '( sport = :80 or sport = :443 )' | grep .; then
   exit 1
 fi
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work"; docker rm -f -v test-registry >/dev/null 2>&1 || true' EXIT
+# Nothing listens there at first, so the first installation has to build.
+package=localhost:5000/slopslap
+export SLOPSLAP_IMAGES="$package"
 slopslap=$HOME/.local/bin/slopslap
 
 ok() { echo "ok: $*"; }
@@ -79,6 +82,7 @@ expect 'Nothing was changed'
 ok 'names what is missing and changes nothing'
 
 install first || fail 'the installation'
+expect 'this machine builds them'
 expect_version first
 code=$(sed -n 's/^SETUP_CODE=//p' "$home/config/settings.env")
 expect "/setup#code=$code"
@@ -98,6 +102,7 @@ sleep 1
 grep -q "/setup#code=$code" "$work/opened" || fail 'the browser did not open'
 ok 'the setup link opens in the browser, but not over SSH'
 
+# Only a build leaves some, and publish below keeps its own.
 expect_no_build_files() {
   if docker buildx inspect slopslap-build >/dev/null 2>&1; then fail 'the builder is still there'; fi
   [ "$(docker volume ls -q --filter name=buildx_buildkit_slopslap)" = '' ] || fail 'the builder left its files'
@@ -126,9 +131,36 @@ expect_version first
 sudo systemctl is-enabled --quiet slopslap-worker || fail 'the worker does not start with the machine'
 ok 'it starts again after a restart of Docker'
 
+docker run -d --name test-registry -p 127.0.0.1:5000:5000 registry:3 >"$work/output" 2>&1 || fail 'the registry'
+timeout 60 sh -c 'until curl -fsS http://localhost:5000/v2/ >/dev/null 2>&1; do sleep 1; done' || fail 'the registry does not answer'
+# Build and publish a version, as a release does: publish <name> <targets>
+publish() {
+  name=$1
+  shift
+  version=$(cat "$work/$name.version")
+  mkdir "$work/$name"
+  tar -xzf "$work/$name.tar.gz" -C "$work/$name" --strip-components 1
+  for target in "$@"; do
+    docker build --quiet --target "$target" -t "slopslap-$target:$version" "$work/$name" >"$work/output" 2>&1 || fail "the build of $name"
+  done
+  sh scripts/publish-images.sh "$package" "$version" "$@" >"$work/output" 2>&1 || fail "publishing $name"
+  # The installer must download them.
+  for target in "$@"; do docker image rm "slopslap-$target:$version" "$package:$target-$version-$(uname -m)" >/dev/null; done
+  rm -rf "$work/$name"
+}
+for name in failing broken broken-next last; do publish "$name" api worker web operations; done
+publish next api worker web operations recorder
+ok 'finished images can be published'
+expect_downloaded() {
+  expect 'Downloading'
+  if grep -q 'cannot be downloaded' "$work/output"; then fail 'it built images that it could download'; fi
+  [ "$(docker images -q "$package")" = '' ] || fail 'the images are there under two names'
+}
+
 psql "INSERT INTO \"Repository\" (id, \"githubId\", \"installationId\", owner, name, \"disconnectedAt\", \"updatedAt\") VALUES ('kept', '1', '1', 'o', 'n', now(), now())" >/dev/null
 if install failing; then fail 'the failing migration was accepted'; fi
 expect 'could not be migrated'
+expect_downloaded
 expect_version first
 backup=$(sed -n 's/.*slopslap restore //p' "$work/output")
 ok 'a failing migration leaves the previous version running'
@@ -147,6 +179,7 @@ ok 'a version that does not start is replaced by the previous one'
 
 SLOPSLAP_ARCHIVE=file://$work/next.tar.gz SLOPSLAP_INSTALLER=file://$PWD/deploy/linux/install.sh \
   "$slopslap" update >"$work/output" 2>&1 || fail 'the update'
+expect_downloaded
 expect_version next
 psql "SELECT 1 FROM information_schema.columns WHERE column_name = 'rehearsal'" | grep -qx 1 || fail 'the database was not migrated'
 [ "$(docker images -q "slopslap-api:$(cat "$work/first.version")")" = '' ] || fail 'the previous images are still there'
@@ -157,10 +190,10 @@ expect 'installed already'
 
 recorder=slopslap-recorder:$(cat "$work/next.version")
 SLOPSLAP_ARCHIVE=file://$work/next.tar.gz "$slopslap" recordings on >"$work/output" 2>&1 || fail 'switching the recordings on'
+expect_downloaded
 expect_version next
 tr '\0' '\n' <"/proc/$(systemctl show -P MainPID slopslap-worker)/environ" | grep -qx "RECORDER_IMAGE=$recorder" || fail 'the worker does not know the recorder'
 sh scripts/recorder-smoke.sh "$recorder" >"$work/output" 2>&1 || fail 'the recorder does not record'
-expect_no_build_files
 "$slopslap" recordings off >"$work/output" 2>&1 || fail 'switching the recordings off'
 [ "$(docker images -q "$recorder")" = '' ] || fail 'the recorder is still there'
 ok 'recordings can be switched on and off'
@@ -168,8 +201,8 @@ ok 'recordings can be switched on and off'
 # Update as the worker does when the operator asks for it in the dashboard: request_update <name> <expected state>
 request_update() {
   sudo mkdir -p /etc/systemd/system/slopslap-update.service.d
-  printf '[Service]\nEnvironment="SLOPSLAP_ARCHIVE=file://%s" "SLOPSLAP_INSTALLER=file://%s"\n' \
-    "$work/$1.tar.gz" "$PWD/deploy/linux/install.sh" |
+  printf '[Service]\nEnvironment="SLOPSLAP_ARCHIVE=file://%s" "SLOPSLAP_INSTALLER=file://%s" "SLOPSLAP_IMAGES=%s"\n' \
+    "$work/$1.tar.gz" "$PWD/deploy/linux/install.sh" "$package" |
     sudo tee /etc/systemd/system/slopslap-update.service.d/test.conf >/dev/null
   sudo systemctl daemon-reload
   touch "$home/update/request"
@@ -237,6 +270,7 @@ expect_version next
 ok 'the dashboard can save a backup, and cannot run other commands'
 
 request_update last finished
+expect_downloaded
 expect_version last
 [ "$(cat "$home/config/path")" = "$path" ] || fail 'the update forgot where the AI tools are'
 [ "$(psql 'SELECT id FROM "Repository"')" = kept ] || fail 'the requested update lost data'
@@ -253,6 +287,7 @@ ok 'without the domain, Slopslap only listens on this machine again'
 [ "$(docker ps -q --filter name=slopslap-)" = '' ] || fail 'containers still run'
 if systemctl is-active --quiet slopslap-worker; then fail 'the worker still runs'; fi
 install last || fail 'installing it again'
+expect_downloaded
 expect_version last
 expect "/setup#code=$code"
 [ "$(psql 'SELECT id FROM "Repository"')" = kept ] || fail 'the data is gone'

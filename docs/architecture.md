@@ -504,7 +504,7 @@ Reads and reprocessing never extend retention. Aggregates must remain useful aft
 
 ### Installation
 
-[ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md) puts all parts on one Linux machine. `deploy/linux/install.sh` downloads the source code, and `deploy/linux/slopslap.sh` does the rest. It builds the images on the machine, because none are published. The worker runs with the files and the Node.js of its own image, so the user installs neither.
+[ADR 0020](adr/0020-self-hosted-on-one-linux-machine.md) puts all parts on one Linux machine. `deploy/linux/install.sh` downloads the source code, and `deploy/linux/slopslap.sh` does the rest. It downloads the images of the release, and builds them on the machine if that fails ([ADR 0028](adr/0028-publish-images.md)). The worker runs with the files and the Node.js of its own image, so the user installs neither.
 
 ```mermaid
 flowchart TB
@@ -525,7 +525,7 @@ flowchart TB
     worker -.-> router["OpenRouter<br/>as an alternative"]
 ```
 
-The ports are only open on the machine itself. If the operator chooses a domain, Caddy also listens on ports 80 and 443 for everybody. It passes `/backend` to the API and everything else to the dashboard. An update builds the new version, saves a backup, migrates the database, and then replaces the API, dashboard, and worker. If the new version does not start, the previous one runs again with the migrated database.
+The ports are only open on the machine itself. If the operator chooses a domain, Caddy also listens on ports 80 and 443 for everybody. It passes `/backend` to the API and everything else to the dashboard. An update downloads the new version, saves a backup, migrates the database, and then replaces the API, dashboard, and worker. If the new version does not start, the previous one runs again with the migrated database.
 
 **Update from the dashboard.** A systemd service of the machine does the work, because the update replaces all other parts ([ADR 0023](adr/0023-update-from-the-dashboard.md)). `SoftwareUpdate` holds the newest release, the request, and the progress.
 

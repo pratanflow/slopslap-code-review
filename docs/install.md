@@ -24,7 +24,7 @@ You need no Node.js, no domain, and no open port. A [domain](#use-a-domain) is o
 curl -fsSL https://raw.githubusercontent.com/pratanflow/slopslap-code-review/main/deploy/linux/install.sh | sh
 ```
 
-If something is missing, the installer names it and changes nothing. Otherwise it builds Slopslap on your machine, which takes several minutes, and opens the setup in your browser.
+If something is missing, the installer names it and changes nothing. Otherwise it downloads Slopslap and opens the setup in your browser. If there are no finished images for this version or your processor, it builds them on your machine, which takes several minutes.
 
 1. If no browser opens, such as over SSH, open the link that the installer prints. It proves that the server is yours, so do not share it before you have finished.
 2. Follow the three [steps in the browser](setup.md#set-up-in-the-browser). They connect GitHub, choose the AI, and choose your repositories.
@@ -76,12 +76,12 @@ When a new version is released, the operator sees a notice in the corner of the 
 
 If you installed Slopslap before the dashboard had this button, run `slopslap update` in a terminal once. It asks for your password and installs the service that the button needs. The dashboard says so if a later version needs this again.
 
-An update first builds the new version while the current one keeps running. Then it saves a backup, migrates the database, and replaces the processes. A worker that is busy gets up to three minutes to finish. A review that does not finish continues afterwards.
+An update first downloads the new version while the current one keeps running. Then it saves a backup, migrates the database, and replaces the processes. A worker that is busy gets up to three minutes to finish. A review that does not finish continues afterwards.
 
 - If the migration fails, the current version keeps running.
 - If the new version does not start, the previous one starts again.
 
-A build needs about 5 GB for a few minutes, and frees them at the end. If you installed Slopslap before 2026-12-30, Docker may still keep such files of earlier builds. To free them once, run `docker builder prune`. It also deletes such files of your other projects.
+If the images cannot be downloaded, the update builds them. A build needs about 5 GB for a few minutes, and frees them at the end. If you installed Slopslap before 2026-12-30, Docker may still keep such files of earlier builds. To free them once, run `docker builder prune`. It also deletes such files of your other projects.
 
 ### Settings and backups
 
@@ -110,7 +110,7 @@ Slopslap can show a confirmed defect in a short video, for example how a double 
 slopslap recordings on
 ```
 
-This builds another Docker image, which needs about 1.3 GB. Your user must be able to use Docker without `sudo`. Only JavaScript and TypeScript can be recorded, and pages only with React. Each video needs one or two more questions to the AI, and the report also shows the script that it ran.
+This downloads another Docker image, which needs about 1.3 GB. Your user must be able to use Docker without `sudo`. Only JavaScript and TypeScript can be recorded, and pages only with React. Each video needs one or two more questions to the AI, and the report also shows the script that it ran.
 
 - **Defects** are recorded during the review, at most three each time, so the review takes longer.
 - **A change** is recorded only when somebody with write access presses the button. The AI also gets the title and the description of the pull request. The video replaces servers and databases, so it does not show that the whole application works.

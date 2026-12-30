@@ -147,7 +147,7 @@ The [architecture document](docs/architecture.md) covers the data model, workflo
 
 **Process**
 - More than 1,000 automated tests cover the API, worker, and dashboard.
-- [27 architecture decision records](docs/adr/) explain the options considered and their costs.
+- [28 architecture decision records](docs/adr/) explain the options considered and their costs.
 - [Requirements](docs/requirements.md) have IDs that link them to milestones and tests.
 
 ## Evaluation

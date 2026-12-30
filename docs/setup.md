@@ -261,6 +261,10 @@ pnpm --filter @slopslap/api rehearse
 
 Installations only offer an update after a [GitHub release](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) is published ([ADR 0023](adr/0023-update-from-the-dashboard.md)). Wait until CI has passed on `main`, and create the release from that commit with a new tag, such as `v0.2.0`. The title and the notes appear in the dashboard as plain text. Drafts and pre-releases are not offered.
 
+The workflow `Publish images` then builds the images for both types of processors ([ADR 0028](adr/0028-publish-images.md)). Until it has finished, installations build them on their own machine.
+
+**Only after the first release:** The workflow fails, because GitHub keeps a new package private. Open the package `slopslap` in your GitHub profile, choose **Package settings**, and change the visibility to public. This cannot be undone. Then run the failed jobs again. Without this, everything works, but every installation builds the images.
+
 If a version changes the files of systemd in `deploy/linux/slopslap.sh`, say in the notes that it needs `slopslap update` in a terminal.
 
 ## 6. Add a test
@@ -1103,7 +1107,7 @@ Each pull request got one review and one summary. The API and the worker sent ab
 
 ### Installer
 
-`scripts/installer-test.sh` runs in CI on a new virtual machine with Ubuntu 24.04, as a normal user with `sudo`. It installs the commit itself, so it also builds the images.
+`scripts/installer-test.sh` runs in CI on a new virtual machine with Ubuntu 24.04, as a normal user with `sudo`. It first installs the commit itself, and has to build the images. The other versions come from a registry on the same machine, as they do from a release.
 
 | Behavior | Check |
 | --- | --- |
