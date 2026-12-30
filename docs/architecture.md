@@ -391,7 +391,7 @@ If a file would still take more than 30,000 characters, the lines that were only
 
 The excerpt marks each gap with `...`, and the prompt says that a gap is no defect. A claim about a hidden line is dropped, like any claim about code that the model did not see. A check can ask for the whole file, which then follows the excerpt. Files with less than 4,000 characters stay whole, and so do project files, files of which an excerpt would show more than 75%, and chosen files in which no such name occurs.
 
-The choice follows indentation and names, not a parser. It works for many languages, but it can miss a use under another name and can show an unrelated function with the same name. On the pilot cases, the first message about each bundle gets [35% shorter](experiments.md#excerpts-instead-of-full-files). How this changes the results is not measured yet.
+The choice follows indentation and names, not a parser. It works for many languages, but it can miss a use under another name and can show an unrelated function with the same name. On the pilot cases, the first message about each bundle gets [35% shorter](experiments.md#excerpts-instead-of-full-files). In three runs each, search and verification got cheaper, but the search [found fewer known defects](experiments.md#excerpts-instead-of-full-files).
 
 ### Answers that are too long
 

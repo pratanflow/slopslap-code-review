@@ -551,7 +551,7 @@ After these runs, the worker was changed to ask once more if the answers about a
 
 #### Excerpts instead of full files
 
-**Status** — Sizes only. No model has run with this change yet.
+**Status** — Three complete runs of the search and three of the verification. Provisional.
 
 Before this change, full files were about three quarters of the first message about a bundle. `candidates-6` and `verdict-6` show [excerpts of long files](architecture.md#excerpts-of-long-files) instead. The sizes below come from the nine pilot cases with their 38 bundles, without a request to a model.
 
@@ -563,7 +563,34 @@ Before this change, full files were about three quarters of the first message ab
 - **The messages get 35% shorter.** Without the diffs and project files, which stay whole, they get 47% shorter. The cost falls by less, because answers cost the same.
 - **Most earlier claims could still be made.** The excerpts show all lines that 95 of the 110 claims of `2026-12-28T13-50-17-3b61ad` cite, and 81 of the 96 of `2026-12-28T13-39-58-1a26b4`. The hidden ones include claims that match a label, so the search may miss some defects.
 - **Checks see what a claim cites.** With the cited lines added, all 206 claims are complete.
-- **What this cannot show.** Less code can make the model miss a guard or a caller, or help it to focus. Only new runs of the search and the verification can tell. The rules were adjusted on these same cases.
+- **What sizes cannot show.** Less code can make the model miss a guard or a caller, or help it to focus. The rules were also adjusted on these same cases.
+
+The search ran in `2026-12-30T08-17-37-6ec7d6`, `2026-12-30T08-31-53-c4fa44`, and `2026-12-30T08-45-30-47ab93`.
+| Search | `candidates-5`, two runs | `candidates-6`, three runs |
+| --- | --- | --- |
+| Labels found, without those that the first pilot run added | 19 and 22 of 37 | 17, 15, and 21 of 37 |
+| The same with debatable matches | 19 and 26 of 37 | 19, 18, and 23 of 37 |
+| High labels found | 8 and 9 of 12 | 7, 7, and 7 of 12 |
+| Defects claimed | 82 and 92 | 79, 75, and 76 |
+| Input tokens, in millions | 2.72 and 2.72 | 2.00, 1.99, and 1.96 |
+| Cost | $0.37 and $0.37 | $0.25, $0.24, and $0.24 |
+
+`2026-12-30T08-17-32-3b3633`, `2026-12-30T08-28-43-d89262`, and `2026-12-30T08-40-27-8691b7` verify the same 110 candidates as before.
+
+| Verification | `verdict-5` with the second question | `verdict-6` |
+| --- | --- | --- |
+| Confirmed, of 92 defects | 54, 56, 59 | 63, 63, 59 |
+| Still confirmed, of 33 real defects | 30, 32, 30 | 32, 33, 32 |
+| Still confirmed, of 27 wrong or unhelpful claims | 16, 14, 18 | 21, 18, 18 |
+| Input tokens, in millions | 2.60, 2.63, 2.71 | 1.86, 1.88, 2.18 |
+| Cost | $0.30, $0.27, $0.30 | $0.22, $0.23, $0.25 |
+
+- **The search probably finds less.** It found 18 labels on average instead of 20 or 21. The ranges overlap, and there are only two older runs, so chance is possible. All three runs missed the high label of `httpx-timeout`, which both older runs found, although the excerpt shows the methods involved.
+- **The search costs a third less.** About a quarter comes from shorter messages and answers. The rest comes from text that requests share, which the older runs did not have.
+- **Verification costs 19% less and confirms more.** More real defects stay confirmed, but also more wrong claims. The ranges of the wrong claims touch at 18.
+- **The comparison with the labels hid the runs.** A model compared the claims of all five runs in one mixed list, without the name of the run. The results for the two older runs equal the earlier ones. The cases that finished last were compared later and were not hidden. No decisions about the new claims exist, so their precision is unknown.
+
+The six runs cost $1.43.
 
 ### Documentation progress
 
