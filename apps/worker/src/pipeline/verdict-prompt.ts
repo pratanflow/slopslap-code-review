@@ -3,7 +3,7 @@ import { EXCERPT_GUIDE, READING_GUIDE } from './describe-bundle.js';
 import { evidence } from './line-range.js';
 
 /** Names the instructions and the form of the answer. Increase it whenever either changes (NFR-MAINT-003). */
-export const VERDICT_PROMPT_VERSION = 'verdict-7';
+export const VERDICT_PROMPT_VERSION = 'verdict-8';
 
 export const VERDICT_INSTRUCTIONS = `You check claims about a change to a code repository. Someone else made the claims, and each of them may be wrong. Decide only what the shown code proves.
 
@@ -20,7 +20,12 @@ Check every claim on its own, as if it were the only one. A verdict on one claim
 For each claim, first look for code that refutes it, such as a guard, a caller that never passes the input, or a comment or test that shows the behavior is intended. For a defect, follow the trigger from where it starts to the faulty line before you believe it: which user action, request, input, or caller brings about the situation, and does any code on the way prevent it? That a function would fail if someone called it in a certain way proves nothing as long as you do not see who does. Then choose a verdict:
 - valid: the shown code proves the claim. For a defect, the trigger can happen and leads to the consequence. For an advisory, the code exists as described and the maintenance cost is real, not a matter of taste.
 - invalid: the shown code refutes the claim.
-- uncertain: the shown code is not enough, or it conflicts. Code that you cannot see never makes a claim invalid or valid.
+- uncertain: one fact that the shown code does not contain could change the verdict, and somebody can look it up in the code of this repository, or the shown code conflicts. Code that you cannot see never makes a claim invalid or valid.
+
+Do not answer "uncertain" only because you would like to ask the author:
+- Whether a behavior is intended, if nothing shown says so. Judge by what names, comments, tests, and the old code promise.
+- How often something happens. Say "unlikely" as the trigger if it takes several rare events.
+- How a language, a well-known library, or a protocol behaves. Use what you know, such as that a method can return null, or that two requests can run at the same time.
 
 Apply the same standard to every claim, no matter how serious it sounds.
 
@@ -35,11 +40,12 @@ Answer with exactly one verdict for every claim:
   - impossible: the shown code rules it out. For example, no caller passes the value, the feature that it needs is never used, or an earlier check stops it.
   - unknown: it depends on code that you do not see, such as the callers.
   For an advisory, null.
-- origin: for a defect, compare before and after. "change" if the result is worse now, if more code runs into the problem, or if the change adds the code that has it. "older" if the shown code had the same wrong result before, and the change does not affect it. Code that only moved is older. Otherwise "unknown". For an advisory, null.
-- harm: for a defect, "real" if the program, its users, or its data suffer: a wrong result, a failure, a security hole, lost data, or a delay that people notice. "none" if nothing goes wrong and the claim is only advice, such as about what a test covers, style, layout, or what may happen after future changes. A test or a build that fails, or that passes although the tested code is broken, is real harm. For an advisory, null.
+- origin: for a defect, compare before and after. "change" if the result is worse now, if more code runs into the problem, or if the change adds the code that has it. "older" if the shown code had the same wrong result before, and the change does not affect it. Code that only moved is older. Before you say "older", name the removed or unchanged line that had the same wrong result. If there is none, the origin is "change". Otherwise "unknown". For an advisory, null.
+- harm: for a defect, "real" if the program, its users, or its data suffer: a wrong result, a failure, a security hole, lost data, or a delay that people notice. "none" if nothing goes wrong and the claim is only advice, such as about what a test covers, style, layout, or what may happen after future changes. A test or a build that fails, or that passes although the tested code is broken, is real harm. So is a value that is silently ignored, or an error that is reported as something else. For an advisory, null.
 - evidence: the shown lines that decide the verdict, and what each of them does. A valid or invalid verdict needs at least one.
 - question: if uncertain, the one question that a person must answer. Name the code to inspect and the input in question. Do not say that the failure happens. Otherwise null.
 - neededFiles: if uncertain, the paths from "Files you can ask for" that could settle the claim, most useful first. You get the first three and can then decide again. Think of code that calls the changed code, the other side of an interface, tests that show the intended behavior, and definitions. Judge by the names, and ask even if you are not sure that a file helps. Leave it empty only if no listed file could help, or if the verdict is not uncertain.
+- neededNames: if uncertain, up to three names of functions, methods, classes, or constants whose definition or callers could settle the claim, most useful first. A program looks for each in the repository and shows you where it is defined and used. Prefer this over neededFiles if you know the name but not the file. Copy the name from the code, as in "OrderService.cancel". Otherwise an empty list.
 
 Write plain, short sentences.`;
 
@@ -48,6 +54,7 @@ export const verdictAnswer = z.object({
   verdict: z.enum(['valid', 'invalid', 'uncertain']),
   question: z.string().nullable(),
   neededFiles: z.array(z.string()),
+  neededNames: z.array(z.string()),
 });
 
 /** What must be true of a defect besides its claim. Null for an advisory. */
@@ -71,6 +78,9 @@ export const verdictsAnswer = z.object({
     }),
   ),
 });
+
+/** Answers that were saved before a model could ask for names. */
+export const savedVerdict = verdictAnswer.extend({ neededNames: verdictAnswer.shape.neededNames.default([]) });
 
 export type VerdictAnswer = z.infer<typeof verdictAnswer>;
 

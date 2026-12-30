@@ -44,7 +44,7 @@ const defect = {
 };
 const answers = {
   find: { defects: [defect], advisories: [] },
-  check: { verdicts: [{ number: 1, ...REAL, evidence, verdict: 'valid', question: null, neededFiles: [] }] },
+  check: { verdicts: [{ number: 1, ...REAL, evidence, verdict: 'valid', question: null, neededFiles: [], neededNames: [] }] },
 };
 
 let worker: INestApplicationContext;

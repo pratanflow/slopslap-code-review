@@ -46,6 +46,7 @@ Most supporting evidence is code that the changed file imports, which can be fou
 - GitHub lists at most 300 files in a comparison. Record a gap at that limit.
 - A claim that depends on an unknown caller may remain unresolved. Since 2026-12-28, the model can choose up to five more files before it looks for defects, and an uncertain check up to three. It chooses from a list of at most 300 names, sorted by how close they are to the change. The names go to the model, but the content of the other files does not.
 - Since 2026-12-30, the worker also reads up to 60 of the closest files to [find callers by their imports](../architecture.md#who-uses-the-changed-code). At most four per bundle go to the model. The others are forgotten at once. Each read is a request to GitHub.
+- Since 2026-12-30, an uncertain check can also name functions and classes. The worker reads up to 60 more files per review to [find them](../architecture.md#names-that-a-check-looks-up). Files in Java, Go, Ruby, and other languages can now be found and chosen too, although their imports are not followed.
 - Since 2026-12-28, the review also reads `AGENTS.md`, `CLAUDE.md`, and the files that declare packages, in the folders of the changed files and above. They can state rules that the change must follow.
 - Offline results with full repository context may not predict live quality. Report the context condition with each result.
 

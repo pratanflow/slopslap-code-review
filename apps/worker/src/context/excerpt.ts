@@ -17,13 +17,16 @@ const MAX_USES = 3;
 const MAX_TOP_LEVEL_LENGTH = 200;
 
 const DECLARATION =
-  /^\s*(?:(?:export|default|declare|public|private|protected|internal|static|abstract|final|async|pub|override|readonly)\s+)*(?:function\*?|class|def|interface|type|enum|const|let|var|func|fn|struct|trait|impl|namespace|object|fun|val)\s+(?:\([^)]*\)\s*)?([A-Za-z_$][\w$]*)/;
+  /^\s*(?:(?:export|default|declare|public|private|protected|internal|static|abstract|final|async|pub|override|readonly)\s+)*(?:function\*?|class|def|interface|type|enum|const|let|var|func|fn|struct|trait|impl|namespace|object|fun|val)\s+(?:\([^)]*\)\s*|self\.)?([A-Za-z_$][\w$]*)/;
 /** A method, such as "async pay(order) {". Words that also stand before a parenthesis are no names. */
 const METHOD =
   /^\s+(?:(?:public|private|protected|static|async|override|get|set)\s+)*(?!(?:if|for|while|switch|catch|return|function|with|await|new|throw|super|do|else|typeof)\b)([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\((?!.*=>\s*\{\s*$)[^;]*\{\s*$/;
 /** A function as a value, such as "save: async (order) => {" or "const save = () => {". */
 const FUNCTION_VALUE =
   /^\s+(?:(?:const|let|var|readonly|static|private|public|protected)\s+)*([A-Za-z_$][\w$]*)\s*[:=]\s*(?:async\s*)?(?:function\b|\([^)]*\)[^=]*=>|[\w$]+\s*=>)/;
+/** A method with a type before its name, as in Java, such as "public static Order find(long id) throws E {". */
+const TYPED_METHOD =
+  /^\s+(?:(?:public|private|protected|internal|static|final|abstract|synchronized|override|virtual)\s+)+(?:[\w$.<>[\],?]+\s+){1,6}([A-Za-z_$][\w$]*)\s*\([^;=]*(?:;\s*)?$/;
 const LOCAL = /^\s+(?:const|let|var|val)\s/;
 const PYTHON_CONSTANT = /^([A-Za-z_]\w*)\s*(?::[^=]+)?=(?!=)/;
 const IMPORT = /^(?:import|from)\b|^(?:const|let|var)\b.*\brequire\(/;
@@ -96,7 +99,7 @@ class Code {
   /** The name that a line defines. */
   private nameAt(index: number): string | undefined {
     const line = this.lines[index]!;
-    return (DECLARATION.exec(line) ?? METHOD.exec(line) ?? FUNCTION_VALUE.exec(line) ?? PYTHON_CONSTANT.exec(line))?.[1];
+    return (DECLARATION.exec(line) ?? METHOD.exec(line) ?? TYPED_METHOD.exec(line) ?? FUNCTION_VALUE.exec(line) ?? PYTHON_CONSTANT.exec(line))?.[1];
   }
 
   /** Whether a statement stands outside of all blocks, such as a setting. A long line is rather data. */
@@ -160,6 +163,17 @@ export function findNames(files: ChangedFile[], sources: Map<string, string>): C
     }
   }
   return { used, defined };
+}
+
+/** The numbers of the lines that define or use a name. Definitions come first. */
+export function findPlaces(source: string, name: string): { isDefined: boolean; lines: number[] } {
+  const code = new Code(source);
+  const lines = [...code.lines.entries()].filter(([, line]) => line.match(NAME)?.some((word) => word === name));
+  const defines = ([index]: [number, string]) => code.publicNameAt(index) === name;
+  // An import says nothing about how the name is used.
+  const uses = lines.filter((one) => !defines(one) && !IMPORT.test(one[1]) && !COMMENT.test(one[1]));
+  const definitions = lines.filter(defines);
+  return { isDefined: definitions.length > 0, lines: [...definitions, ...uses].map(([index]) => index + 1) };
 }
 
 function addTo(names: Set<string>, name: string | undefined): void {

@@ -32,7 +32,7 @@ import { MATCH_PROMPT_VERSION } from '../pipeline/match-claim.js';
 import { CHANGE_PROMPT_VERSION } from '../recordings/change-prompt.js';
 import type { Recorded } from '../recordings/recorder.js';
 import { RECORDING_PROMPT_VERSION, type RecordingScript } from '../recordings/recording-prompt.js';
-import { VERDICT_PROMPT_VERSION, type VerdictAnswer, verdictAnswer } from '../pipeline/verdict-prompt.js';
+import { VERDICT_PROMPT_VERSION, type VerdictAnswer, savedVerdict } from '../pipeline/verdict-prompt.js';
 import type { OpenClaim, Verification } from '../pipeline/verify-candidates.js';
 import { type Coverage, measureCoverage } from './coverage.js';
 
@@ -501,7 +501,7 @@ function readFinding({ id, kind, candidate, firstVerdict }: Finding): OpenClaim 
   return {
     id,
     candidate: (kind === 'defect' ? defectCandidate : advisoryCandidate).parse(candidate),
-    first: firstVerdict === null ? null : verdictAnswer.parse(firstVerdict),
+    first: firstVerdict === null ? null : savedVerdict.parse(firstVerdict),
   };
 }
 

@@ -389,7 +389,7 @@ The second and third question list the claims found so far. They are asked even 
 
 A change can break code that it does not touch. The worker looks for this code without a model. It reads up to 40 of the closest files of a bundle, and up to 60 for a review, follows their imports, and keeps the files that import a changed file and also use a name that the change defines, changes, or removes. Up to four of these callers go into every request about the bundle, as excerpts, and the worker forgets the others. New files have no callers outside of the change, so nothing is read for them.
 
-This follows imports and names, not types. It misses a caller that is far away in the folder tree, that gets the code through another file, or whose language is not supported. The model can still ask for such a file by its name. On the nine pilot cases, four of 37 bundles have such callers.
+This follows imports and names, not types. It misses a caller that is far away in the folder tree, that gets the code through another file, or whose language is not supported. The model can still ask for such a file by its name, and a check can [look up a name](#names-that-a-check-looks-up). On the nine pilot cases, four of 37 bundles have such callers.
 
 ### Files that a tool writes
 
@@ -442,6 +442,22 @@ Advisories have no trigger, so this does not apply to them. The answers are not 
 Bundles are reviewed apart from each other, so two of them can report the same problem. After all claims are checked and dismissals are carried over, one request compares all findings of the review that would be shown. It contains the claims but no code. Findings are joined only if one correction in one place solves all of them, and the model is certain.
 
 The report shows one finding of each group: a dismissed one first, then a defect before an advisory, a confirmed one before an open one, and the most severe one. The others stay in the database with their own outcome and `duplicateOfId`, and appear in no report, count, or comment. An open finding never hides a confirmed one. Without a usable answer, all findings are shown. A recovery compares them again.
+
+### Names that a check looks up
+
+Most open questions are about another part of the code, such as "can `cancel` return null?" or "does a caller pass 0?". An uncertain check can therefore name up to three functions, classes, or constants. The worker finds where they are defined and used, and the second assessment sees these places as excerpts. If the model also chose one of the files by its path, it sees the whole file. Names and paths together add at most three files per claim, and names come first.
+
+GitHub cannot search a revision, so the worker reads files until it has found the definition and a use:
+
+1. Files that the shown code imports the name from.
+2. Files with a fitting name, such as `optimized_image.rb` for `OptimizedImage.downsize`.
+3. The closest files.
+
+This also works for languages whose imports are not followed, such as Java, Go, and Ruby. Always looking for callers there would have made the search of some pull requests almost twice as long, so only an uncertain check does it.
+
+It reads at most 20 files for a name and 60 for a review. Sensitive, generated, and very long files are never read, and credentials are hidden, as everywhere. The search compares text, so it can find another function with the same name, and it can miss a file that is far away.
+
+The prompt also says when not to be uncertain: not because the author could have intended a behavior that nothing shown explains, and not because of how a well-known library works. The effect on the results is [not measured yet](experiments.md#a-check-that-looks-up-names).
 
 ### Several claims in one request
 

@@ -2,6 +2,7 @@ import { posix } from 'node:path';
 import type { CoverageGap, RevisionFiles } from '@slopslap/backend';
 import { findCallers } from './callers.js';
 import type { Change, ChangedFile, SkippedFile } from './change.js';
+import { type FoundPlace, NameSearch } from './find-name.js';
 import { isGenerated } from './generated.js';
 import { findImports, isCode, isUnsupportedCode } from './imports.js';
 import { compareWithLock, locateLockFile } from './lock-file.js';
@@ -59,6 +60,8 @@ export interface ReviewInput {
   gaps: CoverageGap[];
   /** Read an available file of any bundle at the reviewed revision, without credentials. */
   readAvailable(path: string): Promise<string>;
+  /** Find where other code defines or uses a name. The files become available. */
+  findName(name: string, bundle: Bundle, signal: AbortSignal): Promise<FoundPlace[]>;
 }
 
 /** Add the full changed files, and the files that they import, to a change. */
@@ -122,7 +125,7 @@ export async function collectInput(change: Change, revision: RevisionFiles, sign
   await read([...new Set([...imported.values()].flatMap((targets) => [...targets]))].filter((path) => isRelated(path) && !sources.has(path)));
 
   const canOffer = (path: string) =>
-    isCode(path) && !isSensitiveFile(path) && !isGenerated(path) && revision.sizes.get(path)! <= MAX_FILE_BYTES;
+    (isCode(path) || isUnsupportedCode(path)) && !isSensitiveFile(path) && !isGenerated(path) && revision.sizes.get(path)! <= MAX_FILE_BYTES;
   const offerable = [...revision.sizes.keys()].filter(canOffer);
 
   const groups = groupByImport(files, imported).flatMap((group) => splitGroup(group, imported));
@@ -155,6 +158,7 @@ export async function collectInput(change: Change, revision: RevisionFiles, sign
   const notes = await compareLockFiles(changedPaths, sources, revision, redact);
   signal.throwIfAborted();
   const allAvailable = new Set(bundles.flatMap(({ available, nearby }) => [...available, ...nearby]));
+  const search = new NameSearch(offerable, changed, async (path) => redactSecrets(path, await revision.read(path)));
   for (const path of withSecrets) gaps.push({ reason: 'secret-hidden', path });
   return {
     baseSha: change.baseSha,
@@ -168,6 +172,11 @@ export async function collectInput(change: Change, revision: RevisionFiles, sign
       // The path can come from a model that read untrusted code, so allow nothing else (NFR-SEC-007).
       if (!allAvailable.has(path)) throw new Error('The file is not available to this review.');
       return sources.get(path) ?? redactSecrets(path, await revision.read(path));
+    },
+    async findName(name, { files }, signal) {
+      const places = await search.find(name, files.map(({ path }) => path), sources, signal);
+      for (const { path } of places) allAvailable.add(path);
+      return places;
     },
   };
 }

@@ -671,6 +671,20 @@ Drawing the 50 pull requests again at random gives an F1 between 26 and 39 for S
 
 Limits: a correct finding that is not on Martian's list counts as wrong, for every tool. Three of the five projects are mainly written in Java, Go, or Ruby, and Slopslap follows imports only in TypeScript, JavaScript, and Python. The other tools were run by Martian earlier in the year. Models may know these public pull requests from their training. The check of one pull request with 106 files was interrupted by the credit limit. Its last 3 of 41 claims were checked later, and not compared with the others for repetitions.
 
+#### A check that looks up names
+
+`verdict-8` changes the check because of the result above. **Its effect is not measured yet**, because a run costs money.
+
+To find out why the check loses real defects, we read its answers on 25 of the 50 pull requests, together with the expected findings. The other 25 stay unread, so that a later run on them is a fair test. In the 25, the check left 120 defects open, and 20 of them match an expected finding. What we saw:
+
+- **The answer was often elsewhere in the code.** Many open questions ask what a function returns or who calls it. The check could only choose files by their names, and in Java, Go, and Ruby it was offered none. There, 39 of 44 open claims ended after one assessment.
+- **It asked about things that nobody has to look up**, such as whether a behavior was intended or how a known library works.
+- **It called defects older than the change**, although the change had added those lines. Of the 28 refuted defects, 11 match an expected finding.
+
+Now an uncertain check can [name functions and classes](architecture.md#names-that-a-check-looks-up), which the worker looks up, and files in all languages can be chosen. The prompt says when a claim is not uncertain, and asks for the old line before it accepts that a defect is older.
+
+A test without a model took the names in the saved questions and looked them up. It found new code for 89 of the 120 open defects, and for 15 of the 20 that match an expected finding. This says that the check gets more to read, not that it judges better. The change can also confirm more wrong claims, and more claims get a second assessment, so it costs somewhat more.
+
 ### Documentation progress
 
 - [x] Section 1 — Hybrid evaluation protocol approved. Judge validation and thresholds remain pending.

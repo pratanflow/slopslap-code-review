@@ -42,6 +42,7 @@ function inputOf(files: ChangedFile[], sources: Record<string, string> = {}, rel
     notes: [],
     gaps: [],
     readAvailable: () => Promise.reject(new Error('Not available')),
+    findName: async () => [],
   };
 }
 

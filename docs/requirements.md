@@ -432,7 +432,7 @@ A pull request is eligible for automatic review while its repository is connecte
 
 **Main flow**
 
-1. Identify the missing or conflicting evidence and seek relevant context within the authorized review scope and available budget.
+1. Identify the missing or conflicting evidence and seek relevant context within the authorized review scope and available budget. The assessment can name files, or functions and classes that the worker [looks up](architecture.md#names-that-a-check-looks-up).
 2. If additional evidence is available, reassess the claim once. With a second model, let that model reassess the defect once, also without additional evidence. Apply the publication rules in FR-VERIFY-001 for a valid or invalid result.
 3. If uncertainty remains, stop automated verification for that candidate in this review. Report it under **Needs Human Verification** with the location, available evidence, and the specific question the reviewer needs to resolve.
 

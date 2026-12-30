@@ -700,6 +700,7 @@ The [CI run on `main`](https://github.com/pratanflow/slopslap-code-review/action
 | --- | --- |
 | A claim refuted by a guard is suppressed | `ts-guard-in-another-file` in `end-to-end.spec.ts` and `verify-candidates.spec.ts` |
 | A guard two files away is found with the second assessment | `ts-guard-two-files-away` in `verify-candidates.spec.ts` |
+| A name is looked up where it is defined and used, within the limits, and without sensitive files | `find-name.spec.ts` |
 | A caller that never passes the input is found with the second assessment | `ts-guard-in-the-caller` in `verify-candidates.spec.ts` |
 | Behavior that a requirement asks for is not a defect | `ts-intended-disabled-submit` in `verify-candidates.spec.ts` |
 | A candidate gets at most two assessments, also after an interruption | `verify-candidates.spec.ts`, `review-change.spec.ts` |

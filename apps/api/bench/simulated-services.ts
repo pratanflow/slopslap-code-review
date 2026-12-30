@@ -195,7 +195,7 @@ function checkClaims(content: string) {
   return {
     verdicts: claims.map(({ number, evidence, location }) => ({
       ...{ number, path: 'A user does it.', trigger: 'shown', origin: 'change', harm: 'real' },
-      ...{ evidence, verdict: location.startLine % 2 ? 'valid' : 'invalid', question: null, neededFiles: [] },
+      ...{ evidence, verdict: location.startLine % 2 ? 'valid' : 'invalid', question: null, neededFiles: [], neededNames: [] },
     })),
   };
 }

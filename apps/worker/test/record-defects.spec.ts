@@ -23,6 +23,7 @@ const input: ReviewInput = {
   notes: [],
   gaps: [],
   readAvailable: async () => "import { z } from 'zod'; import { useState } from 'react'; export const rule = 3;",
+  findName: async () => [],
 };
 const script = { impossible: null, browser: true, script: "import '/repo/src/pay.ts'", stubs: [{ specifier: 'x', code: 'export {}' }] };
 const recorded: Recorded = {

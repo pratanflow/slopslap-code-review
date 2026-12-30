@@ -13,7 +13,7 @@ import {
   type Usage,
 } from '../src/inference/inference-client.js';
 import type { AdvisoryCandidate, DefectCandidate } from '../src/pipeline/candidate-prompt.js';
-import { VERDICT_INSTRUCTIONS, VERDICT_PROMPT_VERSION, type VerdictAnswer, verdictAnswer, verdictsAnswer } from '../src/pipeline/verdict-prompt.js';
+import { savedVerdict, VERDICT_INSTRUCTIONS, VERDICT_PROMPT_VERSION, type VerdictAnswer, verdictAnswer, verdictsAnswer } from '../src/pipeline/verdict-prompt.js';
 import { type OpenClaim, type Verification, verifyCandidates } from '../src/pipeline/verify-candidates.js';
 import {
   type ChangeFixture,
@@ -46,13 +46,14 @@ const advisory: AdvisoryCandidate = {
   openQuestion: null,
 };
 
-const valid = { ...REAL, verdict: 'valid', evidence: [at('src/pay.ts', 5)], question: null, neededFiles: [] };
+const valid = { ...REAL, verdict: 'valid', evidence: [at('src/pay.ts', 5)], question: null, neededFiles: [], neededNames: [] };
 const invalid = { ...valid, verdict: 'invalid', evidence: [at('src/check.ts', 2, 'Rejects 0.')] };
 const uncertain = {
   verdict: 'uncertain',
   evidence: [at('src/check.ts', 3, 'Calls rule.')],
   question: 'Does rule in src/rules.ts reject 0?',
   neededFiles: ['src/rules.ts'],
+  neededNames: [],
 };
 
 const usageOf = (generationId: string): Usage => ({
@@ -285,6 +286,62 @@ describe('FR-VERIFY-002: resolve uncertainty with one more round', () => {
     expect(contents[0]).not.toContain('=== Not available ===');
     expect(contents[1]).toContain('{"reason":"secret-hidden","path":"src/rules.ts"}');
     expect(contents[1]).toContain('=== Requested file "src/rules.ts" ===');
+  });
+
+  describe('names that the program looks up', () => {
+    const block = (name: string) => `export function ${name}() {\n${`  step(); // ${'-'.repeat(60)}\n`.repeat(40)}}\n`;
+    const files = {
+      'src/pay.ts': 'export const pay = (order) => cancel(order).id;\n',
+      'src/far/orders.ts': `${block('first')}export function cancel(order) {\n  return order.open ? order : null;\n}\n${block('last')}`,
+      'src/far/other.ts': 'export const other = 1;\n',
+    };
+    const fixture = { id: 'names', files, changed: ['src/pay.ts'] };
+    const evidence = [at('src/pay.ts', 1)];
+    const first = { ...uncertain, evidence, neededFiles: [], neededNames: ['orders.cancel'] };
+
+    it('shows the place that defines a name, not the whole file', async () => {
+      const second = { ...valid, evidence: [at('src/far/orders.ts', 44, 'Returns null.')] };
+      const { result, contents } = await verify([first, second], { fixture });
+
+      expect(contents[1]).toContain('=== Excerpt: Requested file "src/far/orders.ts" ===');
+      expect(contents[1]).toContain(' 44 |   return order.open ? order : null;');
+      expect(contents[1]).not.toContain('\n 10 | ');
+      expect(contents[1]).not.toContain('src/far/other.ts" ===');
+      expect(result).toMatchObject({ outcome: 'valid', evidence: second.evidence, assessments: 2 });
+    });
+
+    it('shows the whole file if the model also chose it', async () => {
+      const { contents } = await verify([{ ...first, neededFiles: ['src/far/orders.ts'] }, { ...valid, evidence }], { fixture });
+
+      expect(contents[1]).toContain('=== Requested file "src/far/orders.ts" ===');
+      expect(contents[1]).toContain('\n 10 | ');
+    });
+
+    it.each([
+      ['nothing has the name', ['refund']],
+      ['only shown lines have the name', ['pay']],
+      ['the text is no name', ['does cancel return null', '', 'x']],
+    ])('does not ask again if %s', async (_, neededNames) => {
+      const { result, contents } = await verify([{ ...first, neededNames }], { fixture });
+
+      expect(contents).toHaveLength(1);
+      expect(result).toMatchObject({ outcome: 'unresolved', assessments: 1 });
+    });
+
+    it('looks up at most three names, and none for a claim that is settled', async () => {
+      const findName = vi.fn(async () => []);
+      await verify([{ ...first, neededNames: ['one', 'two', 'two', 'three', 'four'] }], { fixture, changes: { findName } });
+      expect(findName.mock.calls.map(([name]: any[]) => name)).toEqual(['one', 'two', 'three']);
+
+      findName.mockClear();
+      await verify([{ ...valid, evidence, neededNames: ['cancel'] }], { fixture, changes: { findName } });
+      expect(findName).not.toHaveBeenCalled();
+    });
+
+    it('reads an answer that was saved before names existed', () => {
+      const { neededNames: _, ...old } = { ...first, checks: null };
+      expect(savedVerdict.parse(old).neededNames).toEqual([]);
+    });
   });
 
   it('stops after two uncertain assessments and says what to check', async () => {
@@ -663,6 +720,6 @@ describe('NFR-MAINT-003: identify the prompt that produced a verdict', () => {
     const hash = createHash('sha256').update(prompt).digest('hex').slice(0, 12);
 
     // If this fails, increase the version and update both values.
-    expect([VERDICT_PROMPT_VERSION, hash]).toEqual(['verdict-7', '97032698af37']);
+    expect([VERDICT_PROMPT_VERSION, hash]).toEqual(['verdict-8', '2fbcae5d7a20']);
   });
 });

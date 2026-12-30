@@ -57,6 +57,7 @@ function inputOf(paths: string[], baseSha = 'base', available: string[] = []): R
     notes: [],
     gaps: [],
     readAvailable: async () => 'more();\n',
+  findName: async () => [],
   };
 }
 

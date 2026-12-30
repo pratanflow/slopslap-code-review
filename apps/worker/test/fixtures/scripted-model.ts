@@ -99,7 +99,7 @@ export const isDeduplication = (content: string) => content.startsWith('=== Clai
 
 /** Give a verdict on every claim of a check. */
 export const answerClaims = (content: string, check: (claim: string) => object) => ({
-  verdicts: readClaims(content).map(({ number, claim }) => ({ number, ...REAL, ...check(claim) })),
+  verdicts: readClaims(content).map(({ number, claim }) => ({ number, ...REAL, neededNames: [], ...check(claim) })),
 });
 
 function answerTo(content: string): object {

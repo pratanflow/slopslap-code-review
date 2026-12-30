@@ -1,3 +1,4 @@
+import type { FoundPlace } from '../context/find-name.js';
 import type { Bundle, ReviewInput } from '../context/review-input.js';
 import {
   type InferenceClient,
@@ -27,6 +28,8 @@ const MAX_ANSWER_TOKENS = 8_000;
 const MAX_ANSWER_TOKENS_PER_FURTHER_CLAIM = 3_000;
 /** How many more files the second assessment may read for one claim. */
 const MAX_EXTRA_FILES = 3;
+/** How many names the program looks up for one claim. */
+const MAX_NAMES = 3;
 /** Claims share a second assessment only up to this length of further files, so that they do not push out each other's. */
 const MAX_EXTRA_CHARACTERS = 60_000;
 
@@ -164,6 +167,20 @@ export async function verifyCandidates(
   }
 
   const unsettled: Unsettled[] = [];
+  const found: FoundPlace[] = [];
+  const isNew = ({ path, startLine }: FoundPlace) => !base.shown.get(path)?.has(startLine);
+  /** Look up the names that a claim depends on. A search is more reliable than a guess from a file name. */
+  async function lookUp(names: string[]): Promise<string[]> {
+    const results: string[][] = [];
+    for (const name of [...new Set(names)].slice(0, MAX_NAMES)) {
+      const places = (await input.findName(name, bundle, signal)).filter(isNew);
+      found.push(...places);
+      results.push([...new Set(places.map(({ path }) => path))]);
+    }
+    // The best file for each name comes before the second one for any.
+    const longest = Math.max(0, ...results.map(({ length }) => length));
+    return Array.from({ length: longest }, (_, i) => results.flatMap((paths) => paths[i] ?? [])).flat();
+  }
   const needsSecondModel = ({ candidate }: OpenClaim, { verdict }: Checked) =>
     checkModel !== null &&
     verdict !== 'invalid' &&
@@ -171,7 +188,10 @@ export async function verifyCandidates(
     (candidate.severity === 'critical' || candidate.severity === 'high');
   /** Finish a claim after its first assessment, or note which files it needs. */
   async function continueWith(claim: OpenClaim, first: Checked): Promise<void> {
-    const needed = first.verdict === 'uncertain' ? pickOffered(first.neededFiles, offered, MAX_EXTRA_FILES) : [];
+    const isOpen = first.verdict === 'uncertain';
+    const located = isOpen ? await lookUp(first.neededNames) : [];
+    const picked = isOpen ? pickOffered(first.neededFiles, offered, MAX_EXTRA_FILES) : [];
+    const needed = [...new Set([...located, ...picked])].slice(0, MAX_EXTRA_FILES);
     if (needed.length > 0 || needsSecondModel(claim, first)) unsettled.push({ claim, first, needed });
     else await steps.saveResult(claim.id, conclude(claim, first, 1));
   }
@@ -206,16 +226,19 @@ export async function verifyCandidates(
     };
     const isOther = (path: string) => !files.some((file) => file.path === path);
     const selected = [...new Set([...cited.filter(isCited), ...requested])].filter(isOther);
-    return describeBundle(narrow, extended, { selected, cited: ranges });
+    return describeBundle(narrow, extended, { selected, cited: [...ranges, ...found] });
   }
 
+  /** A file that the model chose by its path is shown as a whole. */
+  const chosen = new Set(unsettled.flatMap(({ first }) => first.neededFiles));
+  const placesIn = (paths: string[]) => found.filter(({ path }) => paths.includes(path) && !chosen.has(path));
   const extended = await readMore(known, [...new Set(unsettled.flatMap(({ needed }) => needed))], signal);
   const assessAgain = async ({ group, second }: { group: Unsettled[]; second: string | null }) => {
     const needed = [...new Set(group.flatMap((one) => one.needed))];
     // The needed files come last, so they cannot push out code that the first assessment saw.
     const description = second
       ? describeCited(group, needed)
-      : describeBundle(bundle, extended, { selected: cited, requested: needed, cited: lines });
+      : describeBundle(bundle, extended, { selected: cited, requested: needed, found: placesIn(needed), cited: lines });
     const firsts = new Map(group.map(({ claim, first }) => [claim, first]));
     const countLines = ({ shown }: BundleDescription, path: string) => shown.get(path)?.size ?? 0;
     const ready: OpenClaim[] = [];

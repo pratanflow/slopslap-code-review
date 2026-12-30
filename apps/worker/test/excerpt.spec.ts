@@ -152,7 +152,7 @@ describe('FR-REVIEW-001: show the code that matters to a change', () => {
 
 describe('FR-REVIEW-001: tell the model what an excerpt leaves out', () => {
   const input = (sources: Record<string, string>): ReviewInput => ({
-    ...{ baseSha: 'base', headSha: 'head', skipped: [], notes: [], gaps: [], readAvailable: async () => '' },
+    ...{ baseSha: 'base', headSha: 'head', skipped: [], notes: [], gaps: [], readAvailable: async () => '', findName: async () => [] },
     bundles: [{ files: [changed], project: [], related: [], callers: [], available: [], nearby: [] }],
     sources: new Map(Object.entries(sources)),
   });

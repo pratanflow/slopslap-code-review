@@ -45,8 +45,10 @@ export interface BundleDescription {
 export interface DescriptionOptions {
   /** Files that a model chose before the review. They count toward the limit, and come before other context. */
   selected?: string[];
-  /** Files that a check asked for. They are always shown as a whole. */
+  /** Files that a check asked for. They are shown as a whole, unless a search found them. */
   requested?: string[];
+  /** Where a search found a name. Long requested files show only these places. */
+  found?: LineRange[];
   /** Lines that an excerpt must show, because claims cite them. */
   cited?: LineRange[];
   /**
@@ -75,7 +77,7 @@ type Whole = 'all' | 'changed' | 'none';
 function describeWith(
   { files, project, related, callers }: Bundle,
   { sources, gaps: known, bundles, skipped, notes }: ReviewInput,
-  { selected = [], requested = [], cited = [] }: DescriptionOptions,
+  { selected = [], requested = [], cited = [], found = [] }: DescriptionOptions,
   whole: Whole,
 ): BundleDescription {
   const sections: string[] = [];
@@ -114,7 +116,7 @@ function describeWith(
     if (source === undefined) return;
     const options = {
       patch: patches.get(path),
-      wanted: cited.filter((range) => range.path === path),
+      wanted: [...cited, ...found].filter((range) => range.path === path),
       isCode: isCode(path) || isUnsupportedCode(path),
       needsMatch: selected.includes(path),
     };
@@ -147,7 +149,7 @@ function describeWith(
   }
   for (const path of related) addContext(path, 'Unchanged file');
   limit = Math.max(MAX_CHARACTERS, size + MAX_REQUESTED_CHARACTERS);
-  for (const path of requested) addSource(path, 'Requested file', true);
+  for (const path of requested) addSource(path, 'Requested file', !found.some((range) => range.path === path));
 
   return { text: sections.join('\n\n'), changed, shown, shortened: [...shortened], gaps };
 }

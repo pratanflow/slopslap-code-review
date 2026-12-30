@@ -20,6 +20,7 @@ const inputOf = (patch = '@@ -0,0 +1 @@\n+a', baseSha = 'base'): ReviewInput => 
   notes: [],
   gaps: [],
   readAvailable: async () => '',
+  findName: async () => [],
 });
 
 let pullRequestId: string;
