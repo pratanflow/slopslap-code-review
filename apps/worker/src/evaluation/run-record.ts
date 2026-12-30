@@ -91,6 +91,8 @@ function common() {
     evidence: z.array(evidence),
     question: z.string().nullable(),
     assessments: z.number(),
+    /** What the first assessment said, if a second one was possible. Runs before `verdict-7` do not have it. */
+    firstVerdict: z.enum(['valid', 'invalid', 'uncertain']).nullable().default(null),
     /** Why a defect counts or not. Runs before `verdict-5` do not have it. */
     checks: defectChecks.nullable().default(null),
     /** The claim that a report shows in place of this one. */

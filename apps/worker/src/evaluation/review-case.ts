@@ -11,6 +11,7 @@ import {
 } from '../inference/inference-client.js';
 import type { Candidates } from '../pipeline/find-candidates.js';
 import type { Duplicate, ReportedClaim } from '../pipeline/find-duplicates.js';
+import type { VerdictAnswer } from '../pipeline/verdict-prompt.js';
 import type { OpenClaim, Verification } from '../pipeline/verify-candidates.js';
 import { type Coverage, measureCoverage } from '../reviews/coverage.js';
 import { joinDuplicates, reviewChange, type ReviewSteps } from '../reviews/review-change.js';
@@ -93,7 +94,7 @@ class StepsInMemory implements ReviewSteps {
     private readonly caseId: string,
     private readonly candidates: CaseResult | undefined,
   ) {
-    this.findings = (candidates?.findings ?? []).map((finding) => ({ ...finding, outcome: null, checks: null, duplicateOf: null }));
+    this.findings = (candidates?.findings ?? []).map((finding) => ({ ...finding, outcome: null, firstVerdict: null, checks: null, duplicateOf: null }));
     this.unsupported = candidates?.unsupported ?? 0;
   }
 
@@ -138,7 +139,7 @@ class StepsInMemory implements ReviewSteps {
       this.findings.push({
         ...(claim as Extract<RecordedFinding, { kind: 'defect' }>),
         ...{ findingId: `${this.caseId}/${key.slice(0, 8)}/${position}`, bundle: key },
-        ...{ outcome: 'unverified', evidence: claim.candidate.evidence, question: null, assessments: 0, checks: null, duplicateOf: null },
+        ...{ outcome: 'unverified', evidence: claim.candidate.evidence, question: null, assessments: 0, firstVerdict: null, checks: null, duplicateOf: null },
       });
     const claims = [
       ...found.defects.map((candidate) => ({ kind: 'defect' as const, candidate })),
@@ -156,8 +157,10 @@ class StepsInMemory implements ReviewSteps {
     this.failures.set(findingId, failure);
   }
 
-  /** Only needed to continue after a crash, which fails the case here. */
-  async saveFirstVerdict(): Promise<void> {}
+  /** Shows what a second assessment changed. */
+  async saveFirstVerdict(findingId: string, { verdict }: VerdictAnswer): Promise<void> {
+    this.findings.find((finding) => finding.findingId === findingId)!.firstVerdict = verdict;
+  }
 
   async saveVerification(findingId: string, { promptVersion, ...verification }: Verification): Promise<void> {
     Object.assign(

@@ -345,6 +345,17 @@ describe('FR-EVAL-005: runs are saved', () => {
     expect((await evaluate('compare', SMOKE, saved.runId, saved.runId)).status).toBe(2);
   });
 
+  it('records the second model, and what the first assessment said', async () => {
+    const { runId } = await run();
+    await expect(run({ checkModel: 'lab/better' })).rejects.toThrow('needs candidates');
+    const checked = await run({ candidatesFrom: runId, checkModel: 'lab/better' });
+    const { run: saved, results } = store.read(checked.runId);
+    expect(saved.configuration).toMatchObject({ model: 'lab/model', checkModel: 'lab/better' });
+    const again = results.flatMap(({ findings }) => findings).filter(({ assessments }) => assessments === 2);
+    expect(again.length).toBeGreaterThan(0);
+    expect(again.every(({ firstVerdict }) => firstVerdict === 'valid' || firstVerdict === 'uncertain')).toBe(true);
+  });
+
   it('verifies only candidates of the same dataset', async () => {
     const { runId } = await run();
     const verified = await run({ candidatesFrom: runId });
@@ -491,7 +502,7 @@ function scored(
   }));
   const findings = Array.from({ length: matched + refuted }, (_, i) => ({
     ...{ kind: 'defect', findingId: `f${i}`, bundle: 'b', outcome: 'unverified', evidence: [], question: null },
-    ...{ assessments: 0, checks: null, duplicateOf: null, candidate: defect('a.ts', 1, 'high', `Claim ${i}`) },
+    ...{ assessments: 0, firstVerdict: null, checks: null, duplicateOf: null, candidate: defect('a.ts', 1, 'high', `Claim ${i}`) },
   })) as RecordedFinding[];
   const decisions = findings.map(({ findingId }, i): Decision => {
     const common = { findingId, decidedBy: 'human', rationale: 'Fixture.', hasSupportingEvidence: true } as const;
