@@ -380,7 +380,7 @@ Changed files that import each other are reviewed as one bundle. A bundle holds 
 One answer rarely covers everything, so the worker asks about code three times with the same message:
 
 1. In general.
-2. With the focus `behavior`: what did each removed or replaced line do, does the new code still do it, and what happens to a concrete value?
+2. With the focus `behavior`: what did each removed or replaced line do, does the new code still do it, and what happens to a concrete value? Are renewed values used, do effects wait for their condition, do names match, and does the change follow the rules of its libraries?
 3. With the focus `safety`: what if input, permissions, other systems, or the timing are not as expected?
 
 The second and third question list the claims found so far. They are asked even if there are none. A claim at the same lines with the same category counts once. If one of these two answers is unusable, the others stand and the files count as reviewed. A document gets only the first question. The idea of another look comes from Alibaba OpenCodeReview. An earlier version [had one second look without a focus](experiments.md#smaller-groups-and-a-second-look).

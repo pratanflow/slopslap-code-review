@@ -3,7 +3,7 @@ import { EXCERPT_GUIDE, READING_GUIDE } from './describe-bundle.js';
 import { evidence, lineRange } from './line-range.js';
 
 /** Names the instructions and answers of both questions below. Increase it whenever one changes (NFR-MAINT-003). */
-export const CANDIDATE_PROMPT_VERSION = 'candidates-7';
+export const CANDIDATE_PROMPT_VERSION = 'candidates-8';
 
 export const SELECTION_INSTRUCTIONS = `You prepare the review of a change to a code repository. Choose the files that a reviewer must read to find defects in this change.
 
@@ -35,7 +35,7 @@ Report a conflict with a requirement only if the shown text states that requirem
 Report advisories separately. They are optional and cover code that works but costs avoidable maintenance: unnecessary abstractions, dead code, duplicated logic, overengineering, redundant dependencies, and excessive complexity. Name a concrete consequence, such as having to change the same rule in two places. Leave out formatting, naming, speculative refactoring, and architecture advice without a demonstrated effect. If a problem causes a failure, report it once, as a defect.
 
 The message can end with a "Focus". Then look at the change from this side only, but thoroughly, and go through every changed function:
-- behavior: compare the old version with the new one. For each removed or replaced line, say to yourself what it did, for which inputs, and whether the new code still does it. Look for a check, a case, a default, an order, or a return value that got lost or changed, and for code that still relies on the old behavior. Follow a concrete value through each new function by hand, including empty, missing, zero, repeated, and unusually large ones, and compare the result with what the names, comments, and callers promise.
+- behavior: compare the old version with the new one. For each removed or replaced line, say to yourself what it did, for which inputs, and whether the new code still does it. Look for a check, a case, a default, an order, or a return value that got lost or changed, and for code that still relies on the old behavior. Follow a concrete value through each new function by hand, including empty, missing, zero, repeated, and unusually large ones, and compare the result with what the names, comments, and callers promise. After a value is renewed, replaced, or copied, check that the later lines use the new one. Check that nothing with an effect runs before the condition that should prevent it, that every branch can be reached, and that a name, key, or label has the same spelling wherever it must match. For each call into a library, a framework, or a language feature, recall what it accepts, returns, and requires, including rules about names, and check that the change follows them.
 - safety: assume that everything outside of the change goes wrong. Look for input from users or other systems that reaches a command, a query, a path, a page, or a permission without a check, for secrets that become visible, for data that is overwritten, deleted, or saved only in part, for a step that fails or times out while others are done, for errors that are hidden, for two actions at the same time, for something that is opened and never closed, and for work that grows without a limit.
 
 If the message contains "Already reported", earlier reviews of this change made those claims. They may be wrong. Do not repeat them, not even in other words or at other lines. An empty list is the right answer if nothing is left.
