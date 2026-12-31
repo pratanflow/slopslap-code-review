@@ -723,6 +723,32 @@ On 2026-12-30, Claude Opus 5.6 with medium effort checked the same 233 claims of
 
 This says nothing about Opus as the search. The limit of the plan stopped the run after 9 pull requests. The other 16 were checked again from the start when the limit ended, and unfinished answers were not used. Haiku ran with the default effort of Claude Code.
 
+#### What the wrong reports are
+
+On 2026-12-31, `verdict-8` with Haiku also checked the 254 claims of the 25 development pull requests. There, the gain was smaller than on the other 25. **Over all 50, F1 went from 33.1 to 36.6**, which is the better estimate:
+
+| Confirmed defects | Development | Held out | All 50 |
+| --- | --- | --- | --- |
+| Precision, `verdict-7` to `verdict-8` | 31.8% to 29.6% | 36.9% to 37.1% | 34.0% to 33.0% |
+| Recall | 34.6% to 41.0% | 30.0% to 41.2% | 32.3% to 41.1% |
+| F1 | 33.1 to 34.4 | 33.1 to 39.1 | 33.1 to 36.6 |
+
+Drawing the 50 pull requests again at random gives a gain in F1 between 0 and 7 in 95% of the cases.
+
+On the development half, 76 of 114 confirmed defects match no expected finding. A model (Claude) sorted them, and compared more than half of them with the code. No person has checked this.
+
+| What it is | Reports |
+| --- | --- |
+| Real problem that is not on Martian's list, such as a missing import of `prisma` that breaks Salesforce | 28 |
+| True, but minor or unlikely, such as an error message that is not logged | 37 |
+| The change does this on purpose, such as a renumbered exit code | 9 |
+| On the list, but the judge did not see it | 2 |
+
+- **The check rarely gets the facts wrong.** We found no report among them whose code does not exist or does not do what the report says. It misjudges what is worth a report.
+- **Some reports repeat each other.** At least six pairs have the same cause, and the comparison of findings joined only one.
+- **Simple filters do not help.** Without defects of low severity, precision over all 50 rises to 38.9%, but recall falls to 32.3% and F1 to 35.3. Without claims that needed a second assessment, F1 is 36.2.
+- **Most missing findings were never claimed.** Of the 93 expected findings that are not reported, about 65 never came up in the search.
+
 ### Documentation progress
 
 - [x] Section 1 — Hybrid evaluation protocol approved. Judge validation and thresholds remain pending.

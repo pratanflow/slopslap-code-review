@@ -457,7 +457,7 @@ This also works for languages whose imports are not followed, such as Java, Go, 
 
 It reads at most 20 files for a name and 60 for a review. Sensitive, generated, and very long files are never read, and credentials are hidden, as everywhere. The search compares text, so it can find another function with the same name, and it can miss a file that is far away.
 
-The prompt also says when not to be uncertain: not because the author could have intended a behavior that nothing shown explains, and not because of how a well-known library works. On 25 pull requests that were not used to write it, this [confirmed more real defects at the same precision](experiments.md#a-check-that-looks-up-names), and the check read twice as many tokens.
+The prompt also says when not to be uncertain: not because the author could have intended a behavior that nothing shown explains, and not because of how a well-known library works. On 50 pull requests, this [confirmed more real defects at about the same precision](experiments.md#a-check-that-looks-up-names), and the check read twice as many tokens.
 
 ### Several claims in one request
 
