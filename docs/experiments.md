@@ -764,6 +764,27 @@ Of the 78 expected findings of the 25 development pull requests, 32 are reported
 - **Some expected findings look wrong.** One says that `hash()` of project IDs differs between processes, but Python only randomizes the hash of text, and these IDs are numbers. Another reports `HttpResponse` objects that the change removes. The scores still count them, as they do for other tools.
 - **The check loses as much as the search could gain.** 15 of the 29 are defects that the search could have found, against 17 that it found and the check did not confirm.
 
+#### A search that is told more
+
+`candidates-8` names more things to look at in the second look: renewed values, effects that run before their condition, unreachable branches, names that must match, and the rules of libraries. The ideas come from the missed findings of the development half, so only the held-out half can judge them. It is not fully clean either, because earlier versions were compared on it.
+
+On 2026-12-31, both versions searched and checked the 25 held-out pull requests through Claude Code with Haiku, one run each. The first column is the earlier run through OpenRouter, with the same check:
+
+| Held out | `candidates-7`, OpenRouter | `candidates-7`, Claude Code | `candidates-8`, Claude Code |
+| --- | --- | --- | --- |
+| Expected findings that the search claimed | 55.0% | 61.3% | 66.2% |
+| Precision of confirmed defects | 37.1% | 30.2% | 32.7% |
+| Recall | 41.2% | 36.2% | 43.8% |
+| F1 | 39.1 | 33.0 | 37.4 |
+| Claims | 233 | 352 | 346 |
+| Input tokens of the search | not compared | 12.8 million | 13.3 million |
+
+- **The new instructions stay.** In the same setup, F1 is 4.4 points higher for 4% more input. This is not certain: drawing the pull requests again gives a difference between -2.1 and 11.6.
+- **They do not beat the earlier run.** Over all 50 pull requests, F1 is 36.6 in both, with more found (46.8% against 41.1%) and less precision (30.1% against 33.0%).
+- **The way to the model matters as much as the prompt.** Through Claude Code, the same instructions gave half as many claims again, and F1 was 6 points lower. One run each cannot tell how much of this is chance. Compare only runs that use the same way.
+
+The judge was Haiku through Claude Code. It agreed with the earlier judge on 119 of 120 pairs.
+
 ### Documentation progress
 
 - [x] Section 1 — Hybrid evaluation protocol approved. Judge validation and thresholds remain pending.
