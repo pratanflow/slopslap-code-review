@@ -749,6 +749,21 @@ On the development half, 76 of 114 confirmed defects match no expected finding. 
 - **Simple filters do not help.** Without defects of low severity, precision over all 50 rises to 38.9%, but recall falls to 32.3% and F1 to 35.3. Without claims that needed a second assessment, F1 is 36.2.
 - **Most missing findings were never claimed.** Of the 93 expected findings that are not reported, about 65 never came up in the search.
 
+#### What the search does not find
+
+Of the 78 expected findings of the 25 development pull requests, 32 are reported, 17 were claimed but not confirmed, and 29 were never claimed. The same model compared these 29 with the code. No person has checked this.
+
+| Why it is missing | Findings |
+| --- | --- |
+| The problem is in the shown code, and the search passed over it, such as a connection that still uses the old access token after a refresh | 9 |
+| It needs knowledge of a library or language, such as `include_` methods in a Rails serializer that must end with `?` | 6 |
+| It is about tests or release notes, which the instructions do not ask for | 5 |
+| The expected finding looks wrong, or the change did not cause it | 9 |
+
+- **Missing context is not the cause.** All changed files were reviewed, and hidden credentials covered none of the 29 places.
+- **Some expected findings look wrong.** One says that `hash()` of project IDs differs between processes, but Python only randomizes the hash of text, and these IDs are numbers. Another reports `HttpResponse` objects that the change removes. The scores still count them, as they do for other tools.
+- **The check loses as much as the search could gain.** 15 of the 29 are defects that the search could have found, against 17 that it found and the check did not confirm.
+
 ### Documentation progress
 
 - [x] Section 1 — Hybrid evaluation protocol approved. Judge validation and thresholds remain pending.
