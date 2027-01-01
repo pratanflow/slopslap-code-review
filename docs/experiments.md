@@ -785,6 +785,30 @@ On 2026-12-31, both versions searched and checked the 25 held-out pull requests 
 
 The judge was Haiku through Claude Code. It agreed with the earlier judge on 119 of 120 pairs.
 
+#### Where the check loses real defects
+
+In the run with `candidates-8`, the search claimed 56 expected findings of the development half, and the check did not confirm 17 of them as defects. A model (Claude) compared them with the recorded answers and the code. No person has checked this.
+
+| Why | Findings |
+| --- | --- |
+| The check judged wrongly, such as calling a tag name older that this change adds | 5 |
+| It depends on code or tools that the check did not see, such as a caller elsewhere | 4 |
+| The problem is proven, but the check calls its trigger unlikely, so a person must decide | 3 |
+| It was reported as an advisory, such as dead code | 3 |
+| The check followed our rules, but Martian counts it, such as a defect in code that only moved | 2 |
+
+**No simple rule on the saved answers helps.** Each of these would also confirm claims of this kind, over all 50 pull requests:
+
+| Also confirm | Claims | Match an expected finding | F1 (36.6 now) |
+| --- | --- | --- | --- |
+| Open, unlikely trigger | 34 | 9 | 36.0 |
+| Open, unknown trigger | 23 | 6 | 36.7 |
+| Refuted as older, although the claim cites an added line | 14 | 4 | 36.5 |
+| Refuted because nobody is harmed | 43 | 6 | 35.1 |
+| Advisories about dead code | 49 | 7 | 34.7 |
+
+Each group holds about as many real findings per claim as the confirmed defects do, or fewer. So the check must judge better, not only more or less strictly.
+
 ### Documentation progress
 
 - [x] Section 1 — Hybrid evaluation protocol approved. Judge validation and thresholds remain pending.
