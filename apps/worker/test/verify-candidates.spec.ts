@@ -131,7 +131,7 @@ describe('FR-VERIFY-001: assess a candidate against the code', () => {
       question: null,
       assessments: 1,
       promptVersion: VERDICT_PROMPT_VERSION,
-      checks: { trigger: 'shown', origin: 'change', harm: 'real' },
+      checks: { trigger: 'shown', origin: 'change', harm: 'real', priority: 4 },
     });
   });
 
@@ -579,9 +579,9 @@ describe('FR-VERIFY-001: a confirmed defect must be able to happen', () => {
     expect(result.question !== null).toBe(outcome === 'unresolved');
   });
 
-  const blank = { path: null, trigger: null, origin: null, harm: null };
+  const blank = { path: null, trigger: null, origin: null, harm: null, priority: null };
 
-  it.each(['trigger', 'origin', 'harm'])('asks once more if the answer leaves out the %s', async (name) => {
+  it.each(['trigger', 'origin', 'harm', 'priority'])('asks once more if the answer leaves out the %s', async (name) => {
     const { result, contents } = await verify([{ ...valid, [name]: null }, valid]);
 
     expect(contents).toHaveLength(2);
@@ -630,7 +630,7 @@ describe('FR-VERIFY-001: a confirmed defect must be able to happen', () => {
   });
 
   it('does not ask an advisory for a trigger or harm', async () => {
-    const none = { path: null, trigger: null, origin: null, harm: null };
+    const none = { path: null, trigger: null, origin: null, harm: null, priority: null };
     const { result } = await verify([{ ...valid, ...none }], { candidate: advisory });
 
     expect(result).toMatchObject({ outcome: 'valid', checks: null });
@@ -720,6 +720,6 @@ describe('NFR-MAINT-003: identify the prompt that produced a verdict', () => {
     const hash = createHash('sha256').update(prompt).digest('hex').slice(0, 12);
 
     // If this fails, increase the version and update both values.
-    expect([VERDICT_PROMPT_VERSION, hash]).toEqual(['verdict-8', '2fbcae5d7a20']);
+    expect([VERDICT_PROMPT_VERSION, hash]).toEqual(['verdict-9', '009cac51b6e7']);
   });
 });

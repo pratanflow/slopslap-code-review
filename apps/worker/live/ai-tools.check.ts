@@ -32,7 +32,7 @@ const question = {
   maxTokens: 1000,
 };
 const NOTHING_FOUND = { defects: [], advisories: [] };
-const UNCERTAIN = { verdicts: [{ number: 1, path: null, trigger: 'unknown', origin: 'unknown', harm: 'real', evidence: [], verdict: 'uncertain', question: null, neededFiles: [], neededNames: [] }] };
+const UNCERTAIN = { verdicts: [{ number: 1, path: null, trigger: 'unknown', origin: 'unknown', harm: 'real', priority: 3, evidence: [], verdict: 'uncertain', question: null, neededFiles: [], neededNames: [] }] };
 const { signal } = new AbortController();
 
 /** What the simulated model answers. */

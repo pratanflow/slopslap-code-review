@@ -124,10 +124,10 @@ export async function verifyCandidates(
       signal,
     );
     const verdicts = new Map<OpenClaim, Checked>();
-    for (const { number, path: _, before: __, after: ___, trigger, origin, harm, ...verdict } of answer.verdicts) {
+    for (const { number, path: _, before: __, after: ___, trigger, origin, harm, priority, ...verdict } of answer.verdicts) {
       const claim = group[number - 1];
       if (!claim || verdicts.has(claim)) continue;
-      const checks = 'severity' in claim.candidate ? { trigger, origin, harm } : null;
+      const checks = 'severity' in claim.candidate ? { trigger, origin, harm, priority } : null;
       const checked = checks ? applyChecks(verdict, checks) : verdict;
       const isIncomplete = verdict.verdict === 'valid' && checks !== null && Object.values(checks).includes(null);
       verdicts.set(claim, { ...requireEvidence(checked, description), checks, isIncomplete });

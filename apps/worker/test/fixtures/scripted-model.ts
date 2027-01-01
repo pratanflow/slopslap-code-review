@@ -92,7 +92,7 @@ export const readClaims = (content: string): { number: number; claim: string }[]
   content.split('=== Claims to check ===\n')[1]!.split('\n').map((line) => JSON.parse(line));
 
 /** What a verdict says about a defect that is real. */
-export const REAL = { path: 'A user does it.', before: 'It worked.', after: 'It fails.', trigger: 'shown', origin: 'change', harm: 'real' };
+export const REAL = { path: 'A user does it.', before: 'It worked.', after: 'It fails.', trigger: 'shown', origin: 'change', harm: 'real', priority: 4 };
 
 /** Whether the model is asked which claims repeat each other. */
 export const isDeduplication = (content: string) => content.startsWith('=== Claims ===');

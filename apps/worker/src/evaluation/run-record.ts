@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { Usage } from '../inference/inference-client.js';
 import { advisoryCandidate, defectCandidate } from '../pipeline/candidate-prompt.js';
 import { evidence } from '../pipeline/line-range.js';
-import { defectChecks } from '../pipeline/verdict-prompt.js';
+import { savedChecks } from '../pipeline/verdict-prompt.js';
 import { judgeAnswer } from './judge-prompt.js';
 import { EvaluationError, PARTITIONS, parseJson, readLines, readText } from './dataset.js';
 
@@ -94,7 +94,7 @@ function common() {
     /** What the first assessment said, if a second one was possible. Runs before `verdict-7` do not have it. */
     firstVerdict: z.enum(['valid', 'invalid', 'uncertain']).nullable().default(null),
     /** Why a defect counts or not. Runs before `verdict-5` do not have it. */
-    checks: defectChecks.nullable().default(null),
+    checks: savedChecks.nullable().default(null),
     /** The claim that a report shows in place of this one. */
     duplicateOf: z.string().nullable().default(null),
   };

@@ -194,7 +194,7 @@ function checkClaims(content: string) {
   const claims = content.split('=== Claims to check ===\n')[1]!.split('\n').map((line) => JSON.parse(line));
   return {
     verdicts: claims.map(({ number, evidence, location }) => ({
-      ...{ number, path: 'A user does it.', trigger: 'shown', origin: 'change', harm: 'real' },
+      ...{ number, path: 'A user does it.', trigger: 'shown', origin: 'change', harm: 'real', priority: 4 },
       ...{ evidence, verdict: location.startLine % 2 ? 'valid' : 'invalid', question: null, neededFiles: [], neededNames: [] },
     })),
   };
