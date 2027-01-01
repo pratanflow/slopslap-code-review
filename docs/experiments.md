@@ -809,6 +809,20 @@ In the run with `candidates-8`, the search claimed 56 expected findings of the d
 
 Each group holds about as many real findings per claim as the confirmed defects do, or fewer. So the check must judge better, not only more or less strictly.
 
+#### A check that gives a priority
+
+`verdict-9` explains better when a problem is older than the change, and gives each defect a priority from 1 (nobody would notice) to 5 (an ordinary use fails). On 2027-01-01, it checked the same 745 claims of `candidates-8` as `verdict-8`, through Claude Code with Haiku, one run each:
+
+| Confirmed defects | Development | Held out | All 50 |
+| --- | --- | --- | --- |
+| F1 with `verdict-8` | 35.9 | 37.4 | 36.6 |
+| F1 with `verdict-9` | 35.4 | 39.4 | 37.2 |
+| F1 with `verdict-9`, priority 3 or higher | 35.5 | 37.5 | 36.5 |
+| F1 with `verdict-9`, priority 4 or higher | 24.4 | 32.0 | 28.2 |
+
+- **Neither change clearly helps.** The differences from `verdict-8` are within what chance explains: between -4.1 and 4.0 for a priority of 3 or higher, which is the best limit on the development half.
+- **The priority orders defects, but cannot filter them.** Of the confirmed defects, 20% match an expected finding at priority 2, 30% at 3, 37% at 4, and 56% at 5. A limit removes too many real ones. So the worker records the priority and does not use it.
+
 ### Documentation progress
 
 - [x] Section 1 — Hybrid evaluation protocol approved. Judge validation and thresholds remain pending.
